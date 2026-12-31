@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from contextvars import copy_context
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from typing import Any
 from dotenv import load_dotenv
 from langsmith import traceable
@@ -20,11 +21,12 @@ from roles.teacher.main import evaluate
 from roles.teacher.rubric import match_answer, settled
 from roles.verifier.main import verify
 from roles.learner.main import diagnose_answer, restock_concept
-from roles.learner.service import MIN_QUESTIONS, crawl_requests, run_learner, stocked_count
+from roles.learner.service import MIN_QUESTIONS, crawl_requests, knowledge_of, run_learner, stocked_count
 from roles.tagger.main import BATCH_SIZE, save_tags, tag_with_llm
 from common.schema import Document, Evaluation
 from common.utils import normalized, write_json
 from api.account import settings_of
+from history.db import get_connection
 from history.main import queue_docs, solved_question_ids, take_doc
 from knowledge.bank.main import GENERATED_PREFIX, Item, build_item_bank, numbered, save_solution, source_urls
 
@@ -221,24 +223,23 @@ def learner_agent(state: State) -> State:
             ),
         )
 
-    state = {**state, "error_diagnoses": error_diagnoses}
+    attempts = graded_attempts({**state, "error_diagnoses": error_diagnoses})
     learned = run_learner(
         knowledge_id=state.get("knowledge_id"),
-        attempts=graded_attempts(state),
+        attempts=attempts,
         user_id=state.get("user_id"),
     )
-    pending_explanation = state.get("stt", False) and any(
-        not evaluation.correct for evaluation in state["final_evaluations"]
-    )
-    if not pending_explanation:
-        _, concept = restock_concept(
-            {updated["knowledge_id"] for updated in learned["knowledge_states"]},
-            user_id=state.get("user_id"),
-        )
-        if concept is not None:
-            Thread(target=stock_practice, args=(concept, state["user_id"]), daemon=True).start()
+    if state.get("mode") == "exam":
+        tags = knowledge_of([a["question_id"] for a in attempts if not a["correct"]])
+        knowledge_ids = {key for keys in tags.values() for key in keys}
+    else:
+        knowledge_ids = {updated["knowledge_id"] for updated in learned["knowledge_states"]}
 
-    return {**learned, "error_diagnoses": error_diagnoses, "pending_explanation": pending_explanation}
+    knowledge_id, concept = restock_concept(knowledge_ids, user_id=state.get("user_id"))
+    if concept and state.get("mode") != "exam":
+        Thread(target=stock_practice, args=(concept, state["user_id"]), daemon=True).start()
+
+    return {**learned, "error_diagnoses": error_diagnoses, "knowledge_id": knowledge_id, "concept": concept}
 
 
 @traceable(name="[INGEST]: Item Bank", run_type="chain")
@@ -278,21 +279,26 @@ def ingest(
 
 progress: State | None = None
 grading: dict[str, str] = {}
+ingest_lock = Lock()
+
+
+@contextmanager
+def practice_progress(concept: str, stage: str = "planning", step: int = 0) -> Iterator[State]:
+    global progress
+
+    with ingest_lock:
+        progress = {"concept": concept, "stage": stage, "step": step, "total": step}
+        try:
+            yield progress
+        finally:
+            progress = None
 
 
 @traceable(name="[INGEST]: Manual Ingest", run_type="chain")
 def approve(url: str, user_id: str) -> None:
-    global progress
-
-    if progress is not None:
-        return
-
-    batches = take_doc(url, user_id)
-
-    running: State = {"concept": "", "stage": "planning", "step": 0, "total": len(batches)}
-    progress = running
-
-    try:
+    with practice_progress("") as running:
+        batches = take_doc(url, user_id)
+        running["total"] = len(batches)
         for step, crawled in enumerate(batches, start=1):
             running.update(concept=crawled.request.concept, step=step)
 
@@ -301,41 +307,45 @@ def approve(url: str, user_id: str) -> None:
                 {"crawled": crawled, "user_id": "admin"},
                 lambda stage: running.update(stage=stage),
             )
-    finally:
-        progress = None
 
 
 @traceable(name="[INGEST]: Author Practice", run_type="chain")
 def author_practice(concept: str, grade: int, user_id: str) -> None:
-    global progress
-
-    if progress is not None:
-        return
-
-    running: State = {"concept": concept, "stage": "author_agent", "step": 1, "total": 1}
-    progress = running
-
-    try:
+    with practice_progress(concept, "author_agent", 1) as running:
         run(
             (author_agent, item_bank),
             {"request": CrawlerRequest(grade=grade, concept=concept), "user_id": user_id},
             lambda stage: running.update(stage=stage),
         )
-    finally:
-        progress = None
 
 
 @traceable(name="[INGEST]: Practice Stocking", run_type="chain")
-def stock_practice(concept: str, user_id: str | None = None) -> None:
-    global progress
+def stock_practice(
+    concept: str,
+    user_id: str | None = None,
+    *,
+    history_id: str | None = None,
+    knowledge_id: str | None = None,
+) -> None:
+    with practice_progress(concept) as running:
+        if history_id and knowledge_id:
+            with get_connection() as conn:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS history_stock (
+                        history_id TEXT NOT NULL REFERENCES history(id) ON DELETE CASCADE,
+                        knowledge_id TEXT NOT NULL,
+                        PRIMARY KEY (history_id, knowledge_id)
+                    )
+                """)
+                if not conn.execute("""
+                    SELECT 1 FROM history h
+                    WHERE h.id = ? AND h.user_id = ? AND h.mode = 'exam'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM history_stock WHERE history_id = h.id AND knowledge_id = ?
+                      )
+                """, (history_id, user_id, knowledge_id)).fetchone():
+                    return
 
-    if progress is not None:
-        return
-
-    running: State = {"concept": concept, "stage": "planning", "step": 0, "total": 0}
-    progress = running
-
-    try:
         solved = solved_question_ids(user_id=user_id) if user_id else solved_question_ids()
         requests = (
             crawl_requests(solved, source_urls(), concept, user_id=user_id)
@@ -352,8 +362,13 @@ def stock_practice(concept: str, user_id: str | None = None) -> None:
                 ingest(request, user_id, lambda stage: running.update(stage=stage))
             else:
                 ingest(request, on_node=lambda stage: running.update(stage=stage))
-    finally:
-        progress = None
+
+        if history_id and knowledge_id:
+            with get_connection() as conn:
+                conn.execute(
+                    "INSERT INTO history_stock SELECT id, ? FROM history WHERE id = ? AND user_id = ?",
+                    (knowledge_id, history_id, user_id),
+                )
 
 
 @traceable(name="[GRADING]: Submission Grading", run_type="chain")
@@ -364,10 +379,10 @@ def grade_by_key(submissions: Sequence[dict], evaluations: list[Evaluation], *, 
     return {**state, "total_score": round(sum(evaluation.score for evaluation in evaluations), 2)}
 
 
-def grade(submissions: Sequence[dict], *, user_id: str | None = None, stt: bool = False) -> State:
+def grade(submissions: Sequence[dict], *, user_id: str | None = None, mode: str = "practice") -> State:
     state = run(
         (teacher_agent, verifier_agent, learner_agent),
-        {"submissions": list(submissions), "user_id": user_id, "stt": stt},
+        {"submissions": list(submissions), "user_id": user_id, "mode": mode},
     )
 
     return {

@@ -166,7 +166,7 @@ def diagnose_transcripts(
     *,
     user_id: str,
 ) -> dict:
-    tags = knowledge_of(list(answers))
+    tags = knowledge_of([qid for qid, answer in answers.items() if not answer.evaluation.correct])
     nodes, _ = requires()
     diagnoses = {}
     for question_id, transcript in transcripts.items():

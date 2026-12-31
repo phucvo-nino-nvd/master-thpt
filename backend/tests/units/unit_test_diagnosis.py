@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 from fastapi.testclient import TestClient
@@ -34,11 +36,12 @@ def result(concept, confidence=0.95):
 @pytest.fixture
 def case(tmp_path, monkeypatch):
     monkeypatch.setattr(router, "graded", {})
-    monkeypatch.setattr(router, "stock_practice", Mock())
+    monkeypatch.setattr(router.main, "crawl_requests", Mock(return_value=[]))
+    monkeypatch.setattr(router.main, "source_urls", lambda: [])
     monkeypatch.setattr(history_db, "DB_PATH", tmp_path / "history.db")
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "learner.db")
     db.init_db()
-    history_id = history.start_history("exam", user_id="me").history_id
+    history_id = history.start_history("exam", "exam", user_id="me").history_id
     for qid in ("q1", "q2", "q3", "correct"):
         evaluation = Evaluation(correct=qid == "correct", score=float(qid == "correct"), feedback="Đã chấm.")
         history.save_answer(history_id, qid, "3x", evaluation, max_score=1)
@@ -95,10 +98,12 @@ def test_weakest_only_among_supported_concepts(case):
 @pytest.mark.parametrize("concept, confidence", [("DAO_HAM", 0.64), ("unknown", 0.9), ("TICH_PHAN", 1.0)])
 def test_unconfirmed_or_unrelated_concept_falls_back_to_mastery(case, concept, confidence):
     client, payload, model, _ = case
+    client.patch("/api/me", json={"settings": {"stt": True}})
     model.system_one = lambda **kw: result(concept, confidence)
     data = client.post(URL, json=payload).json()
     assert data["diagnoses"]["q1"]["knowledge_id"] is None
     assert data["knowledge_id"] == "LOGARIT"
+    router.main.crawl_requests.assert_not_called()
 
 
 def test_no_explanations_uses_mastery_without_model(case):
@@ -107,19 +112,19 @@ def test_no_explanations_uses_mastery_without_model(case):
     assert client.post(URL, json=payload).json()["knowledge_id"] == "LOGARIT"
 
 
-@pytest.mark.parametrize("stt, answer, pending", [(True, "B", True), (False, "B", False), (True, "A", False)])
-def test_stt_only_defers_restock_for_incorrect_exams(case, monkeypatch, stt, answer, pending):
+@pytest.mark.parametrize("stt", [True, False])
+@pytest.mark.parametrize("answer", ["A", "B"])
+def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypatch, stt, answer):
     client, _, model, _ = case
     with db.get_connection() as conn:
-        conn.execute("INSERT INTO knowledge_state (user_id, knowledge_id, type, mastery) VALUES ('me', 'TICH_PHAN', 'multiple_choice', 0)")
+        conn.execute("UPDATE knowledge_state SET mastery = 0 WHERE knowledge_id = 'TICH_PHAN'")
+        conn.execute("UPDATE knowledge_state SET mastery = 0.6 WHERE knowledge_id = 'LOGARIT'")
     monkeypatch.setattr(router, "find_item", lambda qid: Item(
         id=qid, source_url="test", source_title="Toán", number=qid,
         type="multiple_choice", content="Tính giá trị.", solution="Chọn A.",
     ))
     monkeypatch.setattr(router.main, "evaluate", key_evaluation)
-    monkeypatch.setattr(router.main, "Thread", Mock())
     model.system_one = lambda **kw: result("LOGARIT")
-
     assert client.patch("/api/me", json={"settings": {"stt": stt}}).status_code == 200
     body = {"exam_id": "exam", "answers": [
         {"question_id": "q2", "student_answer": "A"},
@@ -129,46 +134,85 @@ def test_stt_only_defers_restock_for_incorrect_exams(case, monkeypatch, stt, ans
     status = client.get("/api/exams/grading-status").json()
     assert status["exam_id"] is None
     graded = status["result"]
-    assert graded["pending_explanation"] is pending
+    assert "pending_explanation" not in graded
     assert graded["total_score"] == (10 if answer == "A" else 5)
     assert history.get_history(graded["history_id"], user_id="me").total_score == graded["total_score"]
-    assert get_mastery("LOGARIT", user_id="me") == pytest.approx(0.36 if answer == "A" else 0.15)
-    assert router.main.Thread.return_value.start.call_count == (0 if pending else 1)
-    if not pending:
-        assert router.main.Thread.call_args.kwargs["args"] == ("Lôgarit", "me")
+    assert get_mastery("TICH_PHAN", user_id="me") == pytest.approx(0.2)
+    assert get_mastery("LOGARIT", user_id="me") == pytest.approx(0.68 if answer == "A" else 0.45)
 
+    plan = router.main.crawl_requests
+    if answer == "A":
+        plan.assert_not_called()
+        return
+
+    plan.assert_called_once_with({"correct", "q2"}, [], "Lôgarit", user_id="me")
     payload = {"history_id": graded["history_id"], "transcripts": []}
-    assert client.post(URL, json=payload).json()["concept"] == "Lôgarit"
-    assert not client.get("/api/exams/grading-status").json()["result"]["pending_explanation"]
-    if pending:
-        router.stock_practice.assert_called_once_with("Lôgarit", "me")
-    else:
-        router.stock_practice.assert_not_called()
+    assert client.post(URL, json=payload).json()["knowledge_id"] == "LOGARIT"
+    payload["transcripts"] = [{"question_id": "q3", "transcript": "Em quên điều kiện logarit."}]
+    assert client.post(URL, json=payload).json()["knowledge_id"] == "LOGARIT"
+    assert plan.call_count == 1
 
 
-def test_only_matching_pending_exam_stocks_the_diagnosed_concept_once(case, monkeypatch):
+def test_voice_adds_a_new_topic_only_once_even_after_another_submission(case):
     client, payload, model, _ = case
     model.system_one = lambda **kw: result("DAO_HAM")
-    attempt = router.SubmitResponse(
-        exam_id="exam", history_id="other", total_score=5, correct_count=1,
-        per_question={}, pending_explanation=True,
-    )
-    router.graded["me"] = router.GradingStatus(result=attempt)
+    plan = router.main.crawl_requests
     assert client.post(URL, json=payload).status_code == 200
-    assert attempt.pending_explanation
-    router.stock_practice.assert_not_called()
-
-    attempt.history_id = payload["history_id"]
-    monkeypatch.setattr(router.main, "progress", {"concept": "Tích phân"})
-    assert client.post(URL, json=payload).status_code == 409
-    assert attempt.pending_explanation
-    router.stock_practice.assert_not_called()
-
-    monkeypatch.setattr(router.main, "progress", None)
+    plan.assert_not_called()
+    client.patch("/api/me", json={"settings": {"stt": True}})
+    router.stock_practice("Lôgarit", "me", history_id=payload["history_id"], knowledge_id="LOGARIT")
+    router.graded["me"] = router.GradingStatus(exam_id="another")
     for _ in range(2):
         assert client.post(URL, json=payload).json()["concept"] == "Đạo hàm"
-    assert not attempt.pending_explanation
-    router.stock_practice.assert_called_once_with("Đạo hàm", "me")
+    assert [call.args[2] for call in plan.call_args_list] == ["Lôgarit", "Đạo hàm"]
+
+    other = history.start_history("exam", "exam", user_id="me").history_id
+    router.stock_practice("Đạo hàm", "me", history_id=other, knowledge_id="DAO_HAM")
+    assert plan.call_count == 3
+
+
+def test_concurrent_topics_wait_without_duplicating_or_losing_work(case):
+    _, payload, _, _ = case
+    started, release = Event(), Event()
+    plan = router.main.crawl_requests
+
+    def blocked(*args, **kwargs):
+        started.set()
+        assert release.wait(5)
+        return []
+
+    plan.side_effect = blocked
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        def stock(concept, key):
+            return pool.submit(router.stock_practice, concept, "me", history_id=payload["history_id"], knowledge_id=key)
+
+        first = stock("Lôgarit", "LOGARIT")
+        assert started.wait(5)
+        duplicate = stock("Lôgarit", "LOGARIT")
+        second = stock("Đạo hàm", "DAO_HAM")
+        release.set()
+        for job in (first, duplicate, second):
+            job.result(timeout=5)
+
+    assert [call.args[2] for call in plan.call_args_list] == ["Lôgarit", "Đạo hàm"]
+    assert router.main.progress is None
+
+
+def test_failed_stock_can_retry_and_history_owner_is_checked(case):
+    _, payload, _, _ = case
+    plan = router.main.crawl_requests
+    key = {"history_id": payload["history_id"], "knowledge_id": "DAO_HAM"}
+    router.stock_practice("Đạo hàm", "another-user", **key)
+    plan.assert_not_called()
+    plan.side_effect = [RuntimeError("crawl failed"), []]
+    with pytest.raises(RuntimeError, match="crawl failed"):
+        router.stock_practice("Đạo hàm", "me", **key)
+    assert router.main.progress is None
+    router.stock_practice("Đạo hàm", "me", **key)
+    assert plan.call_count == 2
+    history.delete_user_history("me")
+    with history_db.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM history_stock").fetchone()[0] == 0
 
 
 def test_validates_whole_request_before_calling_learner(case):

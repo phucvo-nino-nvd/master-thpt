@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
-from threading import Lock
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -65,7 +64,6 @@ ERROR_PHRASES = {
     "format_error": "ghi đáp án sai định dạng",
 }
 graded: dict[str, GradingStatus] = {}
-pending_lock = Lock()
 
 
 def document_id_of(source_url: str) -> str:
@@ -219,12 +217,13 @@ def ingest_state(user_id: str) -> dict:
 
 
 def reject_if_busy() -> None:
-    if main.progress is None:
+    progress = main.progress
+    if progress is None:
         return
 
     raise HTTPException(
         status_code=409,
-        detail=f"Đang nạp đề cho \"{main.progress['concept'] or 'phần bạn còn yếu'}\". Xong sẽ tự cập nhật, thử lại sau.",
+        detail=f"Đang nạp đề cho \"{progress['concept'] or 'phần bạn còn yếu'}\". Xong sẽ tự cập nhật, thử lại sau.",
     )
 
 
@@ -280,7 +279,6 @@ def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_
     return SubmitResponse(
         exam_id=request.exam_id,
         history_id=created.history_id,
-        pending_explanation=state.get("pending_explanation", False),
         total_score=score_on_ten(
             sum(evaluation.score for evaluation in state["final_evaluations"]),
             sum(maximum_score(submission["item"]) for submission in submissions),
@@ -306,9 +304,9 @@ def restock(mode: str, user_id: str) -> None:
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        stt = request.mode == "exam" and not request.guest and settings_of(user_id).stt
-        state = pool.submit(grade, submissions, user_id=user_id, stt=stt).result(timeout=300)
-        graded[user_id] = GradingStatus(result=recorded(request, submissions, state, user_id))
+        state = pool.submit(grade, submissions, user_id=user_id, mode=request.mode).result(timeout=300)
+        result = recorded(request, submissions, state, user_id)
+        graded[user_id] = GradingStatus(result=result)
     except Exception:
         graded[user_id] = GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
         raise
@@ -316,6 +314,8 @@ def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str
         pool.shutdown(wait=False)
         main.grading.pop(user_id, None)
 
+    if request.mode == "exam" and not request.guest and state.get("concept"):
+        stock_practice(state["concept"], user_id, history_id=result.history_id, knowledge_id=state["knowledge_id"])
     restock(request.mode, user_id)
 
 
@@ -675,14 +675,16 @@ def post_learner_diagnose(
     except (TypeSafeError, KeyError, ValueError):
         raise HTTPException(502, "Chưa phân tích được lời giải thích. Em thử lại nhé.") from None
 
-    with pending_lock:
-        status = graded.get(user_id)
-        attempt = status.result if status else None
-        if attempt and attempt.history_id == request.history_id and attempt.pending_explanation:
-            if result["concept"] is not None:
-                reject_if_busy()
-                background.add_task(stock_practice, result["concept"], user_id)
-            attempt.pending_explanation = False
+    if (
+        history.mode == "exam"
+        and result["concept"]
+        and any(d and d.knowledge_id for d in result["diagnoses"].values())
+        and settings_of(user_id).stt
+    ):
+        background.add_task(
+            stock_practice, result["concept"], user_id,
+            history_id=request.history_id, knowledge_id=result["knowledge_id"],
+        )
 
     return result
 

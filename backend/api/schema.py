@@ -30,7 +30,6 @@ class SubmitResponse(BaseModel):
     total_score: float
     correct_count: int
     per_question: dict[str, Evaluation]
-    pending_explanation: bool = False
 
 
 class PracticeRequest(BaseModel):
