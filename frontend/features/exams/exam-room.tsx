@@ -27,7 +27,7 @@ import {
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { MathInline, MathText } from './components/math-text';
-import { AnswerValue, Recording, VoiceMeter, isAnswered, isCorrect, recordAnswer, voiceWav } from './lib/helpers';
+import { AnswerValue, VoiceMeter, isAnswered, isCorrect, recordAnswer, voiceWav } from './lib/helpers';
 import { Tutor, type TutorThread } from './tutor';
 import { PlanSheet } from '@/components/plans';
 import s from './exam-room.module.css';
@@ -521,7 +521,12 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	);
 }
 
-type VoiceNote = 'sent' | 'unclear' | (Recording & { sending?: boolean; remaining?: Blob[]; transcript?: string; error?: string });
+type VoiceNote = 'sent' | 'unclear' | (VoiceMeter & {
+	transcript: string;
+	pending?: Blob | Blob[];
+	sending?: boolean;
+	error?: string;
+});
 
 function VoiceShare({ historyId, questionId, note, onNote }: {
 	historyId: string;
@@ -531,11 +536,40 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 }) {
 	const session = useRef<AbortController | null>(null);
 	const [capture, setCapture] = useState<VoiceMeter | 'opening'>();
+	const [transcribing, setTranscribing] = useState(false);
 	const [error, setError] = useState('');
 	const draft = typeof note === 'object' ? note : undefined;
 	const meter = capture === 'opening' ? undefined : capture ?? draft;
 
-	useEffect(() => () => session.current?.abort(), []);
+	useEffect(() => () => session.current?.abort('leave'), []);
+
+	const prepareTranscript = async ({ levels, seconds }: VoiceMeter, pending: Blob | Blob[], transcript = '') => {
+		const controller = new AbortController();
+		session.current = controller;
+		setTranscribing(true);
+		onNote({ levels, seconds, pending, transcript });
+		try {
+			if (pending instanceof Blob) pending = await voiceWav(pending);
+			while (pending.length) {
+				if (controller.signal.aborted) return;
+				const part = await transcribe(pending[0], controller.signal);
+				if (controller.signal.aborted) return;
+				if (part) transcript = [transcript, part].join(' ').trim();
+				pending = pending.slice(1);
+				if (pending.length) onNote({ levels, seconds, pending, transcript });
+			}
+			onNote(transcript ? { levels, seconds, transcript } : 'unclear');
+		} catch (failure) {
+			if (controller.signal.aborted) return;
+			if (failure instanceof DOMException) return onNote('unclear');
+			onNote({ levels, seconds, pending, transcript, error: getApiErrorMessage(failure, 'Chưa chuyển được giọng nói thành chữ.') });
+		} finally {
+			if (session.current === controller) {
+				session.current = null;
+				setTranscribing(false);
+			}
+		}
+	};
 
 	const start = async () => {
 		if (session.current) return;
@@ -548,7 +582,13 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 			const recording = await recordAnswer(controller.signal, (value) => {
 				if (session.current === controller) setCapture(value);
 			});
-			if (session.current === controller && recording) onNote(recording);
+			if (session.current !== controller || !recording) return;
+			setCapture(undefined);
+			if (controller.signal.reason === 'leave') {
+				onNote({ levels: recording.levels, seconds: recording.seconds, pending: recording.audio, transcript: '' });
+			} else {
+				void prepareTranscript(recording, recording.audio);
+			}
 		} catch (failure) {
 			if (session.current !== controller) return;
 			if (failure instanceof DOMException) {
@@ -568,29 +608,21 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 		session.current?.abort();
 		session.current = null;
 		setCapture(undefined);
+		setTranscribing(false);
 		setError('');
 		onNote();
 	};
 
+	const transcript = draft?.transcript.trim() ?? '';
+	const canSend = draft && !draft.pending && !draft.sending && transcript.length > 0 && transcript.length <= 12000;
 	const send = async () => {
-		if (!draft || draft.sending) return;
+		if (!canSend) return;
 		onNote({ ...draft, sending: true, error: undefined });
-		let remaining = draft.remaining;
-		let transcript = draft.transcript ?? '';
 		try {
-			remaining ??= await voiceWav(draft.audio);
-			while (remaining.length) {
-				const part = await transcribe(remaining[0]);
-				if (part) transcript = [transcript, part].join(' ').trim();
-				remaining = remaining.slice(1);
-			}
-			if (!transcript) return onNote('unclear');
-			if (transcript.length > 12000) throw new Error('Lời giải thích quá dài. Em hãy ghi lại ngắn hơn nhé.');
 			await diagnose(historyId, questionId, transcript);
 			onNote('sent');
 		} catch (failure) {
-			if (!transcript && failure instanceof DOMException) return onNote('unclear');
-			onNote({ ...draft, remaining, transcript, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
+			onNote({ ...draft, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
 		}
 	};
 
@@ -598,11 +630,11 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 	const opening = capture === 'opening';
 	const unclear = note === 'unclear';
 	const label = opening ? 'Đang mở micro…' : sent ? 'Đã chia sẻ' : unclear ? 'Chưa nghe rõ · Ghi lại' : 'Chia sẻ cách làm';
-	const sendLabel = draft?.sending ? 'Đang gửi' : 'Gửi bản ghi';
-	const status = draft?.sending ? 'Đang gửi' : draft ? 'Đã dừng. Em có thể gửi hoặc hủy bản ghi.' : 'Đang ghi âm, tối đa 5 phút.';
+	const sendLabel = draft?.sending ? 'Đang gửi' : 'Gửi lời giải thích';
+	const status = draft?.sending ? 'Đang gửi' : draft ? 'Em có thể sửa bản chép trước khi gửi.' : 'Đang ghi âm, tối đa 5 phút.';
 	return (
 		<div role="group" aria-label="Chia sẻ cách làm" onKeyDown={(event) => {
-			if (event.key === 'Escape' && (capture || draft) && !draft?.sending) cancel();
+			if (event.key === 'Escape' && event.target instanceof HTMLButtonElement && (capture || draft) && !draft?.sending) cancel();
 		}}>
 			<div className={`${s.voice} ${sent ? s.sent : unclear ? s.unclear : ''}`}>
 				{meter ? (
@@ -615,8 +647,8 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 						</span>
 						<span className={s.elapsed}>{clock(meter.seconds)}</span>
 						{draft ? (
-							<button type="button" autoFocus className={s.sendVoice} aria-label={sendLabel} title={sendLabel} disabled={draft.sending} onClick={send}>
-								{draft.sending ? <span className={s.spinner} /> : (
+							<button type="button" className={s.sendVoice} aria-label={sendLabel} disabled={!canSend} onClick={send}>
+								{transcribing || draft.sending ? <span className={s.spinner} /> : (
 									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 15 21l-4-8-8-4 18.5-6.5ZM11 13 21.5 2.5" /></svg>
 								)}
 							</button>
@@ -638,8 +670,27 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 					</button>
 				)}
 			</div>
-			<span className={s.voiceStatus} role="status">{meter ? status : label}</span>
+			{draft && !draft.pending && (
+				<textarea
+					className={s.transcript}
+					aria-label="Bản chép lời giải thích"
+					rows={3}
+					maxLength={12000}
+					readOnly={draft.sending}
+					value={draft.transcript}
+					onChange={(event) => onNote({ ...draft, transcript: event.target.value, error: undefined })}
+				/>
+			)}
+			<span className={transcribing ? s.transcribing : s.voiceStatus} role="status">
+				{transcribing ? 'Đang chuyển giọng nói thành chữ…' : draft?.pending ? '' : meter ? status : label}
+			</span>
 			{(draft?.error || error) && <p className={s.voiceError} role="alert">{draft?.error || error}</p>}
+			{draft?.pending && !transcribing && (
+				<button type="button" className={s.retry} onClick={() => prepareTranscript(draft, draft.pending!, draft.transcript)}>
+					{draft.error ? 'Thử lại' : 'Xem bản chép'}
+				</button>
+			)}
+			{transcript.length > 12000 && <p className={s.voiceError} role="alert">Em rút gọn bản chép còn tối đa 12.000 ký tự nhé.</p>}
 		</div>
 	);
 }

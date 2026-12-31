@@ -245,11 +245,11 @@ type ChatBody = { message: string; history: ChatMessage[]; question_id: string; 
 export const readAloud = (text: string, signal: AbortSignal) =>
 	api.post<{ audio_url: string }>('/voice/tts', { text }, { signal }).then((response) => response.data.audio_url);
 
-export async function transcribe(audio: Blob) {
+export async function transcribe(audio: Blob, signal?: AbortSignal) {
 	const body = new FormData();
 	body.append('audio', audio, 'answer.wav');
 	try {
-		const { transcript } = await post<{ transcript: string }>('/voice/stt', body);
+		const { data: { transcript } } = await api.post<{ transcript: string }>('/voice/stt', body, { signal });
 		return typeof transcript === 'string' ? transcript.trim() : '';
 	} catch (failure) {
 		if (axios.isAxiosError(failure) && failure.response?.status === 422 && failure.response.headers?.['x-stt-result'] === 'no-speech') return '';
