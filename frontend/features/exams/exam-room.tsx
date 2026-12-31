@@ -457,7 +457,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 							</div>
 						</div>
 
-						{review?.mode === 'exam' && !guest && evaluation?.correct === false && (
+						{review && !guest && evaluation?.correct === false && (
 							<VoiceShare
 								key={noteKey}
 								historyId={review.history_id}
