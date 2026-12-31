@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from langsmith import traceable
 from typesafe_sdk import Choice, Noul, Score, TypeSafeClient
 
@@ -108,22 +109,24 @@ def diagnose_answer(
     if verifier_evaluation.correct:
         return None
 
+    prompt = build_diagnosis_prompt(item, student_answer, teacher_evaluation, verifier_evaluation, transcript)
+    return classify(prompt, candidate_concepts)["diagnosis"]
+
+
+def classify(prompt: str, candidate_concepts: dict[str, str] | None, *, ask_verifier: bool = False) -> dict:
     learner = TypeSafeClient(
         api_key=os.environ["OPENROUTER_API_KEY"],
         base_url="https://openrouter.ai/api",
         model=LEARNER_MODEL,
     )
 
-    response = learner.system_one(
-        state=build_diagnosis_prompt(
-            item,
-            student_answer,
-            teacher_evaluation,
-            verifier_evaluation,
-            transcript,
-        ),
-        questions=diagnosis_questions(candidate_concepts),
-    )
+    questions = diagnosis_questions(candidate_concepts)
+    if ask_verifier:
+        questions["needs_verification"] = Noul(
+            instructions="Does identifying the mistake require checking a specific numerical calculation "
+            "in the student's explanation? Answer no for purely conceptual errors or missing steps.",
+        )
+    response = learner.system_one(state=prompt, questions=questions)
     error_type = response.choices["error_type"]
     identifiable = response.nouls["identifiable"].noul
     clarity = response.scores["clarity"].score / (len(DIAGNOSIS_CLARITY) - 1)
@@ -135,11 +138,15 @@ def diagnose_answer(
         if concept.choice in candidate_concepts and confidence >= ERROR_CONFIDENCE_THRESHOLD:
             knowledge_id = concept.choice
 
-    return ErrorDiagnosis(
+    diagnosis = ErrorDiagnosis(
         error_type=error_type.choice if identifiable >= 0.5 else "other",
         knowledge_id=knowledge_id,
         confidence=confidence,
     )
+    return {
+        "diagnosis": diagnosis,
+        "needs_verification": ask_verifier and response.nouls["needs_verification"].noul >= 0.5,
+    }
 
 
 def restock_concept(
@@ -165,6 +172,7 @@ def diagnose_transcripts(
     transcripts: dict[str, str],
     *,
     user_id: str,
+    diagnose: Callable[[dict], ErrorDiagnosis],
 ) -> dict:
     tags = knowledge_of([qid for qid, answer in answers.items() if not answer.evaluation.correct])
     nodes, _ = requires()
@@ -176,14 +184,14 @@ def diagnose_transcripts(
         for key in tagged:
             candidates.update({node["id"]: node["name"] for node in get_prerequisites(key)})
 
-        diagnoses[question_id] = diagnose_answer(
+        prompt = build_diagnosis_prompt(
             items[question_id],
             answer.student_answer,
             teacher_evaluation=None,
             verifier_evaluation=answer.evaluation,
             transcript=transcript,
-            candidate_concepts=candidates,
         )
+        diagnoses[question_id] = diagnose({"prompt": prompt, "transcript": transcript, "candidates": candidates})
 
     knowledge_id, concept = restock_concept(
         {key for keys in tags.values() for key in keys},

@@ -15,6 +15,7 @@ from knowledge.bank.main import Item
 from roles.learner import db, main as learner
 from roles.learner.service import get_mastery
 from roles.teacher.rubric import key_evaluation
+from roles.verifier import main as verifier
 
 
 URL = "/api/learner/diagnose"
@@ -22,13 +23,16 @@ TANGENT = "VIET_PHUONG_TRINH_TIEP_TUYEN"
 EXPLANATION = {"question_id": "q1", "transcript": "Em tính đạo hàm của x³ là 3x."}
 
 
-def result(concept, confidence=0.95):
+def result(concept, confidence=0.95, *, needs_verification=False):
     return SimpleNamespace(
         choices={
             "error_type": SimpleNamespace(choice="wrong_formula", confidence=0.9),
             "knowledge_id": SimpleNamespace(choice=concept, confidence=confidence),
         },
-        nouls={"identifiable": SimpleNamespace(noul=1.0)},
+        nouls={
+            "identifiable": SimpleNamespace(noul=1.0),
+            "needs_verification": SimpleNamespace(noul=float(needs_verification)),
+        },
         scores={"clarity": SimpleNamespace(score=2.0)},
     )
 
@@ -86,6 +90,46 @@ def test_explanation_targets_prerequisite_without_regrading(case):
     with db.get_connection() as conn:
         assert conn.execute("SELECT SUM(attempts) FROM knowledge_state").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM error_state").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("requested", [False, True])
+def test_learner_decides_whether_to_call_verifier(case, monkeypatch, requested):
+    client, payload, model, _ = case
+    transcript = "Em lấy 8900 chia cho 9200 ra 0,937."
+    payload["transcripts"] = [{"question_id": "q1", "transcript": transcript}]
+    nodes = []
+    run = router.main.run
+    monkeypatch.setattr(router.main, "run", lambda agents, state: run(agents, state, nodes.append))
+
+    model.system_one = Mock(side_effect=[result(TANGENT, needs_verification=requested), result("DAO_HAM")])
+    data = client.post(URL, json=payload).json()
+    assert data["knowledge_id"] == ("DAO_HAM" if requested else TANGENT)
+    assert set(data["diagnoses"]["q1"]) == {"error_type", "knowledge_id", "confidence"}
+    assert get_mastery("DAO_HAM", user_id="me") == 0.6
+    assert nodes == (["learner_agent", "verifier_agent", "learner_agent"] if requested else ["learner_agent"])
+    first = model.system_one.call_args_list[0].kwargs
+    assert "needs_verification" in first["questions"]
+    assert transcript in first["state"] and "89/92" not in first["state"]
+    if requested:
+        final = model.system_one.call_args.kwargs
+        assert "needs_verification" not in final["questions"]
+        assert "8900/9200 = 89/92" in final["state"]
+
+
+def test_no_usable_check_keeps_initial_diagnosis(case):
+    client, payload, model, _ = case
+    model.system_one = Mock(return_value=result("DAO_HAM", needs_verification=True))
+    assert client.post(URL, json=payload).json()["concept"] == "Đạo hàm"
+    model.system_one.assert_called_once()
+
+
+def test_only_numeric_arithmetic_goes_to_verifier(monkeypatch):
+    calculate = Mock(wraps=verifier.calculate)
+    monkeypatch.setattr(verifier, "calculate", calculate)
+    assert verifier.calculation_checks("Em quên công thức. x + 2 + 3x, 2**100, 2^3.") == []
+    calculate.invoke.assert_not_called()
+    assert verifier.calculation_checks("Em tính 2 cộng 3 nhân 4 bằng 20.") == ["2+3*4 = 14"]
+    assert verifier.calculation_checks("1/0") == []
 
 
 def test_weakest_only_among_supported_concepts(case):

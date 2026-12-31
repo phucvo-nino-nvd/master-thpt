@@ -19,8 +19,9 @@ from roles.parser.main import parse_question
 from roles.author.main import write_questions
 from roles.teacher.main import evaluate
 from roles.teacher.rubric import match_answer, settled
-from roles.verifier.main import verify
-from roles.learner.main import diagnose_answer, restock_concept
+from roles.verifier.main import calculation_checks, verify
+from roles.learner.main import classify, diagnose_answer, restock_concept
+from roles.learner.schema import ErrorDiagnosis
 from roles.learner.service import MIN_QUESTIONS, crawl_requests, knowledge_of, run_learner, stocked_count
 from roles.tagger.main import BATCH_SIZE, save_tags, tag_with_llm
 from common.schema import Document, Evaluation
@@ -165,6 +166,9 @@ def teacher_agent(state: State) -> State:
 
 @traceable(name="Verifier", run_type="chain")
 def verifier_agent(state: State) -> State:
+    if "transcript" in state:
+        return {"checks": calculation_checks(state["transcript"])}
+
     def reviewed(args: tuple[dict, Evaluation, bool]) -> Evaluation:
         submission, evaluation, needs_review = args
 
@@ -198,6 +202,13 @@ def graded_attempts(state: State) -> list[dict]:
 
 @traceable(name="Learner", run_type="chain")
 def learner_agent(state: State) -> State:
+    if "transcript" in state:
+        prompt = state["prompt"]
+        if checks := state.get("checks"):
+            prompt += "\n\nVerifier arithmetic checks (SymPy). Allow for rounding and assess the setup separately.\n"
+            prompt += "\n".join(checks)
+        return classify(prompt, state["candidates"], ask_verifier="checks" not in state)
+
     if not state.get("user_id"):
         error_diagnoses = [None] * len(state["submissions"])
     else:
@@ -369,6 +380,16 @@ def stock_practice(
                     "INSERT INTO history_stock SELECT id, ? FROM history WHERE id = ? AND user_id = ?",
                     (knowledge_id, history_id, user_id),
                 )
+
+
+@traceable(name="[LEARNER]: Diagnose transcript", run_type="chain")
+def diagnose_transcript(state: State) -> ErrorDiagnosis:
+    state = run((learner_agent,), state)
+    if state["needs_verification"]:
+        state = run((verifier_agent,), state)
+        if state["checks"]:
+            state = run((learner_agent,), state)
+    return state["diagnosis"]
 
 
 @traceable(name="[GRADING]: Submission Grading", run_type="chain")

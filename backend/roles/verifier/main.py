@@ -5,6 +5,7 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from langsmith import traceable
 
 import os
+import re
 
 from roles.teacher.main import answer_text, question_block, reference_solution
 from roles.teacher.rubric import apply_rubric
@@ -12,7 +13,7 @@ from common.schema import Evaluation
 from common.utils import chat_model
 from knowledge.bank.main import Item
 from .context import VERIFY_CONTEXT
-from .tools import TOOLS, tool_messages
+from .tools import SYMPY_MAX_LENGTH, TOOLS, calculate, tool_messages
 
 
 VERIFIER_MODEL = os.getenv("OPENROUTER_VERIFIER_MODEL")
@@ -44,6 +45,25 @@ def answered(messages: list[BaseMessage], reply: BaseMessage) -> bool:
     messages.extend(results)
 
     return True
+
+
+def calculation_checks(transcript: str) -> list[str]:
+    text = " ".join(transcript.lower().split()).translate(str.maketrans("×÷−", "*/-"))
+    for word, sign in (("cộng", "+"), ("trừ", "-"), ("nhân(?: với)?", "*"), ("chia(?: cho)?", "/")):
+        text = re.sub(rf"\b{word}\b", sign, text)
+    text = re.sub(r" *([+*/^-]) *", r"\1", text)
+    number = r"-?[0-9]+(?:[.,][0-9]+)?"
+    pattern = rf"(?<![\w.,+*/^%-]){number}(?:[+*/-]{number})+(?![\w+*/^%-]|[.,][0-9])"
+    expressions = dict.fromkeys(re.findall(pattern, text))
+    checks = []
+    for expression in list(expressions)[:3]:
+        if len(expression) > SYMPY_MAX_LENGTH:
+            continue
+        expression = expression.replace(",", ".")
+        value = calculate.invoke({"expression": expression})
+        if re.fullmatch(r"[0-9.eE/ =+-]+", value):
+            checks.append(f"{expression} = {value}")
+    return checks
 
 
 def build_verify_prompt(item: Item, student_answer: str | list[bool | None], evaluation: Evaluation) -> str:

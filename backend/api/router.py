@@ -671,7 +671,7 @@ def post_learner_diagnose(
         raise HTTPException(404, "Không tìm thấy câu hỏi trong kho đề.")
 
     try:
-        result = diagnose_transcripts(answers, items, transcripts, user_id=user_id)
+        result = diagnose_transcripts(answers, items, transcripts, user_id=user_id, diagnose=main.diagnose_transcript)
     except (TypeSafeError, KeyError, ValueError):
         raise HTTPException(502, "Chưa phân tích được lời giải thích. Em thử lại nhé.") from None
 
