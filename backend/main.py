@@ -19,7 +19,7 @@ from roles.author.main import write_questions
 from roles.teacher.main import evaluate
 from roles.teacher.rubric import match_answer, settled
 from roles.verifier.main import verify
-from roles.learner.main import diagnose_answer
+from roles.learner.main import diagnose_answer, restock_concept
 from roles.learner.service import MIN_QUESTIONS, crawl_requests, run_learner, stocked_count
 from roles.tagger.main import BATCH_SIZE, save_tags, tag_with_llm
 from common.schema import Document, Evaluation
@@ -27,7 +27,6 @@ from common.utils import normalized, write_json
 from api.account import settings_of
 from history.main import queue_docs, solved_question_ids, take_doc
 from knowledge.bank.main import GENERATED_PREFIX, Item, build_item_bank, numbered, save_solution, source_urls
-from knowledge.graph.convert import node_map
 
 
 State = dict[str, Any]
@@ -231,33 +230,15 @@ def learner_agent(state: State) -> State:
     pending_explanation = state.get("stt", False) and any(
         not evaluation.correct for evaluation in state["final_evaluations"]
     )
-    concept = None if pending_explanation else restock_concept(learned)
-
-    if concept is not None:
-        Thread(
-            target=stock_practice,
-            args=(concept, state["user_id"]),
-            daemon=True,
-        ).start()
+    if not pending_explanation:
+        _, concept = restock_concept(
+            {updated["knowledge_id"] for updated in learned["knowledge_states"]},
+            user_id=state.get("user_id"),
+        )
+        if concept is not None:
+            Thread(target=stock_practice, args=(concept, state["user_id"]), daemon=True).start()
 
     return {**learned, "error_diagnoses": error_diagnoses, "pending_explanation": pending_explanation}
-
-
-def restock_concept(state: State) -> str | None:
-    nodes = node_map()
-
-    touched = [
-        updated
-        for updated in state["knowledge_states"]
-        if updated["knowledge_id"] in nodes
-    ]
-
-    if not touched:
-        return None
-
-    weakest = min(touched, key=lambda updated: updated["mastery"])
-
-    return nodes[weakest["knowledge_id"]]["name"]
 
 
 @traceable(name="[INGEST]: Item Bank", run_type="chain")

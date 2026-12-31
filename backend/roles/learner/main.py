@@ -142,6 +142,23 @@ def diagnose_answer(
     )
 
 
+def restock_concept(
+    knowledge_ids: set[str],
+    *,
+    user_id: str | None,
+    candidates: set[str] | None = None,
+) -> tuple[str | None, str | None]:
+    nodes, _ = requires()
+    targets = (candidates or knowledge_ids) & nodes.keys()
+
+    def priority(key: str) -> tuple[float, str]:
+        mastery = get_mastery(key, user_id=user_id)
+        return (INITIAL_MASTERY if mastery is None else mastery, key)
+
+    target = min(targets, key=priority, default=None)
+    return target, nodes[target]["name"] if target else None
+
+
 def diagnose_transcripts(
     answers: dict[str, HistoryQuestion],
     items: dict[str, Item],
@@ -168,17 +185,9 @@ def diagnose_transcripts(
             candidate_concepts=candidates,
         )
 
-    targets = {d.knowledge_id for d in diagnoses.values() if d and d.knowledge_id}
-    if not targets:
-        targets = {key for keys in tags.values() for key in keys if key in nodes}
-
-    def priority(key: str) -> tuple[float, str]:
-        mastery = get_mastery(key, user_id=user_id)
-        return (INITIAL_MASTERY if mastery is None else mastery, key)
-
-    target = min(targets, key=priority, default=None)
-    return {
-        "diagnoses": diagnoses,
-        "knowledge_id": target,
-        "concept": nodes[target]["name"] if target else None,
-    }
+    knowledge_id, concept = restock_concept(
+        {key for keys in tags.values() for key in keys},
+        user_id=user_id,
+        candidates={d.knowledge_id for d in diagnoses.values() if d and d.knowledge_id},
+    )
+    return {"diagnoses": diagnoses, "knowledge_id": knowledge_id, "concept": concept}

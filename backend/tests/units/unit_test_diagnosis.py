@@ -33,6 +33,8 @@ def result(concept, confidence=0.95):
 
 @pytest.fixture
 def case(tmp_path, monkeypatch):
+    monkeypatch.setattr(router, "graded", {})
+    monkeypatch.setattr(router, "stock_practice", Mock())
     monkeypatch.setattr(history_db, "DB_PATH", tmp_path / "history.db")
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "learner.db")
     db.init_db()
@@ -108,7 +110,8 @@ def test_no_explanations_uses_mastery_without_model(case):
 @pytest.mark.parametrize("stt, answer, pending", [(True, "B", True), (False, "B", False), (True, "A", False)])
 def test_stt_only_defers_restock_for_incorrect_exams(case, monkeypatch, stt, answer, pending):
     client, _, model, _ = case
-    monkeypatch.setattr(router, "graded", {})
+    with db.get_connection() as conn:
+        conn.execute("INSERT INTO knowledge_state (user_id, knowledge_id, type, mastery) VALUES ('me', 'TICH_PHAN', 'multiple_choice', 0)")
     monkeypatch.setattr(router, "find_item", lambda qid: Item(
         id=qid, source_url="test", source_title="Toán", number=qid,
         type="multiple_choice", content="Tính giá trị.", solution="Chọn A.",
@@ -131,6 +134,41 @@ def test_stt_only_defers_restock_for_incorrect_exams(case, monkeypatch, stt, ans
     assert history.get_history(graded["history_id"], user_id="me").total_score == graded["total_score"]
     assert get_mastery("LOGARIT", user_id="me") == pytest.approx(0.36 if answer == "A" else 0.15)
     assert router.main.Thread.return_value.start.call_count == (0 if pending else 1)
+    if not pending:
+        assert router.main.Thread.call_args.kwargs["args"] == ("Lôgarit", "me")
+
+    payload = {"history_id": graded["history_id"], "transcripts": []}
+    assert client.post(URL, json=payload).json()["concept"] == "Lôgarit"
+    assert not client.get("/api/exams/grading-status").json()["result"]["pending_explanation"]
+    if pending:
+        router.stock_practice.assert_called_once_with("Lôgarit", "me")
+    else:
+        router.stock_practice.assert_not_called()
+
+
+def test_only_matching_pending_exam_stocks_the_diagnosed_concept_once(case, monkeypatch):
+    client, payload, model, _ = case
+    model.system_one = lambda **kw: result("DAO_HAM")
+    attempt = router.SubmitResponse(
+        exam_id="exam", history_id="other", total_score=5, correct_count=1,
+        per_question={}, pending_explanation=True,
+    )
+    router.graded["me"] = router.GradingStatus(result=attempt)
+    assert client.post(URL, json=payload).status_code == 200
+    assert attempt.pending_explanation
+    router.stock_practice.assert_not_called()
+
+    attempt.history_id = payload["history_id"]
+    monkeypatch.setattr(router.main, "progress", {"concept": "Tích phân"})
+    assert client.post(URL, json=payload).status_code == 409
+    assert attempt.pending_explanation
+    router.stock_practice.assert_not_called()
+
+    monkeypatch.setattr(router.main, "progress", None)
+    for _ in range(2):
+        assert client.post(URL, json=payload).json()["concept"] == "Đạo hàm"
+    assert not attempt.pending_explanation
+    router.stock_practice.assert_called_once_with("Đạo hàm", "me")
 
 
 def test_validates_whole_request_before_calling_learner(case):

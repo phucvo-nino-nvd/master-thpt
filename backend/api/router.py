@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
+from threading import Lock
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -63,6 +64,7 @@ ERROR_PHRASES = {
     "format_error": "ghi đáp án sai định dạng",
 }
 graded: dict[str, GradingStatus] = {}
+pending_lock = Lock()
 
 
 def document_id_of(source_url: str) -> str:
@@ -634,6 +636,7 @@ def post_voice_stt(
 @app.post("/api/learner/diagnose")
 def post_learner_diagnose(
     request: DiagnosisRequest,
+    background: BackgroundTasks,
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id = credential_user_id(creds)
@@ -656,9 +659,20 @@ def post_learner_diagnose(
         raise HTTPException(404, "Không tìm thấy câu hỏi trong kho đề.")
 
     try:
-        return diagnose_transcripts(answers, items, transcripts, user_id=user_id)
+        result = diagnose_transcripts(answers, items, transcripts, user_id=user_id)
     except (TypeSafeError, KeyError, ValueError):
         raise HTTPException(502, "Chưa phân tích được lời giải thích. Em thử lại nhé.") from None
+
+    with pending_lock:
+        status = graded.get(user_id)
+        attempt = status.result if status else None
+        if attempt and attempt.history_id == request.history_id and attempt.pending_explanation:
+            if result["concept"] is not None:
+                reject_if_busy()
+                background.add_task(stock_practice, result["concept"], user_id)
+            attempt.pending_explanation = False
+
+    return result
 
 
 @app.post("/api/solutions")

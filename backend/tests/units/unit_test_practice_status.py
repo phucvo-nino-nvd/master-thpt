@@ -6,6 +6,7 @@ from threading import Barrier
 import pytest
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
+from roles.learner import main as learner
 from history import db, main as history
 
 import main
@@ -240,22 +241,12 @@ def test_busy_pipeline_rejects_new_request_instead_of_dropping_it(monkeypatch):
 
 
 def test_restock_targets_the_weakest_node_just_graded(monkeypatch):
-    monkeypatch.setattr(
-        main,
-        "node_map",
-        lambda: {"a": {"name": "Đạo hàm"}, "b": {"name": "Tích phân"}},
-    )
+    nodes = {"a": {"name": "Đạo hàm"}, "b": {"name": "Tích phân"}}
+    monkeypatch.setattr(learner, "requires", lambda: (nodes, []))
+    monkeypatch.setattr(learner, "get_mastery", lambda key, user_id: {"a": 0.2, "b": 0.7}[key])
 
-    state = {
-        "knowledge_states": [
-            {"knowledge_id": "b", "mastery": 0.7},
-            {"knowledge_id": "a", "mastery": 0.2},
-            {"knowledge_id": "unmapped", "mastery": 0.0},
-        ]
-    }
-
-    assert main.restock_concept(state) == "Đạo hàm"
-    assert main.restock_concept({"knowledge_states": []}) is None
+    assert learner.restock_concept({"a", "b", "unmapped"}, user_id="me") == ("a", "Đạo hàm")
+    assert learner.restock_concept(set(), user_id="me") == (None, None)
 
 
 def test_check_question_publishes_grading_then_clears(monkeypatch):
