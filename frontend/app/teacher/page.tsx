@@ -1,7 +1,10 @@
 'use client';
 
+import { useClerk } from '@clerk/nextjs';
 import Link from 'next/link';
 import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useAccount } from '@/components/account-provider';
+import { MOCK_ACCOUNT } from '@/shared/api/client';
 import { Assignments, type Selection } from './assignments';
 import { avgs, cases, categories, dates, findStudents, needs, roster, suggestions, topicStudents, topics, weakOrder, weekly, type Student } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
@@ -157,6 +160,9 @@ function Students({ view, onOpen, onFilter }: {
 }
 
 export default function TeacherPage() {
+	const { signOut } = useClerk();
+	const { name } = useAccount();
+	const teacher = MOCK_ACCOUNT ? 'Cô Minh Anh' : name;
 	const [{ view, selection }, setPage] = useState<{ view: View; selection?: Selection }>({ view: 'home' });
 	const [weeks, setWeeks] = useState(6);
 	const [mastery, setMastery] = useState(false);
@@ -303,14 +309,15 @@ export default function TeacherPage() {
 		<div className={s.root}>
 			<header className={`${s.between} ${s.tools}`}>
 				<div className={s.flex}><img src="/favicon.svg" width="27" height="27" alt="" /><strong>MASTER THPT</strong><span className={s.tag}>Lớp mẫu</span></div>
-				<Link href="/today" className={s.btn}><Icon name="left" /> Về trang học</Link>
+				{MOCK_ACCOUNT ? <Link href="/today" className={s.btn}><Icon name="left" /> Về trang học</Link> :
+					<button className={s.btn} onClick={() => signOut({ redirectUrl: '/onboarding' })}>Đăng xuất</button>}
 			</header>
 			<div className={s.frame}>
 				<div className={s.shell}>
 					<aside>
 						{menu('Lớp 12A1', nav)}
 						{menu('Theo dõi', watch)}
-						<div className={`${s.flex} ${s.teacher}`}><Face name="Minh Anh" /><div><strong>Cô Minh Anh</strong><small>Giáo viên</small></div></div>
+						<div className={`${s.flex} ${s.teacher}`}><Face name={teacher} /><div><strong>{teacher}</strong><small>Giáo viên</small></div></div>
 					</aside>
 					{view === 'home' ? (
 						<main className={s.page}>

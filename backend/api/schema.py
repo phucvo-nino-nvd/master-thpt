@@ -85,6 +85,7 @@ class AccountSettings(BaseModel):
 class AccountUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
+    role: Literal["student", "teacher"] = "student"
     name: str = Field(default="", max_length=100)
     grade: Literal[10, 11, 12] | None = None
     goal: int | None = Field(default=None, ge=1, le=10)

@@ -3,8 +3,8 @@ import { AuthShell } from '@/components/auth-shell';
 
 export default function SignInPage() {
 	return (
-		<AuthShell title="Mừng em quay lại!" note="Đăng nhập để giữ lửa, XP và lộ trình của em.">
-			<SignIn />
+		<AuthShell title="Mừng bạn quay lại!" note="Đăng nhập để tiếp tục học hoặc quản lý lớp của bạn.">
+			<SignIn signUpUrl="/sign-up" fallbackRedirectUrl="/" signUpFallbackRedirectUrl="/onboarding?step=role" />
 		</AuthShell>
 	);
 }

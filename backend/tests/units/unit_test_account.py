@@ -62,9 +62,30 @@ def test_new_account_has_empty_activity_and_complete_defaults(client):
     assert data["week"] == [False] * 7
     assert data["kept_today"] is False
     assert data["plan"] == "free"
+    assert data["role"] == "student"
     assert data["settings"] == {"remind": True, "sound": True, "minutes": 20, "manual": True}
     assert data["joined_at"].endswith("Z")
     assert http.get("/api/me").json()["joined_at"] == data["joined_at"]
+
+
+def test_role_is_saved_once_per_owner_and_survives_profile_edits(client):
+    http, creds = client
+    http.get("/api/me")
+    assert http.patch("/api/me", json={"role": "teacher"}).json()["role"] == "teacher"
+    assert http.patch("/api/me", json={"name": "Minh Anh"}).json()["role"] == "teacher"
+    assert http.patch("/api/me", json={"role": "student", "goal": 7}).status_code == 409
+    profile = http.get("/api/me").json()
+    assert profile["role"] == "teacher" and profile["goal"] is None
+    creds.decoded = {"sub": "user-b"}
+    assert http.patch("/api/me", json={"role": "student"}).json()["role"] == "student"
+    assert http.patch("/api/me", json={"role": "teacher"}).status_code == 409
+
+
+def test_existing_student_history_keeps_student_role(client):
+    http, _ = client
+    answer("user-a", "a1", "q1", "2026-10-03 01:00:00")
+    assert http.patch("/api/me", json={"role": "teacher"}).status_code == 409
+    assert http.get("/api/me").json()["role"] == "student"
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -76,7 +97,9 @@ def test_legacy_stt_setting_is_ignored(client, enabled):
             "INSERT INTO account_profile (user_id, data) VALUES ('user-a', ?)",
             (json.dumps({"settings": {"stt": enabled, "manual": False}}),),
         )
-    settings = http.get("/api/me").json()["settings"]
+    profile = http.get("/api/me").json()
+    assert profile["role"] == "student"
+    settings = profile["settings"]
     assert "stt" not in settings and settings["manual"] is False
     assert http.patch("/api/me", json={"settings": {"sound": False}}).json()["settings"] == {**settings, "sound": False}
 
@@ -160,6 +183,7 @@ def test_profile_patch_persists_and_merges_settings_without_changing_activity(cl
 
 
 @pytest.mark.parametrize("patch", [
+    {"role": "admin"}, {"role": None},
     {"user_id": "user-b"}, {"plan": "pro"}, {"xp": 10000}, {"activity": []},
     {"grade": 9}, {"avatar": 6}, {"name": None}, {"settings": None},
     {"settings": {"minutes": 15}}, {"settings": {"sound": "false"}},

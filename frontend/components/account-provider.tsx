@@ -1,9 +1,11 @@
 'use client';
 
-import { useUser } from '@clerk/nextjs';
+import { useAuth, useUser } from '@clerk/nextjs';
+import { redirect, useSelectedLayoutSegment } from 'next/navigation';
 import { createContext, useContext, useState } from 'react';
 import { useLoad } from '@/lib/api';
-import { Account, AccountUpdate, getAccount, updateAccount } from '@/shared/api/client';
+import { Account, AccountUpdate, getAccount, MOCK_ACCOUNT, updateAccount } from '@/shared/api/client';
+import { CamelLoading } from './camel-loading';
 
 export const MINUTE_OPTIONS = [10, 20, 30, 45];
 
@@ -17,6 +19,7 @@ export const AVATARS = [
 ];
 
 const NEW_ACCOUNT: Account = {
+	role: 'student',
 	name: '',
 	grade: null,
 	goal: null,
@@ -36,6 +39,7 @@ const NEW_ACCOUNT: Account = {
 
 type AccountContextValue = {
 	account: Account;
+	loading: boolean;
 	name: string;
 	save: (patch: AccountUpdate) => Promise<void>;
 	reload: () => void;
@@ -43,6 +47,7 @@ type AccountContextValue = {
 
 const AccountContext = createContext<AccountContextValue>({
 	account: NEW_ACCOUNT,
+	loading: true,
 	name: '',
 	save: async () => {},
 	reload: () => {},
@@ -58,15 +63,27 @@ export const initialsOf = (name: string) =>
 
 export function AccountProvider({ children }: Readonly<{ children: React.ReactNode }>) {
 	const { user } = useUser();
+	const { isSignedIn } = useAuth();
+	const section = useSelectedLayoutSegment();
 	const [version, setVersion] = useState(0);
-	const { data: account, setData } = useLoad(getAccount, NEW_ACCOUNT, [version]);
+	const { data: account, setData, loading, error } = useLoad(
+		() => isSignedIn || MOCK_ACCOUNT ? getAccount() : Promise.resolve(NEW_ACCOUNT), NEW_ACCOUNT, [version],
+	);
 
 	const value: AccountContextValue = {
 		account,
+		loading,
 		name: account.name || user?.fullName || 'bạn',
 		save: async (patch) => setData(await updateAccount(patch)),
 		reload: () => setVersion((v) => v + 1),
 	};
+
+	if (section === 'teacher' || section === '(common)') {
+		if (loading) return <CamelLoading title="Đang tải hồ sơ…" />;
+		if (error && account === NEW_ACCOUNT) return <CamelLoading title="Không tải được hồ sơ."><button onClick={value.reload}>Thử lại</button></CamelLoading>;
+		if (!MOCK_ACCOUNT && section === 'teacher' && account.role !== 'teacher') redirect('/today');
+		if (!MOCK_ACCOUNT && section === '(common)' && account.role === 'teacher') redirect('/teacher');
+	}
 
 	return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

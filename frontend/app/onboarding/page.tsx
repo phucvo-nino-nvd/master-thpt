@@ -14,11 +14,12 @@ import { XP_PER_CORRECT, examHref, starSeq, streakHue, streakSeenKey } from '@/l
 import { ANSWERS_KEY, ATTEMPT_KEY, readPending, writePending } from '@/lib/pending';
 import { questResultHref } from '@/lib/quest';
 import { MOCK_ACCOUNT, SubmitExamBody, startPath, submitExam } from '@/shared/api/client';
+import { getApiErrorMessage } from '@/shared/api/error-message';
 import q from '../(common)/learning_path/quest.module.css';
 import s from './onboarding.module.css';
 
-const STEPS = ['welcome', 'source', 'goal', 'time', 'start', 'loading', 'streak', 'save', 'done'] as const;
-const QUESTIONS = ['source', 'goal', 'time', 'start'] as const;
+const QUESTIONS = ['role', 'source', 'goal', 'time', 'start'] as const;
+const STEPS = ['welcome', ...QUESTIONS, 'loading', 'streak', 'save', 'done'] as const;
 const LOADING_MS = 2400;
 const DEFAULTS = { goal: '8', time: '20' };
 const STATION_PASS_RATE = 0.8;
@@ -29,6 +30,7 @@ type Answers = Partial<Record<Question, string>>;
 type Choice = { id: string; title: string; right?: string; sub?: string };
 
 const ASK: Record<Question, string> = {
+	role: "Phe 'sống sót qua mùa thi' hay phe 'ra đề không khoan nhượng'?",
 	source: 'Em biết tới MASTER THPT qua đâu?',
 	goal: 'Mục tiêu điểm Toán của em là bao nhiêu?',
 	time: 'Mỗi ngày em học được bao lâu?',
@@ -36,6 +38,10 @@ const ASK: Record<Question, string> = {
 };
 
 const CHOICES: Record<Question, Choice[]> = {
+	role: [
+		{ id: 'student', title: 'Học sinh', sub: 'Luyện Toán và theo dõi tiến bộ của mình.' },
+		{ id: 'teacher', title: 'Giáo viên', sub: 'Theo dõi lớp học và giao bài cho học sinh.' },
+	],
 	source: [
 		{ id: 'tt', title: 'TikTok' },
 		{ id: 'fb', title: 'Facebook' },
@@ -62,6 +68,7 @@ const CHOICES: Record<Question, Choice[]> = {
 };
 
 const REPLY: Record<Question, (value: string) => string> = {
+	role: (value) => value === 'teacher' ? 'Tiếp tục đến lớp học.' : 'Cùng thiết lập lộ trình học nhé!',
 	source: () => 'Ok, cảm ơn nha!',
 	goal: (value) => (value === '9' ? 'Tham vọng đó, thích!' : 'Mục tiêu rõ ràng, ổn áp.'),
 	time: (value) => `${value} phút mỗi ngày, chốt.`,
@@ -138,12 +145,13 @@ const RESUMABLE: readonly string[] = ['streak', 'save', 'done'];
 export default function OnboardingPage({ searchParams }: { searchParams: { step?: string; correct?: string; total?: string; start?: string } }) {
 	const router = useRouter();
 	const { isLoaded, isSignedIn } = useAuth();
-	const { name, save, reload } = useAccount();
-	const [index, setIndex] = useState(RESUMABLE.includes(searchParams.step ?? '') ? STEPS.indexOf(searchParams.step as Step) : 0);
+	const { save, reload, loading } = useAccount();
+	const [index, setIndex] = useState(searchParams.step === 'role' || RESUMABLE.includes(searchParams.step ?? '') ? STEPS.indexOf(searchParams.step as Step) : 0);
 	const [answers, setAnswers] = useState<Answers>({});
-	const [finishing, setFinishing] = useState(searchParams.step === 'done');
+	const [error, setError] = useState('');
 	const finished = useRef(false);
 	const step = STEPS[index];
+	const finishing = step === 'done' && !error;
 	const signedIn = isSignedIn || MOCK_ACCOUNT;
 	const plan = { ...DEFAULTS, ...answers };
 	const correct = Number(searchParams.correct) || 0;
@@ -171,42 +179,45 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 	}, [step, signedIn]);
 
 	useEffect(() => {
-		if (step !== 'done' || !isLoaded) return;
+		if (step !== 'done' || !isLoaded || loading || finished.current) return;
 		const pending = readPending<Answers>(ANSWERS_KEY) ?? {};
-		const attempt = readPending<SubmitExamBody>(ATTEMPT_KEY);
 		setAnswers(pending);
-		if (finished.current) return;
-		if (!pending.start || !signedIn) return setFinishing(false);
+		if (!signedIn || (!pending.start && pending.role !== 'teacher')) return router.replace('/');
 		finished.current = true;
-		setFinishing(true);
-		const work = save({ grade: 12, goal: Number(pending.goal), settings: { minutes: Number(pending.time) } })
-			.catch(() => {})
-			.then(async () => {
-				const quest = pending.start === 'path' ? await startPath() : null;
-				const response = attempt ? await submitExam({ ...attempt, guest: true }) : null;
-				localStorage.removeItem(ANSWERS_KEY);
-				localStorage.removeItem(ATTEMPT_KEY);
-				reload();
-				if (attempt && response) return questResultHref(attempt.exam_id, response.correct_count, attempt.answers.length);
-				if (quest?.current) return examHref(quest.current, 'checkpoint');
-				return pending.start === 'mock' ? '/learning_path' : '/today';
-			});
-		Promise.all([work, new Promise((wait) => setTimeout(wait, LOADING_MS))])
-			.then(([href]) => router.replace(href))
-			.catch(() => setFinishing(false));
-	}, [step, isLoaded, signedIn]);
+		async function complete() {
+			if (pending.role === 'teacher') {
+				await save({ role: 'teacher' });
+				return '/teacher';
+			}
+			const delay = new Promise(resolve => setTimeout(resolve, LOADING_MS));
+			await save({ role: 'student', grade: 12, goal: Number(pending.goal), settings: { minutes: Number(pending.time) } });
+			const attempt = readPending<SubmitExamBody>(ATTEMPT_KEY);
+			const quest = pending.start === 'path' ? await startPath() : null;
+			const response = attempt ? await submitExam({ ...attempt, guest: true }) : null;
+			localStorage.removeItem(ATTEMPT_KEY);
+			reload();
+			await delay;
+			if (attempt && response) return questResultHref(attempt.exam_id, response.correct_count, attempt.answers.length);
+			if (quest?.current) return examHref(quest.current, 'checkpoint');
+			return pending.start === 'mock' ? '/learning_path' : '/today';
+		}
+		complete().then(href => {
+			localStorage.removeItem(ANSWERS_KEY);
+			router.replace(href);
+		}).catch(error => {
+			setError(getApiErrorMessage(error, 'Chưa lưu được hồ sơ. Vui lòng thử lại.'));
+		});
+	}, [step, isLoaded, signedIn, loading]);
 
 	const createProfile = () => {
-		writePending(ANSWERS_KEY, answers);
-		if (signedIn) go(1);
+		writePending(ANSWERS_KEY, answers.role === 'teacher' ? { role: 'teacher' } : answers);
+		if (signedIn) setIndex(STEPS.indexOf('done'));
 		else router.push(`/sign-up?redirect_url=${encodeURIComponent('/onboarding?step=done')}`);
 	};
 
 	const selected = isQuestion(step) ? answers[step] : undefined;
 	const gated = isQuestion(step) && !selected;
 	const questionIndex = isQuestion(step) ? QUESTIONS.indexOf(step) : -1;
-	const firstName = name.split(' ').pop();
-	const doneHref = plan.start === 'mock' ? '/learning_path' : '/today';
 	const startLabel = plan.start === 'mock' ? 'bài xác định trình độ' : 'Trạm 1';
 
 	return (
@@ -235,7 +246,7 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 								<button type="button" className={s.lime} onClick={() => go(1)}>
 									BẮT ĐẦU NGAY
 								</button>
-								<Link href={`/sign-in?redirect_url=${encodeURIComponent('/today')}`} className={s.outline}>
+								<Link href="/sign-in" className={s.outline}>
 									MÌNH ĐÃ CÓ TÀI KHOẢN
 								</Link>
 							</div>
@@ -259,8 +270,10 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 									key={choice.id}
 									type="button"
 									className={`${s.choice} ${selected === choice.id ? s.on : ''}`}
+									aria-pressed={selected === choice.id}
 									onClick={() => setAnswers({ ...answers, [step]: choice.id })}
 								>
+									{step === 'role' && (choice.id === 'student' ? SOURCE_ICONS.thay : START_ICONS.path)}
 									{step === 'source' && SOURCE_ICONS[choice.id]}
 									{step === 'start' && <span className={s.glyph}>{START_ICONS[choice.id]}</span>}
 									<span className={s.choiceText}>
@@ -276,7 +289,8 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 				</div>
 			)}
 
-			{(step === 'loading' || finishing) && (
+			{finishing && !answers.start && <CamelLoading title="Đang mở hồ sơ…" />}
+			{(step === 'loading' || (finishing && answers.start)) && (
 				<CamelLoading title="Đang xếp lộ trình Lớp 12 cho em…">
 					<div className={s.chips}>
 						<span className={s.chip}>Lớp 12</span>
@@ -360,16 +374,12 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 				</div>
 			)}
 
-			{step === 'done' && !finishing && (
+			{step === 'done' && error && (
 				<div className={s.center}>
 					<CamelArt />
-					<h1 className={s.doneTitle}>Chào mừng {firstName} vào lớp!</h1>
-					<p className={s.doneCopy}>
-						Lớp 12 · mục tiêu {plan.goal}+ · {plan.time} phút mỗi ngày
-					</p>
-					<Link href={doneHref} className={`${s.lime} ${s.doneButton}`}>
-						{plan.start === 'mock' ? 'LÀM BÀI XÁC ĐỊNH' : 'VÀO TRANG HÔM NAY'}
-					</Link>
+					<p className={s.doneCopy} role="alert">{error}</p>
+					<a className={`${s.lime} ${s.doneButton}`} href="/onboarding?step=done">THỬ LẠI</a>
+					<Link href="/">Về trang chính</Link>
 				</div>
 			)}
 
@@ -377,7 +387,7 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 				<footer className={`${s.footer} ${selected || step === 'streak' ? s.ok : ''}`}>
 					<div className={s.footerInner}>
 						<span className={s.footNote}>{selected && isQuestion(step) ? REPLY[step](selected) : step === 'save' ? 'Mất chưa tới 1 phút.' : step === 'streak' ? 'Tạo hồ sơ để giữ lửa nha.' : ''}</span>
-						<button type="button" className={s.next} disabled={gated} onClick={step === 'save' ? createProfile : () => go(1)}>
+						<button type="button" className={s.next} disabled={gated} onClick={step === 'save' || (step === 'role' && selected === 'teacher') ? createProfile : () => go(1)}>
 							{step === 'start' ? 'XẾP LỘ TRÌNH' : step === 'save' ? 'TẠO HỒ SƠ' : 'TIẾP TỤC'}
 						</button>
 					</div>

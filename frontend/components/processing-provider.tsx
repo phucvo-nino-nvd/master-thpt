@@ -39,8 +39,8 @@ const pause = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
 
 export function ProcessingProvider({ children }: { children: ReactNode }) {
 	const { isLoaded, isSignedIn, userId } = useAuth();
-	const enabled = !!isLoaded && (!!isSignedIn || MOCK_ACCOUNT);
-	const { reload } = useAccount();
+	const { account, loading, reload } = useAccount();
+	const enabled = !!isLoaded && (!!isSignedIn || MOCK_ACCOUNT) && !loading && account.role !== 'teacher';
 	const [snapshot, setSnapshot] = useState<ProcessingSnapshot | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [result, setResult] = useState<SubmitExamResponse | null>(null);

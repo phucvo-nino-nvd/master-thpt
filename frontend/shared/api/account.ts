@@ -88,6 +88,7 @@ const ALL = QUESTIONS.map((question) => question.id);
 
 export const ACCOUNT: MockDb = {
 	account: {
+		role: 'student',
 		name: 'Gia Bảo',
 		grade: 12,
 		goal: 8,

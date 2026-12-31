@@ -50,5 +50,5 @@ export function useLoad<T>(load: () => Promise<T>, initial: T, deps: unknown[] =
 		};
 	}, [isLoaded, userId, ...deps]);
 
-	return { ...state, setData: (data: T) => setState((prev) => ({ ...prev, data })) };
+	return { ...state, loading: state.loading || owner.current !== userId, setData: (data: T) => setState({ data, loading: false, error: '' }) };
 }

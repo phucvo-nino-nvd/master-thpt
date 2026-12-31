@@ -400,7 +400,10 @@ def patch_me(
     user_id = credential_user_id(creds)
     if not isinstance(user_id, str) or not user_id.strip():
         raise HTTPException(status_code=401, detail="Cần đăng nhập để sửa hồ sơ.")
-    save_account(user_id, request)
+    try:
+        save_account(user_id, request)
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return get_me(creds)
 
 

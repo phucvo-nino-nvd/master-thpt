@@ -160,6 +160,9 @@ def save_account(user_id: str, request: AccountUpdate) -> None:
         conn.execute("INSERT OR IGNORE INTO account_profile (user_id) VALUES (?)", (user_id,))
         row = conn.execute("SELECT data FROM account_profile WHERE user_id = ?", (user_id,)).fetchone()
         current = json.loads(row["data"])
+        if "role" in patch and patch["role"] != current.get("role", "student"):
+            if current or conn.execute("SELECT 1 FROM history WHERE user_id = ? LIMIT 1", (user_id,)).fetchone():
+                raise PermissionError("Tài khoản đã có vai trò. Hãy đăng nhập bằng tài khoản phù hợp.")
         if "settings" in patch:
             patch["settings"] = {**current.get("settings", {}), **patch["settings"]}
         merged = AccountUpdate.model_validate({**current, **patch})

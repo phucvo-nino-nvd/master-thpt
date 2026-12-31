@@ -124,6 +124,7 @@ export type Quest = {
 type Plan = 'free' | 'pro';
 
 export type Account = {
+	role: 'student' | 'teacher';
 	name: string;
 	grade: number | null;
 	goal: number | null;
