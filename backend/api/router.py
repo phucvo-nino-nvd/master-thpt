@@ -33,7 +33,8 @@ from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, d
 from roles.learner.voice import transcribe
 from roles.teacher.main import chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
-from roles.teacher.schema import ChatRequest, HintRequest, SolutionRequest
+from roles.teacher.schema import ChatRequest, HintRequest, SolutionRequest, TTSRequest
+from roles.teacher.voice import synthesize
 from common.schema import Evaluation
 from common.utils import normalized
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
@@ -631,6 +632,17 @@ def post_voice_stt(
         raise HTTPException(401, "Em cần đăng nhập lại.")
 
     return {"transcript": transcribe(audio)}
+
+
+@app.post("/api/voice/tts")
+def post_voice_tts(
+    request: TTSRequest,
+    creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict[str, str]:
+    if not credential_user_id(creds):
+        raise HTTPException(401, "Em cần đăng nhập lại.")
+
+    return {"audio_url": synthesize(request.text)}
 
 
 @app.post("/api/learner/diagnose")

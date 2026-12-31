@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 import pytest
+import requests
 import wave
 
 from api import router
@@ -13,6 +14,7 @@ from roles.learner import voice
 
 
 STT = "/api/voice/stt"
+TTS = "/api/voice/tts"
 
 
 @pytest.fixture
@@ -21,7 +23,10 @@ def client(monkeypatch):
     monkeypatch.setenv("VNPT_STT_ACCESS_TOKEN", "Bearer test")
     monkeypatch.setenv("VNPT_STT_TOKEN_ID", "id")
     monkeypatch.setenv("VNPT_STT_TOKEN_KEY", "key")
-    monkeypatch.setattr(voice.requests, "post", lambda *a, **kw: pytest.fail("Unexpected VNPT request"))
+    monkeypatch.setenv("VNPT_TTS_ACCESS_TOKEN", "tts-test")
+    monkeypatch.setenv("VNPT_TTS_TOKEN_ID", "tts-id")
+    monkeypatch.setenv("VNPT_TTS_TOKEN_KEY", "tts-key")
+    monkeypatch.setattr(requests, "post", lambda *a, **kw: pytest.fail("Unexpected VNPT request"))
     with TestClient(router.app) as http:
         yield http
 
@@ -83,6 +88,49 @@ def test_stt_upstream_errors_are_safe(client, monkeypatch, payload, status):
     assert "upstream-secret" not in response.text
 
 
-def test_stt_requires_login(client, monkeypatch):
+def test_voice_requires_login(client, monkeypatch):
     monkeypatch.delitem(router.app.dependency_overrides, router.clerk_guard)
     assert client.post(STT, files={"audio": recording()}).status_code in (401, 403)
+    assert client.post(TTS, json={"text": "Chào em."}).status_code in (401, 403)
+
+
+def test_tts_returns_audio_url(client, monkeypatch):
+    link = "https://ic-smartvoice.vnpt.vn/audio/teacher.mp3"
+
+    def post(url, **kwargs):
+        assert url == "https://api.idg.vnpt.vn/tts-service/v2/grpc"
+        assert kwargs["headers"] == {"Token-id": "tts-id", "Token-key": "tts-key", "Authorization": "Bearer tts-test"}
+        assert kwargs["json"] == {"text": "Em nhớ đổi dấu nhé.", "text_split": False, "audio_format": "mp3"}
+        assert not kwargs["allow_redirects"] and kwargs["timeout"]
+        result = {"code": "success", "playlist": [{"audio_link": link}]}
+        return SimpleNamespace(status_code=200, json=lambda: {"message": "IDG-00000000", "object": result})
+
+    monkeypatch.setattr(requests, "post", post)
+    response = client.post(TTS, json={"text": " Em nhớ đổi dấu nhé. "})
+    assert response.status_code == 200
+    assert response.json() == {"audio_url": link}
+
+
+def test_tts_validates_before_synthesis(client, monkeypatch):
+    for text in ("", " \n ", "x" * 5001):
+        assert client.post(TTS, json={"text": text}).status_code == 422
+    monkeypatch.delenv("VNPT_TTS_TOKEN_KEY")
+    assert client.post(TTS, json={"text": "x" * 5000}).status_code == 503
+
+
+@pytest.mark.parametrize("result,status", [
+    ({"code": "error", "detail": "upstream-secret"}, 502),
+    ({"code": "success", "playlist": []}, 502),
+    ({"code": "success", "playlist": [{"audio_link": "https://ic-smartvoice.vnpt.vn.evil.test/upstream-secret"}]}, 502),
+    (None, 504),
+])
+def test_tts_upstream_errors_are_safe(client, monkeypatch, result, status):
+    def post(*args, **kwargs):
+        if result is None:
+            raise requests.Timeout("upstream-secret")
+        return SimpleNamespace(status_code=200, json=lambda: {"message": "IDG-00000000", "object": result})
+
+    monkeypatch.setattr(requests, "post", post)
+    response = client.post(TTS, json={"text": "Chào em."})
+    assert response.status_code == status
+    assert "upstream-secret" not in response.text

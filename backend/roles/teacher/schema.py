@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class HintRequest(BaseModel):
@@ -13,6 +13,10 @@ class HintRequest(BaseModel):
 class SolutionRequest(BaseModel):
     history_id: str
     question_id: str
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(pattern=r"\S", max_length=5000)
 
 
 class ChatMessage(BaseModel):
