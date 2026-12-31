@@ -227,6 +227,13 @@ export const setIngestMode = (manual: boolean, signal?: AbortSignal) =>
 	api.post<IngestState>('/ingest/mode', null, { params: { manual }, signal }).then((response) => response.data);
 export const approveIngestSource = (url: string, signal?: AbortSignal) =>
 	api.post<IngestState>('/ingest/approve', null, { params: { url }, signal }).then((response) => response.data);
+export async function readWorksheet(file: File, provider: 'datalab' | 'smartreader', signal: AbortSignal) {
+	if (MOCK_ACCOUNT) throw new Error('Cần kết nối backend để đọc đề tự động.');
+	const body = new FormData();
+	body.append('file', file);
+	const { data } = await api.post<Exam>('/ingest/approve', body, { params: { provider }, signal, timeout: 360000 });
+	return data;
+}
 export const rejectIngestSource = (url: string, signal?: AbortSignal) =>
 	api.delete<IngestState>('/ingest', { params: { url }, signal }).then((response) => response.data);
 export const requestPractice = (request: string, signal?: AbortSignal) =>

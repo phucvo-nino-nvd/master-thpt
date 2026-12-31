@@ -96,6 +96,7 @@ export const cases = [
 
 export type Question = {
 	text: string;
+	figures?: string[];
 	type: 'choice' | 'binary' | 'short';
 	answer: string;
 	options?: string[];
@@ -111,7 +112,12 @@ export function toQuestion(q: ExamQuestion & { source_title?: string }): Questio
 	for (const { url, alt } of q.images) {
 		if (!text.includes(`](${url})`)) text += `\n\n![${alt ?? ''}](${url})`;
 	}
-	const base = { text, section: q.section, number: q.number, sourceTitle: q.source_title };
+	const figures: string[] = [];
+	text = text.replace(/\]\((data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+)\)/g, (_, url) => {
+		figures.push(url);
+		return `](hinh-${figures.length})`;
+	});
+	const base = { text, figures, section: q.section, number: q.number, sourceTitle: q.source_title };
 	const answer = typeof q.answer === 'string' ? q.answer : '';
 	if (q.type === 'multiple_choice') {
 		const options = ['A', 'B', 'C', 'D'].map(label => q.options.find(o => o.label === label)?.content ?? '');
@@ -129,8 +135,10 @@ export function toQuestion(q: ExamQuestion & { source_title?: string }): Questio
 
 export function sameQuestion(a: Question, b: Question): boolean {
 	const left = a.options ?? [], right = b.options ?? [];
+	const images = a.figures ?? [], otherImages = b.figures ?? [];
 	const parts = a.parts ?? [], other = b.parts ?? [];
 	return a.type === b.type && a.text.trim() === b.text.trim() && a.answer.trim() === b.answer.trim()
+		&& images.length === otherImages.length && images.every((url, i) => url === otherImages[i])
 		&& left.length === right.length && left.every((value, i) => value.trim() === right[i].trim())
 		&& parts.length === other.length && parts.every((part, i) => part.label.trim() === other[i].label.trim()
 			&& part.content.trim() === other[i].content.trim() && part.answer.trim() === other[i].answer.trim());

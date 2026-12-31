@@ -6,7 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
+from typing import Literal
 from uuid import NAMESPACE_URL, uuid5
+from datalab_sdk import DatalabError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,6 +32,7 @@ from roles.learner.main import diagnose_transcripts
 from roles.learner.schema import DiagnosisRequest
 from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
+from roles.parser.main import MAX_PDF_BYTES, file_format, parse_question
 from roles.teacher.main import chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 from roles.teacher.schema import ChatRequest, HintRequest, SolutionRequest, TTSRequest
@@ -38,7 +41,7 @@ from common.schema import Evaluation
 from common.utils import normalized
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRequest
-from knowledge.bank.main import GENERATED_PREFIX, Item, items_of, load_items
+from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
 from .account import account_of, profile_of, save_account, settings_of
@@ -475,16 +478,48 @@ def delete_ingest(
 
 @app.post("/api/ingest/approve")
 def post_ingest_approve(
-    url: str,
     background: BackgroundTasks,
+    url: str | None = None,
+    file: UploadFile | None = None,
+    provider: Literal["datalab", "smartreader"] = "datalab",
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
-    user_id = creds.decoded["sub"]
-    reject_if_busy()
+    user_id = credential_user_id(creds)
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(401, "Cần đăng nhập để xử lý đề.")
+    if file is None:
+        if not url:
+            raise HTTPException(422, "Cần tệp hoặc đường dẫn đề.")
+        reject_if_busy()
+        background.add_task(approve, url, user_id)
+        return ingest_state(user_id)
 
-    background.add_task(approve, url, user_id)
-
-    return ingest_state(user_id)
+    if url is not None:
+        raise HTTPException(422, "Chỉ gửi tệp hoặc đường dẫn đề.")
+    if profile_of(user_id).role != "teacher":
+        raise HTTPException(403, "Chỉ giáo viên được tải đề lên.")
+    if file.size is not None and file.size > MAX_PDF_BYTES:
+        raise HTTPException(413, "Đề vượt quá giới hạn 32 MB.")
+    data = file.file.read(MAX_PDF_BYTES + 1)
+    if len(data) > MAX_PDF_BYTES:
+        raise HTTPException(413, "Đề vượt quá giới hạn 32 MB.")
+    fmt = file_format(data)
+    if not fmt:
+        raise HTTPException(415, "Chọn tệp PDF hoặc ảnh JPG, PNG, WebP.")
+    if provider == "smartreader" and fmt != "pdf":
+        raise HTTPException(415, "SmartReader chỉ nhận PDF. Hãy chọn Datalab để đọc ảnh.")
+    try:
+        title = Path(file.filename or "Đề tải lên").stem
+        document = parse_question(data, provider=provider, title=title, grade=GRADE)
+    except (DatalabError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        raise HTTPException(502, "Không đọc được đề. Hãy thử lại hoặc chọn công cụ OCR khác.") from None
+    for question in document.questions:
+        if question.type in {"unknown", "free_response"}:
+            question.type = "short_answer"
+    items = [item.model_dump() for item in document_to_items(document)]
+    if not items:
+        raise HTTPException(422, "Không nhận diện được câu hỏi trong tệp.")
+    return exam_of(document_id_of(document.source_url), document.title, GRADE, 15, items)
 
 
 @app.get("/api/review")

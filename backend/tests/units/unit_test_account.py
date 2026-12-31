@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 import json
 import socket
 
@@ -87,6 +89,55 @@ def test_existing_student_history_keeps_student_role(client):
     answer("user-a", "a1", "q1", "2026-10-03 01:00:00")
     assert http.patch("/api/me", json={"role": "teacher"}).status_code == 409
     assert http.get("/api/me").json()["role"] == "student"
+
+
+def test_ingest_approve_keeps_url_flow_and_guards_uploads(client, monkeypatch):
+    from api import router
+
+    http, _ = client
+    approve = Mock()
+    monkeypatch.setattr(router, "approve", approve)
+    path, url = "/api/ingest/approve", "https://toanmath.com/test.pdf"
+    files = {"file": ("test.pdf", b"%PDF-test", "application/pdf")}
+    assert http.post(path).status_code == 422
+    assert http.post(path, files=files).status_code == 403
+    assert http.post(path, params={"url": url}).json() == {"manual": True, "batches": []}
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    assert http.post(path, files=files, params={"url": url}).status_code == 422
+    assert http.post(path, files={"file": ("test.pdf", b"bad", "application/pdf")}).status_code == 415
+    approve.assert_called_once_with(url, "user-a")
+
+
+def test_teacher_upload_previews_both_ocr_providers_without_publishing(client, tmp_path, monkeypatch):
+    from knowledge.bank import main as bank
+    from roles.parser import main as parser
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "items.jsonl")
+    monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
+    data = b"%PDF-test"
+    lines = ["PHẦN III", "Câu 1. Tính tổng."]
+
+    def convert(self, file_path, options):
+        assert Path(file_path).read_bytes() == data
+        assert options is parser.question_options
+        page = {"block_type": "Page", "children": [{"html": line} for line in lines]}
+        return SimpleNamespace(json={"children": [page]}, images={})
+
+    reader = Mock(return_value={"paragraphs": [{"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]}]})
+    monkeypatch.setattr(parser.DatalabClient, "convert", convert)
+    monkeypatch.setattr(parser, "scan_smartreader", reader)
+    for params in ({}, {"provider": "smartreader"}):
+        response = http.post("/api/ingest/approve", params=params, files={"file": ("test.pdf", data, "application/pdf")})
+        assert response.status_code == 200
+        question, = response.json()["questions"]
+        assert (question["type"], question["content"], question["answer"]) == ("short_answer", "Tính tổng.", "")
+        if not params:
+            reader.assert_not_called()
+    reader.assert_called_once_with(data)
+    assert not bank.ITEM_BANK_PATH.exists()
+    assert not (tmp_path / "artifacts").exists()
 
 
 def test_teacher_questions_require_stored_teacher_role(client):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -8,12 +9,13 @@ from datalab_sdk import DatalabClient, ConvertOptions
 from dotenv import load_dotenv
 
 import base64
-import json
 import os
 import requests
 
-from ..crawler.schema import CrawlerResponse
-from .refine import refine
+from common.schema import Document
+from common.utils import write_json
+from ..crawler.schema import CrawledDoc, CrawlerResponse
+from .refine import image_markers, refine
 
 
 load_dotenv(override=True)
@@ -37,16 +39,12 @@ textbook_options = ConvertOptions(
 )
 
 
-def scan_smartreader(url: str) -> dict:
+def scan_smartreader(url: str | bytes) -> dict:
     token_id = os.getenv("VNPT_SMARTREADER_TOKEN_ID", "").strip()
     token_key = os.getenv("VNPT_SMARTREADER_TOKEN_KEY", "").strip()
     token = os.getenv("VNPT_SMARTREADER_ACCESS_TOKEN", "").strip().removeprefix("Bearer ").strip()
     if not (token_id and token_key and token):
         raise RuntimeError("Chưa cấu hình VNPT SmartReader.")
-
-    source = urlsplit(url)
-    if source.scheme != "https" or source.netloc not in READER_SOURCES:
-        raise ValueError("SmartReader cần đường dẫn HTTPS từ nguồn đề được hỗ trợ.")
 
     headers = {"Token-id": token_id, "Token-key": token_key, "Authorization": f"Bearer {token}"}
 
@@ -62,14 +60,20 @@ def scan_smartreader(url: str) -> dict:
         return body["object"]
 
     try:
-        with requests.get(url, stream=True, timeout=(5, 30), allow_redirects=False) as response:
-            if response.status_code != 200:
-                raise RuntimeError(f"Không tải được đề, HTTP {response.status_code}.")
-            data = bytearray()
-            for chunk in response.iter_content(65536):
-                if len(data) + len(chunk) > MAX_PDF_BYTES:
-                    raise ValueError("Đề vượt quá giới hạn 32 MB của Parser.")
-                data.extend(chunk)
+        if isinstance(url, bytes):
+            data = url
+        else:
+            source = urlsplit(url)
+            if source.scheme != "https" or source.netloc not in READER_SOURCES:
+                raise ValueError("SmartReader cần đường dẫn HTTPS từ nguồn đề được hỗ trợ.")
+            with requests.get(url, stream=True, timeout=(5, 30), allow_redirects=False) as response:
+                if response.status_code != 200:
+                    raise RuntimeError(f"Không tải được đề, HTTP {response.status_code}.")
+                data = bytearray()
+                for chunk in response.iter_content(65536):
+                    if len(data) + len(chunk) > MAX_PDF_BYTES:
+                        raise ValueError("Đề vượt quá giới hạn 32 MB của Parser.")
+                    data.extend(chunk)
         if not data.startswith(b"%PDF-"):
             raise ValueError("Nhánh SmartReader cần đề định dạng PDF.")
 
@@ -89,64 +93,80 @@ def scan_smartreader(url: str) -> dict:
         raise RuntimeError("Phản hồi SmartReader không hợp lệ.") from None
 
 
+def file_format(data: bytes) -> str | None:
+    if data.startswith(b"%PDF-"):
+        return "pdf"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
 def parse_question(
-    crawled: CrawlerResponse, *, provider: Literal["datalab", "smartreader"] = "datalab"
-) -> list[Path]:
+    crawled: CrawlerResponse | bytes, *, provider: Literal["datalab", "smartreader"] = "datalab",
+    title: str = "Đề tải lên", grade: int | None = None,
+) -> list[Path] | Document:
     if provider not in {"datalab", "smartreader"}:
         raise ValueError(f"Unknown OCR provider: {provider}")
 
     artifacts_dir = Path(__file__).resolve().parents[3] / "artifacts"
     saved: list[Path] = []
 
-    for doc in crawled.docs:
+    if isinstance(crawled, bytes):
+        upload = crawled
+        docs = [CrawledDoc(url=f"upload://{uuid4()}", title=title)]
+    else:
+        upload = None
+        docs = crawled.docs
+        grade = crawled.request.grade
+
+    for doc in docs:
         if provider == "smartreader":
             if Path(doc.title).name != doc.title or doc.title == "..":
                 raise ValueError("Tên đề SmartReader không hợp lệ.")
-            ocr = scan_smartreader(doc.url)
+            ocr = scan_smartreader(upload if upload is not None else doc.url)
             images = {}
         else:
-            result = client.convert(file_url=doc.url, options=question_options)
+            if upload is not None:
+                with NamedTemporaryFile(suffix=f".{file_format(upload)}") as temp:
+                    temp.write(upload)
+                    temp.flush()
+                    reader = DatalabClient(api_key=os.getenv("DATALAB_API_KEY"))
+                    result = reader.convert(file_path=temp.name, options=question_options)
+            else:
+                result = client.convert(file_url=doc.url, options=question_options)
             ocr = result.json
             images = result.images or {}
 
-        document_dir = artifacts_dir / ("smartreader" if provider == "smartreader" else "data") / doc.title
-        images_dir = document_dir / "images"
-        images_dir.mkdir(parents=True, exist_ok=True)
+        if upload is None:
+            document_dir = artifacts_dir / ("smartreader" if provider == "smartreader" else "data") / doc.title
+            images_dir = document_dir / "images"
+            images_dir.mkdir(parents=True, exist_ok=True)
+            write_json(document_dir / "raw.json", {"ocr": ocr})
+            for image_name, image in images.items():
+                (images_dir / image_name).write_bytes(base64.b64decode(image))
 
-        raw_path = document_dir / "raw.json"
+        refined = refine(ocr=ocr, source_url=doc.url, title=doc.title, image_path_prefix="images", grade=grade)
+        if upload is not None:
+            for question in refined.questions:
+                for image in question.images:
+                    encoded = images.get(image.id, "")
+                    kind = file_format(base64.b64decode(encoded[:16]))
+                    replacement = "[Xem hình trong bản gốc]"
+                    if kind in {"jpeg", "png", "webp"}:
+                        replacement = f"![{image.alt or ''}](data:image/{kind};base64,{encoded})"
+                    question.content = question.content.replace(image_markers([image]), replacement)
+                question.images.clear()
+            return refined
 
-        with open(raw_path, "w", encoding="utf-8") as f:
-            json.dump(
-                {"ocr": ocr},
-                f,
-                ensure_ascii=False,
-                indent=2,
-            )
-
-        for image_name, image in images.items():
-            with open(images_dir / image_name, "wb") as f:
-                f.write(base64.b64decode(image))
-
-        refined = refine(
-            ocr=ocr,
-            source_url=doc.url,
-            title=doc.title,
-            image_path_prefix="images",
-            grade=crawled.request.grade,
-        )
         if provider == "smartreader" and not refined.questions:
             raise ValueError("Không tìm thấy câu hỏi trong kết quả SmartReader.")
 
         refined_path = document_dir / "refined.json"
-
-        with open(refined_path, "w", encoding="utf-8") as f:
-            json.dump(
-                refined.model_dump(),
-                f,
-                ensure_ascii=False,
-                indent=2,
-            )
-
+        write_json(refined_path, refined.model_dump())
         saved.append(refined_path)
 
     return saved

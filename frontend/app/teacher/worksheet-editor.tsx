@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
-import { getDocument, getTeacherQuestions } from '@/shared/api/client';
+import { getDocument, getTeacherQuestions, readWorksheet } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { fold, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
 import { Dialog, Icon } from './ui';
@@ -35,8 +35,12 @@ type Props = {
 const formats = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
 const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
+	const text = item.text.replace(/\]\(hinh-(\d+)\)/g, (match, n) => {
+		const url = item.figures?.[Number(n) - 1];
+		return url ? `](${url})` : match;
+	});
 	return <>
-		<MathText text={item.text} />
+		<MathText text={text} />
 		{item.options?.map((value, i) => <span className={s.statement} key={i}>{letters[i]}. <MathText text={value} /></span>)}
 		{item.parts?.map((part, i) => <span className={s.statement} key={i}>{part.label}) <MathText text={part.content} /></span>)}
 	</>;
@@ -80,14 +84,41 @@ export function WorksheetEditor(props: Props) {
 	const remote = useQuestions('exam', source?.documentId);
 	const [dragging, setDragging] = useState(false);
 	const [error, setError] = useState('');
+	const [smartReader, setSmartReader] = useState(false);
+	const provider = smartReader ? 'smartreader' : 'datalab';
+	const [upload, setUpload] = useState<AbortController>();
+	const [failed, setFailed] = useState<File>();
 
-	function load(file?: File) {
-		if (!file) return;
+	useEffect(() => () => upload?.abort(), [upload]);
+
+	async function load(file?: File) {
+		if (!file || upload) return;
+		setFailed(undefined);
 		if (!file.size || !formats.includes(file.type)) {
 			setError('Chọn một tệp PDF hoặc ảnh JPG, PNG, WebP có nội dung.');
 			return;
 		}
-		setSource({ file, title: file.name.replace(/\.[^.]+$/, ''), duration: 15, count: 0, questions: [] });
+		if (smartReader && file.type !== 'application/pdf') {
+			setError('Chọn Datalab để đọc ảnh hoặc tải lên tệp PDF.');
+			return;
+		}
+		if (file.size > 32 * 1024 * 1024) {
+			setError('Đề vượt quá giới hạn 32 MB.');
+			return;
+		}
+		const controller = new AbortController();
+		setUpload(controller);
+		setError('');
+		try {
+			const exam = await readWorksheet(file, provider, controller.signal);
+			setSource({ file, title: exam.title, duration: exam.duration_minutes, count: exam.total_questions, questions: exam.questions.map(toQuestion) });
+		} catch (failure) {
+			if (controller.signal.aborted) return;
+			setFailed(file);
+			setError(getApiErrorMessage(failure, 'Không đọc được đề. Hãy thử lại.'));
+		} finally {
+			setUpload(undefined);
+		}
 	}
 
 	function sample() {
@@ -96,7 +127,7 @@ export function WorksheetEditor(props: Props) {
 
 	return (
 		<main className={`${s.page} ${s.sheetEditor} ${source ? s.composer : ''}`}>
-			{remote.loading ? <p className={s.bankEmpty} role="status">Đang mở đề…</p> : remote.error ? (
+			{upload || remote.loading ? <p className={s.bankEmpty} role="status">{upload ? 'Đang đọc và tách câu hỏi…' : 'Đang mở đề…'}</p> : remote.error ? (
 				<div className={s.stack}>
 					<p role="alert">{remote.error}</p>
 					<button className={s.btn} onClick={remote.retry}>Thử lại</button>
@@ -108,7 +139,17 @@ export function WorksheetEditor(props: Props) {
 						<h1>Tải đề lên</h1>
 					</div>
 					<section className={s.uploadBox}>
-						<input type="file" hidden ref={input} accept={formats.join(',')} onChange={e => load(e.target.files?.[0])} />
+						<label className={`${s.flex} ${s.sampleLine}`}>
+							<small>Đọc đề bằng</small>
+							<span className={s.select}>
+								<select value={provider} onChange={e => { setSmartReader(e.target.value === 'smartreader'); setError(''); }}>
+									<option value="datalab">Datalab</option>
+									<option value="smartreader">VNPT SmartReader (PDF)</option>
+								</select>
+								<Icon name="down" />
+							</span>
+						</label>
+						<input type="file" hidden ref={input} accept={smartReader ? 'application/pdf' : formats.join(',')} onChange={e => { load(e.target.files?.[0]); e.target.value = ''; }} />
 						<button
 							type="button"
 							className={`${s.dropzone} ${dragging ? s.dragging : ''}`}
@@ -119,10 +160,14 @@ export function WorksheetEditor(props: Props) {
 						>
 							<Icon name="upload" />
 							<strong>Kéo và thả đề vào đây</strong>
-							<small>PDF, JPG, PNG hoặc WebP</small>
+							<small>{smartReader ? 'PDF' : 'PDF, JPG, PNG hoặc WebP'} · Tối đa 32 MB</small>
 							<span className={s.btn}>Chọn tệp từ máy</span>
 						</button>
 						{error && <p role="alert" className={s.uploadError}>{error}</p>}
+						{failed && <div className={`${s.flex} ${s.sampleLine}`}>
+							<button className={s.btn} onClick={() => load(failed)}>Đọc lại {failed.name}</button>
+							<button className={s.link} onClick={() => setSource({ file: failed, title: failed.name.replace(/\.[^.]+$/, ''), duration: 15, count: 0, questions: [] })}>Soạn thủ công</button>
+						</div>}
 						<div className={`${s.flex} ${s.sampleLine}`}>
 							{catalog.loading ? <small>Đang tải kho đề…</small> : catalog.error ?
 								<button className={s.link} onClick={catalog.retry}>Không tải được kho đề. Thử lại</button> :
@@ -136,11 +181,11 @@ export function WorksheetEditor(props: Props) {
 									<button type="button" className={s.link} onClick={sample}>Dùng đề từ kho <Icon name="right" /></button>
 								</> : <small>Kho đề chung chưa có đề.</small>}
 						</div>
-						<p className={s.finePrint}>Tệp chỉ mở trên máy của bạn. Bạn có thể xem bản gốc khi soạn câu hỏi.</p>
+						<p className={s.finePrint}>Tệp được gửi đến công cụ đã chọn để tách câu hỏi. Đề chỉ mở trong trình soạn và chưa được thêm vào kho chung.</p>
 					</section>
 				</>
 			)}
-			{(remote.loading || remote.error) && <button className={s.link} onClick={onClose}><Icon name="left" /> Giao bài</button>}
+			{(upload || remote.loading || remote.error) && <button className={s.link} onClick={onClose}><Icon name="left" /> Giao bài</button>}
 		</main>
 	);
 }
@@ -442,7 +487,7 @@ function QuestionBank({ tab, setTab, sheet, catalog, worksheets, mine, questions
 					<div className={s.sheetPreview}>
 						{url && (file.type === 'application/pdf' ? <iframe title="Đề gốc PDF" src={url} /> : <img alt="Ảnh đề gốc" src={url} />)}
 					</div>
-					<small>Tệp chỉ hiển thị trên máy. Nhập câu hỏi bên trái hoặc chọn từ kho để ghép đề.</small>
+					<small>Đối chiếu câu hỏi và đáp án với bản gốc trước khi lưu.</small>
 				</div>
 			) : (
 				<>
