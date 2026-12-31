@@ -245,6 +245,21 @@ type ChatBody = { message: string; history: ChatMessage[]; question_id: string; 
 export const readAloud = (text: string, signal: AbortSignal) =>
 	api.post<{ audio_url: string }>('/voice/tts', { text }, { signal }).then((response) => response.data.audio_url);
 
+export async function transcribe(audio: Blob) {
+	const body = new FormData();
+	body.append('audio', audio, 'answer.wav');
+	try {
+		const { transcript } = await post<{ transcript: string }>('/voice/stt', body);
+		return typeof transcript === 'string' ? transcript.trim() : '';
+	} catch (failure) {
+		if (axios.isAxiosError(failure) && failure.response?.status === 422) return '';
+		throw failure;
+	}
+}
+
+export const diagnose = (history_id: string, question_id: string, transcript: string) =>
+	post('/learner/diagnose', { history_id, transcripts: [{ question_id, transcript }] });
+
 export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) =>
 	stream('/teacher/chat', body, onChunk, onModel, cancel);
 

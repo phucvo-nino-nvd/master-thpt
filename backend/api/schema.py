@@ -73,12 +73,13 @@ class AccountSettings(BaseModel):
     sound: bool = True
     minutes: Literal[10, 20, 30, 45] = 20
     manual: bool = True
-    stt: bool = False
 
     @model_validator(mode="before")
     @classmethod
-    def drop_daily_goal(cls, data):
-        return {key: value for key, value in data.items() if key != "daily_goal"} if isinstance(data, dict) else data
+    def drop_legacy_settings(cls, data):
+        if not isinstance(data, dict):
+            return data
+        return {key: value for key, value in data.items() if key not in {"daily_goal", "stt"}}
 
 
 class AccountUpdate(BaseModel):

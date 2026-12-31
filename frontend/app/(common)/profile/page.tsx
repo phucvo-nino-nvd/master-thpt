@@ -260,6 +260,8 @@ export default function ProfilePage({ searchParams }: { searchParams: { tab?: st
 									<button
 										type="button"
 										title={title}
+										role="switch"
+										aria-checked={account.settings[key]}
 										className={`${s.switch} ${account.settings[key] ? s.on : ''}`}
 										onClick={() => update({ settings: { [key]: !account.settings[key] } })}
 									/>

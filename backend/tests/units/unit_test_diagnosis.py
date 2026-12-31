@@ -98,7 +98,6 @@ def test_weakest_only_among_supported_concepts(case):
 @pytest.mark.parametrize("concept, confidence", [("DAO_HAM", 0.64), ("unknown", 0.9), ("TICH_PHAN", 1.0)])
 def test_unconfirmed_or_unrelated_concept_falls_back_to_mastery(case, concept, confidence):
     client, payload, model, _ = case
-    client.patch("/api/me", json={"settings": {"stt": True}})
     model.system_one = lambda **kw: result(concept, confidence)
     data = client.post(URL, json=payload).json()
     assert data["diagnoses"]["q1"]["knowledge_id"] is None
@@ -110,11 +109,11 @@ def test_no_explanations_uses_mastery_without_model(case):
     client, payload, _, _ = case
     payload["transcripts"] = []
     assert client.post(URL, json=payload).json()["knowledge_id"] == "LOGARIT"
+    router.main.crawl_requests.assert_not_called()
 
 
-@pytest.mark.parametrize("stt", [True, False])
 @pytest.mark.parametrize("answer", ["A", "B"])
-def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypatch, stt, answer):
+def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypatch, answer):
     client, _, model, _ = case
     with db.get_connection() as conn:
         conn.execute("UPDATE knowledge_state SET mastery = 0 WHERE knowledge_id = 'TICH_PHAN'")
@@ -125,7 +124,6 @@ def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypa
     ))
     monkeypatch.setattr(router.main, "evaluate", key_evaluation)
     model.system_one = lambda **kw: result("LOGARIT")
-    assert client.patch("/api/me", json={"settings": {"stt": stt}}).status_code == 200
     body = {"exam_id": "exam", "answers": [
         {"question_id": "q2", "student_answer": "A"},
         {"question_id": "q3", "student_answer": answer},
@@ -157,9 +155,6 @@ def test_voice_adds_a_new_topic_only_once_even_after_another_submission(case):
     client, payload, model, _ = case
     model.system_one = lambda **kw: result("DAO_HAM")
     plan = router.main.crawl_requests
-    assert client.post(URL, json=payload).status_code == 200
-    plan.assert_not_called()
-    client.patch("/api/me", json={"settings": {"stt": True}})
     router.stock_practice("Lôgarit", "me", history_id=payload["history_id"], knowledge_id="LOGARIT")
     router.graded["me"] = router.GradingStatus(exam_id="another")
     for _ in range(2):

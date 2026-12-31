@@ -679,7 +679,6 @@ def post_learner_diagnose(
         history.mode == "exam"
         and result["concept"]
         and any(d and d.knowledge_id for d in result["diagnoses"].values())
-        and settings_of(user_id).stt
     ):
         background.add_task(
             stock_practice, result["concept"], user_id,

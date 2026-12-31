@@ -62,9 +62,23 @@ def test_new_account_has_empty_activity_and_complete_defaults(client):
     assert data["week"] == [False] * 7
     assert data["kept_today"] is False
     assert data["plan"] == "free"
-    assert data["settings"] == {"remind": True, "sound": True, "minutes": 20, "manual": True, "stt": False}
+    assert data["settings"] == {"remind": True, "sound": True, "minutes": 20, "manual": True}
     assert data["joined_at"].endswith("Z")
     assert http.get("/api/me").json()["joined_at"] == data["joined_at"]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_legacy_stt_setting_is_ignored(client, enabled):
+    http, _ = client
+    db.init_db()
+    with db.get_connection() as conn:
+        conn.execute(
+            "INSERT INTO account_profile (user_id, data) VALUES ('user-a', ?)",
+            (json.dumps({"settings": {"stt": enabled, "manual": False}}),),
+        )
+    settings = http.get("/api/me").json()["settings"]
+    assert "stt" not in settings and settings["manual"] is False
+    assert http.patch("/api/me", json={"settings": {"sound": False}}).json()["settings"] == {**settings, "sound": False}
 
 
 def test_activity_uses_vietnam_dates_and_only_owners_nonempty_answers(client):
@@ -133,10 +147,10 @@ def test_profile_patch_persists_and_merges_settings_without_changing_activity(cl
     answer("user-a", "a1", "q1", "2026-10-03 01:00:00")
     response = http.patch("/api/me", json={"name": "  Gia Bảo  ", "grade": 12, "goal": 8, "avatar": 2, "saved_exam_ids": ["exam"], "settings": {"sound": False, "minutes": 30}})
     assert response.status_code == 200
-    response = http.patch("/api/me", json={"settings": {"remind": False, "stt": True}})
+    response = http.patch("/api/me", json={"settings": {"remind": False}})
     data = response.json()
     assert data["name"] == "Gia Bảo"
-    assert data["settings"] == {"remind": False, "sound": False, "minutes": 30, "manual": True, "stt": True}
+    assert data["settings"] == {"remind": False, "sound": False, "minutes": 30, "manual": True}
     assert data["daily"][0]["target"] == 20
     assert data["activity"] == [{"date": "2026-10-03", "count": 1}]
     assert http.get("/api/me").json() == data

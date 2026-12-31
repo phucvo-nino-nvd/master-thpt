@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { useProcessing } from '@/components/processing-provider';
-import { ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
+import { CheckIcon, ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
 import { ATTEMPT_KEY, writePending } from '@/lib/pending';
 import { questResultHref } from '@/lib/quest';
@@ -22,10 +22,12 @@ import {
 	askSolution,
 	checkQuestion,
 	createHistory,
+	diagnose,
+	transcribe,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { MathInline, MathText } from './components/math-text';
-import { AnswerValue, isAnswered, isCorrect } from './lib/helpers';
+import { AnswerValue, Recording, VoiceMeter, isAnswered, isCorrect, recordAnswer, voiceWav } from './lib/helpers';
 import { Tutor, type TutorThread } from './tutor';
 import { PlanSheet } from '@/components/plans';
 import s from './exam-room.module.css';
@@ -75,6 +77,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(null);
 	const [solutions, setSolutions] = useState<Record<string, string>>({});
 	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
+	const [notes, setNotes] = useState<Record<string, VoiceNote | undefined>>({});
 	const [tutorOpen, setTutorOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
@@ -85,6 +88,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	const [now, setNow] = useState(Date.now());
 
 	const question = questions[index];
+	const noteKey = `${review?.history_id}:${question.id}`;
 	const answer = answers[question.id];
 	const evaluation = checked[question.id];
 	const elapsed = Math.floor((now - startedAt.current) / 1000);
@@ -453,6 +457,16 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 							</div>
 						</div>
 
+						{review?.mode === 'exam' && !guest && evaluation?.correct === false && (
+							<VoiceShare
+								key={noteKey}
+								historyId={review.history_id}
+								questionId={question.id}
+								note={notes[noteKey]}
+								onNote={(note) => setNotes((prev) => ({ ...prev, [noteKey]: note }))}
+							/>
+						)}
+
 						{readOnly ? (
 							<Link href="/history" className={s.submit}>
 								VỀ LỊCH SỬ
@@ -504,5 +518,121 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 				/>
 			)}
 		</main>
+	);
+}
+
+type VoiceNote = 'sent' | 'unclear' | (Recording & { sending?: boolean; transcript?: string; error?: string });
+
+function VoiceShare({ historyId, questionId, note, onNote }: {
+	historyId: string;
+	questionId: string;
+	note?: VoiceNote;
+	onNote: (note?: VoiceNote) => void;
+}) {
+	const session = useRef<AbortController | null>(null);
+	const [capture, setCapture] = useState<VoiceMeter | 'opening'>();
+	const [error, setError] = useState('');
+	const draft = typeof note === 'object' ? note : undefined;
+	const meter = capture === 'opening' ? undefined : capture ?? draft;
+
+	useEffect(() => () => session.current?.abort(), []);
+
+	const start = async () => {
+		if (session.current) return;
+		if (note === 'unclear') onNote();
+		const controller = new AbortController();
+		session.current = controller;
+		setError('');
+		setCapture('opening');
+		try {
+			const recording = await recordAnswer(controller.signal, (value) => {
+				if (session.current === controller) setCapture(value);
+			});
+			if (session.current === controller && recording) onNote(recording);
+		} catch (failure) {
+			if (session.current !== controller) return;
+			if (failure instanceof DOMException) {
+				setError(failure.name === 'NotAllowedError' ? 'Em cho phép dùng micro để ghi âm nhé.' : 'Không mở được micro. Em kiểm tra lại nhé.');
+			} else {
+				setError(getApiErrorMessage(failure, 'Chưa ghi âm được. Em thử lại nhé.'));
+			}
+		} finally {
+			if (session.current === controller) {
+				session.current = null;
+				setCapture(undefined);
+			}
+		}
+	};
+
+	const cancel = () => {
+		session.current?.abort();
+		session.current = null;
+		setCapture(undefined);
+		setError('');
+		onNote();
+	};
+
+	const send = async () => {
+		if (!draft || draft.sending) return;
+		onNote({ ...draft, sending: true, error: undefined });
+		let transcript = draft.transcript;
+		try {
+			transcript ??= await transcribe(await voiceWav(draft.audio));
+			if (!transcript || transcript.length > 2000) return onNote('unclear');
+			await diagnose(historyId, questionId, transcript);
+			onNote('sent');
+		} catch (failure) {
+			if (!transcript && failure instanceof DOMException) return onNote('unclear');
+			onNote({ ...draft, transcript, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
+		}
+	};
+
+	const sent = note === 'sent';
+	const opening = capture === 'opening';
+	const unclear = note === 'unclear';
+	const label = opening ? 'Đang mở micro…' : sent ? 'Đã chia sẻ' : unclear ? 'Chưa nghe rõ · Ghi lại' : 'Chia sẻ cách làm';
+	const sendLabel = draft?.sending ? 'Đang gửi' : 'Gửi bản ghi';
+	const status = draft?.sending ? 'Đang gửi' : draft ? 'Đã dừng. Em có thể gửi hoặc hủy bản ghi.' : 'Đang ghi âm, tối đa 30 giây.';
+	return (
+		<div role="group" aria-label="Chia sẻ cách làm" onKeyDown={(event) => {
+			if (event.key === 'Escape' && (capture || draft) && !draft?.sending) cancel();
+		}}>
+			<div className={`${s.voice} ${sent ? s.sent : unclear ? s.unclear : ''}`}>
+				{meter ? (
+					<div className={s.capture}>
+						<button type="button" aria-label="Hủy bản ghi" title="Hủy bản ghi" disabled={draft?.sending} onClick={cancel}>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+						</button>
+						<span className={s.wave} aria-hidden="true">
+							{meter.levels.map((level, i) => <i key={i} style={{ transform: `scaleY(${level})` }} />)}
+						</span>
+						<span className={s.elapsed}>{clock(meter.seconds)}</span>
+						{draft ? (
+							<button type="button" autoFocus className={s.sendVoice} aria-label={sendLabel} title={sendLabel} disabled={draft.sending} onClick={send}>
+								{draft.sending ? <span className={s.spinner} /> : (
+									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 15 21l-4-8-8-4 18.5-6.5ZM11 13 21.5 2.5" /></svg>
+								)}
+							</button>
+						) : (
+							<button type="button" autoFocus className={s.stopVoice} aria-label="Dừng ghi âm" title="Dừng ghi âm" onClick={() => session.current?.abort()}>
+								<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" /></svg>
+							</button>
+						)}
+					</div>
+				) : (
+					<button type="button" className={s.record} onClick={start} disabled={sent || opening} title={sent ? label : 'Ghi âm cách làm trong tối đa 30 giây'}>
+						{sent ? <CheckIcon /> : (
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<rect x="8.5" y="2" width="7" height="13" rx="3.5" />
+								<path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6" />
+							</svg>
+						)}
+						{label}
+					</button>
+				)}
+			</div>
+			<span className={s.voiceStatus} role="status">{meter ? status : label}</span>
+			{(draft?.error || error) && <p className={s.voiceError} role="alert">{draft?.error || error}</p>}
+		</div>
 	);
 }

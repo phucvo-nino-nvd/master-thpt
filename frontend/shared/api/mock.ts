@@ -309,6 +309,10 @@ function route(method: string, path: string[], params: Record<string, string>, b
 			return { model: 'mock', content: db.hints[body.question_id]?.[body.level - 1] ?? 'Xác định dạng toán rồi viết công thức tương ứng ra trước nha.' };
 		case 'post teacher/chat':
 			return { model: 'mock', content: `Câu "${body.message}" hay đó! Thử viết lại đề bài thành công thức trước, rồi đối chiếu từng bước với lời giải nha.` };
+		case 'post voice/stt':
+			return { transcript: 'Em quên đổi dấu khi chuyển vế.' };
+		case 'post learner/diagnose':
+			return { diagnoses: {}, knowledge_id: null, concept: null };
 		case 'post solutions':
 			return { model: 'mock', content: db.solutions[body.question_id] ?? 'Lời giải chi tiết sẽ có khi nối backend.' };
 		default:
@@ -319,7 +323,7 @@ function route(method: string, path: string[], params: Record<string, string>, b
 export async function handle(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
 	const path = (config.url ?? '').split('?')[0].split('/').filter(Boolean).map(decodeURIComponent);
 	const [resource, id] = path;
-	const key = ['practice', 'exams', 'teacher'].includes(resource) ? [`${resource}/${id}`] : path;
+	const key = ['practice', 'exams', 'teacher', 'voice', 'learner'].includes(resource) ? [`${resource}/${id}`] : path;
 	const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data;
 
 	try {
