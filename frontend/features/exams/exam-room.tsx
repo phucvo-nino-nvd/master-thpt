@@ -521,7 +521,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	);
 }
 
-type VoiceNote = 'sent' | 'unclear' | (Recording & { sending?: boolean; transcript?: string; error?: string });
+type VoiceNote = 'sent' | 'unclear' | (Recording & { sending?: boolean; remaining?: Blob[]; transcript?: string; error?: string });
 
 function VoiceShare({ historyId, questionId, note, onNote }: {
 	historyId: string;
@@ -575,15 +575,22 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 	const send = async () => {
 		if (!draft || draft.sending) return;
 		onNote({ ...draft, sending: true, error: undefined });
-		let transcript = draft.transcript;
+		let remaining = draft.remaining;
+		let transcript = draft.transcript ?? '';
 		try {
-			transcript ??= await transcribe(await voiceWav(draft.audio));
-			if (!transcript || transcript.length > 2000) return onNote('unclear');
+			remaining ??= await voiceWav(draft.audio);
+			while (remaining.length) {
+				const part = await transcribe(remaining[0]);
+				if (part) transcript = [transcript, part].join(' ').trim();
+				remaining = remaining.slice(1);
+			}
+			if (!transcript) return onNote('unclear');
+			if (transcript.length > 12000) throw new Error('Lời giải thích quá dài. Em hãy ghi lại ngắn hơn nhé.');
 			await diagnose(historyId, questionId, transcript);
 			onNote('sent');
 		} catch (failure) {
 			if (!transcript && failure instanceof DOMException) return onNote('unclear');
-			onNote({ ...draft, transcript, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
+			onNote({ ...draft, remaining, transcript, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
 		}
 	};
 
@@ -592,7 +599,7 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 	const unclear = note === 'unclear';
 	const label = opening ? 'Đang mở micro…' : sent ? 'Đã chia sẻ' : unclear ? 'Chưa nghe rõ · Ghi lại' : 'Chia sẻ cách làm';
 	const sendLabel = draft?.sending ? 'Đang gửi' : 'Gửi bản ghi';
-	const status = draft?.sending ? 'Đang gửi' : draft ? 'Đã dừng. Em có thể gửi hoặc hủy bản ghi.' : 'Đang ghi âm, tối đa 30 giây.';
+	const status = draft?.sending ? 'Đang gửi' : draft ? 'Đã dừng. Em có thể gửi hoặc hủy bản ghi.' : 'Đang ghi âm, tối đa 5 phút.';
 	return (
 		<div role="group" aria-label="Chia sẻ cách làm" onKeyDown={(event) => {
 			if (event.key === 'Escape' && (capture || draft) && !draft?.sending) cancel();
@@ -620,7 +627,7 @@ function VoiceShare({ historyId, questionId, note, onNote }: {
 						)}
 					</div>
 				) : (
-					<button type="button" className={s.record} onClick={start} disabled={sent || opening} title={sent ? label : 'Ghi âm cách làm trong tối đa 30 giây'}>
+					<button type="button" className={s.record} onClick={start} disabled={sent || opening}>
 						{sent ? <CheckIcon /> : (
 							<svg viewBox="0 0 24 24" aria-hidden="true">
 								<rect x="8.5" y="2" width="7" height="13" rx="3.5" />

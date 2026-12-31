@@ -39,8 +39,9 @@ def recording(seconds=1):
     return data.getvalue()
 
 
-def test_stt_returns_first_alternative_of_each_segment(client, monkeypatch):
-    audio = recording()
+@pytest.mark.parametrize("seconds", [1, 31, 300])
+def test_stt_returns_first_alternative_of_each_segment(client, monkeypatch, seconds):
+    audio = recording(seconds)
 
     def post(url, **kwargs):
         assert url == "https://api.idg.vnpt.vn/stt-service/v1/grpc/standard"
@@ -62,7 +63,10 @@ def test_stt_returns_first_alternative_of_each_segment(client, monkeypatch):
 
 def test_stt_rejects_invalid_recordings_before_upload(client, monkeypatch):
     assert client.post(STT, files={"audio": ("x.wav", b"invalid")}).status_code == 415
-    assert client.post(STT, files={"audio": recording(31)}).status_code == 422
+    response = client.post(STT, files={"audio": recording(301)})
+    assert response.status_code == 422
+    assert "5 phút" in response.json()["detail"]
+    assert "X-STT-Result" not in response.headers
     assert client.post(STT, files={"audio": recording()[:-20]}).status_code == 422
     monkeypatch.delenv("VNPT_STT_TOKEN_KEY")
     assert client.post(STT, files={"audio": recording()}).status_code == 503
@@ -85,6 +89,8 @@ def test_stt_upstream_errors_are_safe(client, monkeypatch, payload, status):
     monkeypatch.setattr(voice.requests, "post", post)
     response = client.post(STT, files={"audio": recording()})
     assert response.status_code == status
+    if status == 422:
+        assert response.headers["X-STT-Result"] == "no-speech"
     assert "upstream-secret" not in response.text
 
 

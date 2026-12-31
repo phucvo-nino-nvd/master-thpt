@@ -26,7 +26,7 @@ class ErrorDiagnosis(BaseModel):
 
 class Transcript(BaseModel):
     question_id: str
-    transcript: str = Field(pattern=r"\S", max_length=2000)
+    transcript: str = Field(pattern=r"\S", max_length=12000)
 
 
 class DiagnosisRequest(BaseModel):

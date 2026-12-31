@@ -19,7 +19,7 @@ export function isAnswered(value?: AnswerValue) {
 		: value.split(',').some((token) => token.trim().length > 0);
 }
 
-const VOICE_SECONDS = 30;
+const VOICE_SECONDS = 5 * 60;
 export type VoiceMeter = { seconds: number; levels: number[] };
 export type Recording = VoiceMeter & { audio: Blob };
 
@@ -74,6 +74,21 @@ export async function recordAnswer(signal: AbortSignal, onMeter: (meter: VoiceMe
 	}
 }
 
+function quietFrame(pcm: DataView, target: number, rate: number) {
+	const windowFrames = rate / 20;
+	let split = target;
+	let quietest = Infinity;
+	for (let pos = target - rate; pos < target; pos += windowFrames) {
+		let volume = 0;
+		for (let j = pos; j < pos + windowFrames; j++) volume += Math.abs(pcm.getInt16(j * 2, true));
+		if (volume < quietest) {
+			quietest = volume;
+			split = pos + windowFrames / 2;
+		}
+	}
+	return split;
+}
+
 // The STT endpoint accepts mono 16-bit PCM, while MediaRecorder produces a browser-specific container.
 export async function voiceWav(audio: Blob) {
 	const rate = 16000;
@@ -82,11 +97,10 @@ export async function voiceWav(audio: Blob) {
 	const frames = Math.min(decoded.length, VOICE_SECONDS * rate);
 	if (!frames || !channels.length) throw new Error('Chưa thu được âm thanh. Em ghi lại nhé.');
 
-	const bytes = new Uint8Array(44 + frames * 2);
-	const wav = new DataView(bytes.buffer);
-	const label = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
+	const header = new Uint8Array(44);
+	const wav = new DataView(header.buffer);
+	const label = (offset: number, text: string) => header.set(new TextEncoder().encode(text), offset);
 	label(0, 'RIFF');
-	wav.setUint32(4, bytes.length - 8, true);
 	label(8, 'WAVEfmt ');
 	wav.setUint32(16, 16, true);
 	wav.setUint16(20, 1, true);
@@ -96,12 +110,25 @@ export async function voiceWav(audio: Blob) {
 	wav.setUint16(32, 2, true);
 	wav.setUint16(34, 16, true);
 	label(36, 'data');
-	wav.setUint32(40, frames * 2, true);
+	const pcm = new DataView(new ArrayBuffer(frames * 2));
 	for (let i = 0; i < frames; i++) {
 		let sum = 0;
 		for (const channel of channels) sum += channel[i];
 		const sample = Math.max(-1, Math.min(1, sum / channels.length));
-		wav.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+		pcm.setInt16(i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
 	}
-	return new Blob([bytes], { type: 'audio/wav' });
+
+	const parts: Blob[] = [];
+	const count = Math.ceil(frames / (120 * rate));
+	let start = 0;
+	for (let i = 1; i <= count; i++) {
+		const target = Math.round(frames * i / count);
+		const end = i === count ? frames : quietFrame(pcm, target, rate);
+		const bytes = new Uint8Array(pcm.buffer, start * 2, (end - start) * 2);
+		wav.setUint32(4, 36 + bytes.length, true);
+		wav.setUint32(40, bytes.length, true);
+		parts.push(new Blob([header, bytes], { type: 'audio/wav' }));
+		start = end;
+	}
+	return parts;
 }

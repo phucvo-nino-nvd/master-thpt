@@ -252,7 +252,7 @@ export async function transcribe(audio: Blob) {
 		const { transcript } = await post<{ transcript: string }>('/voice/stt', body);
 		return typeof transcript === 'string' ? transcript.trim() : '';
 	} catch (failure) {
-		if (axios.isAxiosError(failure) && failure.response?.status === 422) return '';
+		if (axios.isAxiosError(failure) && failure.response?.status === 422 && failure.response.headers?.['x-stt-result'] === 'no-speech') return '';
 		throw failure;
 	}
 }

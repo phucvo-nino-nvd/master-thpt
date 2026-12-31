@@ -112,6 +112,18 @@ def test_no_explanations_uses_mastery_without_model(case):
     router.main.crawl_requests.assert_not_called()
 
 
+def test_long_voice_transcript_reaches_learner_in_full(case):
+    client, payload, model, _ = case
+    transcript = "Em tính nhầm. " * 300 + "Em quên đổi dấu."
+    payload["transcripts"] = [{"question_id": "q1", "transcript": transcript}]
+    model.system_one = Mock(return_value=result("DAO_HAM"))
+    assert client.post(URL, json=payload).status_code == 200
+    assert transcript in model.system_one.call_args.kwargs["state"]
+    payload["transcripts"][0]["transcript"] = "x" * 12001
+    assert client.post(URL, json=payload).status_code == 422
+    model.system_one.assert_called_once()
+
+
 @pytest.mark.parametrize("answer", ["A", "B"])
 def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypatch, answer):
     client, _, model, _ = case

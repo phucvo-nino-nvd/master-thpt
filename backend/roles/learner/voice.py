@@ -12,6 +12,7 @@ import wave
 
 STT_URL = "https://api.idg.vnpt.vn/stt-service/v1/grpc/standard"
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_AUDIO_SECONDS = 5 * 60
 
 
 def transcribe(audio: UploadFile) -> str:
@@ -26,8 +27,8 @@ def transcribe(audio: UploadFile) -> str:
             if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
                 raise HTTPException(415, "Cần file WAV mono PCM 16-bit.")
             frames = wav.getnframes()
-            if frames > 30 * wav.getframerate():
-                raise HTTPException(422, "Đoạn ghi âm tối đa 30 giây.")
+            if frames > MAX_AUDIO_SECONDS * wav.getframerate():
+                raise HTTPException(422, "Đoạn ghi âm tối đa 5 phút.")
             if not frames or len(wav.readframes(frames)) != frames * 2:
                 raise HTTPException(422, "File ghi âm trống hoặc bị thiếu dữ liệu.")
     except (wave.Error, EOFError, struct.error, RuntimeError):
@@ -45,7 +46,7 @@ def transcribe(audio: UploadFile) -> str:
             headers={"Token-id": token_id, "Token-key": token_key, "Authorization": f"Bearer {token}"},
             files={"audioFile": ("audio.wav", data, "audio/wav")},
             data={"clientSession": str(uuid4())},
-            timeout=(5, 45),
+            timeout=(5, 105),
             allow_redirects=False,
         )
         if response.status_code != 200:
@@ -64,5 +65,5 @@ def transcribe(audio: UploadFile) -> str:
         raise HTTPException(502, "Chưa chuyển được giọng nói thành văn bản.") from None
 
     if not transcript:
-        raise HTTPException(422, "Chưa nghe rõ lời nói. Em thử ghi âm lại nhé.")
+        raise HTTPException(422, "Chưa nghe rõ lời nói. Em thử ghi âm lại nhé.", headers={"X-STT-Result": "no-speech"})
     return transcript
