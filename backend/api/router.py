@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
 from uuid import NAMESPACE_URL, uuid5
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_clerk_auth import (
@@ -26,6 +26,7 @@ import re
 import time
 
 from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
+from roles.learner.voice import transcribe
 from roles.teacher.main import chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 from roles.teacher.schema import ChatRequest, HintRequest, SolutionRequest
@@ -612,6 +613,17 @@ def post_teacher_chat(
         sse(chat(request.message, request.history, item, request.student_answer)),
         media_type="text/event-stream",
     )
+
+
+@app.post("/api/voice/stt")
+def post_voice_stt(
+    audio: UploadFile,
+    creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict[str, str]:
+    if not credential_user_id(creds):
+        raise HTTPException(401, "Em cần đăng nhập lại.")
+
+    return {"transcript": transcribe(audio)}
 
 
 @app.post("/api/solutions")
