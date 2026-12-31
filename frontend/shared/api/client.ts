@@ -189,6 +189,11 @@ export const updateAccount = (body: AccountUpdate) => api.patch<Account>('/me', 
 export const getDocuments = () => get<DocumentItem[]>('/documents');
 export const getDocument = (id: string, historyId?: string) =>
 	get<Exam>(`/documents/${encodeURIComponent(id)}`, historyId ? { history_id: historyId } : undefined);
+export const getTeacherQuestions = (knowledgeId?: string) =>
+	get<{
+		topics: { id: string; name: string; count: number }[];
+		questions: (ExamQuestion & { source_title: string })[];
+	}>('/teacher/questions', knowledgeId ? { knowledge_id: knowledgeId } : undefined);
 export const getReview = () => get<Exam>('/review');
 export const getKnowledgeGraph = () => get<KnowledgeGraph>('/knowledge_graph');
 

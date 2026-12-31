@@ -41,7 +41,7 @@ from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRe
 from knowledge.bank.main import GENERATED_PREFIX, Item, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
-from .account import account_of, save_account, settings_of
+from .account import account_of, profile_of, save_account, settings_of
 from .schema import Account, AccountUpdate, CheckRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -611,6 +611,41 @@ def post_hint(
         sse(give_hint(find_item(request.question_id), request.level, request.student_answer)),
         media_type="text/event-stream",
     )
+
+
+@app.get("/api/teacher/questions")
+def get_teacher_questions(
+    knowledge_id: str | None = None,
+    creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict:
+    user_id = credential_user_id(creds)
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(status_code=401, detail="Cần đăng nhập để xem kho câu hỏi.")
+    if profile_of(user_id).role != "teacher":
+        raise HTTPException(status_code=403, detail="Kho câu hỏi chỉ dành cho giáo viên.")
+
+    nodes = node_map()
+    if knowledge_id is None:
+        shared = {item["id"] for item in load_items() if not item["source_url"].startswith(GENERATED_PREFIX)}
+        topics = []
+        for key, ids in questions_of(list(nodes)).items():
+            count = len(shared.intersection(ids))
+            if count:
+                topics.append({"id": key, "name": nodes[key]["name"], "count": count})
+        topics.sort(key=lambda topic: topic["name"])
+        return {"topics": topics, "questions": []}
+
+    node = nodes.get(knowledge_id)
+    if node is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy chuyên đề.")
+
+    ids = set(questions_of([knowledge_id]).get(knowledge_id, []))
+    items = [item for item in items_of(ids) if not item["source_url"].startswith(GENERATED_PREFIX)]
+    titles = {item["id"]: item["source_title"] for item in items}
+    questions = exam_of(knowledge_id, node["name"], node["introduced_grade"] or GRADE, PRACTICE_DURATION, items)["questions"]
+    for question in questions:
+        question["source_title"] = titles[question["id"]]
+    return {"topics": [], "questions": questions}
 
 
 @app.post("/api/teacher/chat")

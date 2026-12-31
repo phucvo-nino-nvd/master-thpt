@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useLoad } from '@/lib/api';
 import { dayKey } from '@/lib/format';
+import { getDocuments } from '@/shared/api/client';
 import { dates, findStudents, recipients, roster, topics, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import { WorksheetEditor, type Worksheet } from './worksheet-editor';
@@ -13,10 +15,6 @@ type Assignment = {
 	results: { id: number; score: number | null }[];
 };
 
-const sheets: Worksheet[] = [
-	...topics.map(title => ({ title, count: 6, duration: 15 })),
-	{ title: 'Đề ôn tập Toán 12', count: 22, duration: 90 },
-];
 const wholeClass = { name: 'Cả lớp 12A1', ids: roster.map(student => student.id) };
 const previous: Assignment[] = [5, 4].map(week => ({
 	title: `Đề ôn tập Toán 12 · ${dates[week]}`,
@@ -26,7 +24,7 @@ const previous: Assignment[] = [5, 4].map(week => ({
 }));
 const audiences = ['Cả lớp', 'Theo nhóm', 'Chọn học sinh'];
 const emptySheet: Worksheet = { title: '', count: 0, duration: 15, questions: [] };
-const blank = { worksheet: 0, audience: audiences[0], group: 0, chosen: [] as number[], search: '', deadline: '' };
+const blank = { worksheet: -1, audience: audiences[0], group: 0, chosen: [] as number[], search: '', deadline: '' };
 
 function WorkStatus({ work, close }: { work: Assignment; close: () => void }) {
 	const pending = work.results.filter(r => r.score === null);
@@ -59,14 +57,15 @@ function startDraft(selection?: Selection) {
 	return {
 		...blank,
 		deadline: dayKey(date) + 'T21:00',
-		worksheet: selection?.topic ?? 0,
 		audience: selection ? 'Chọn học sinh' : 'Cả lớp',
 		chosen: selection?.ids ?? [],
 	};
 }
 
 export function Assignments({ request, onDirty }: { request?: { selection?: Selection }; onDirty: (dirty: boolean) => void }) {
-	const [worksheets, setWorksheets] = useState(sheets);
+	const [worksheets, setWorksheets] = useState<Worksheet[]>([]);
+	const [retry, setRetry] = useState(0);
+	const { data: documents, loading, error } = useLoad(getDocuments, [], [retry]);
 	const [mine, setMine] = useState<Question[]>([]);
 	const [assignments, setAssignments] = useState(previous);
 	const [sent, setSent] = useState(false);
@@ -93,7 +92,9 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 	if (!request) return null;
 
 	const { worksheet, audience, group, chosen, search, deadline } = draft;
-	const sheet = worksheets[worksheet];
+	const shared = documents.map(doc => ({ documentId: doc.id, title: doc.title, count: doc.total_questions, duration: doc.duration }));
+	const sources: Worksheet[] = [...worksheets, ...shared];
+	const sheet = sources[worksheet];
 	const target = audience === 'Cả lớp' ? wholeClass : audience === 'Theo nhóm' ? recipients[group] : {
 		name: chosen.length === 1 ? roster[chosen[0]].name : 'Học sinh đã chọn',
 		ids: chosen,
@@ -103,7 +104,7 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 
 	function assign(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (!target.ids.length) return;
+		if (!sheet || !target.ids.length) return;
 		const date = new Date(deadline);
 		if (!(date.getTime() > Date.now())) {
 			setDraft({ ...draft, deadline: '' });
@@ -122,12 +123,13 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 
 	const toast = notice && <div role="status" className={s.toast}>{notice}</div>;
 	if (editing !== null) {
-		const index = typeof editing === 'number' ? editing : worksheets.length;
+		const index = typeof editing === 'number' && editing < worksheets.length ? editing : worksheets.length;
 		return (
 			<>
 				<WorksheetEditor
-					sheet={editing === 'new' ? emptySheet : worksheets[index]}
-					worksheets={worksheets.slice(sheets.length)}
+					sheet={editing === 'new' ? emptySheet : editing === 'upload' ? undefined : sources[editing]}
+					worksheets={sources}
+					catalog={{ loading, error, retry: () => setRetry(v => v + 1) }}
 					mine={mine}
 					onStore={question => setMine([question, ...mine])}
 					notify={setNotice}
@@ -188,17 +190,22 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 								<div className={`${s.select} ${s.withIcon}`}>
 									<Icon name="book" className={s.lead} />
 									<select id="worksheet" value={worksheet} onChange={e => setDraft({ ...draft, worksheet: Number(e.target.value) })}>
-										{worksheets.map((item, i) => <option key={i} value={i}>{item.title}</option>)}
+										<option value={-1} disabled>{request.selection ? `Chọn đề · ${topics[request.selection.topic]}` : 'Chọn đề bài'}</option>
+										{!!worksheets.length && <optgroup label="Đề đã soạn">{worksheets.map((item, i) => <option key={i} value={i}>{item.title}</option>)}</optgroup>}
+										{!!shared.length && <optgroup label="Kho đề chung">{shared.map((item, i) => <option key={item.documentId} value={worksheets.length + i}>{item.title}</option>)}</optgroup>}
 									</select>
 									<Icon name="down" />
 								</div>
 								<button type="button" className={s.btn} onClick={() => setEditing('new')}><Icon name="plus" /> Soạn đề mới</button>
 								<button type="button" className={s.btn} onClick={() => setEditing('upload')}><Icon name="upload" /> Tải đề lên</button>
 							</div>
-							<div className={s.between}>
+							{loading && <small role="status">Đang tải kho đề…</small>}
+							{error && <button type="button" className={s.link} onClick={() => setRetry(v => v + 1)}>Không tải được kho đề. Thử lại</button>}
+							{!loading && !error && !shared.length && <small>Kho đề chung chưa có đề.</small>}
+							{sheet && <div className={s.between}>
 								<small>{sheet.count} câu · {sheet.duration} phút</small>
-								{sheet.questions && <button type="button" className={`${s.link} ${s.reviseSheet}`} onClick={() => setEditing(worksheet)}>Sửa đề</button>}
-							</div>
+								<button type="button" className={`${s.link} ${s.reviseSheet}`} onClick={() => setEditing(worksheet)}>{sheet.documentId ? 'Sửa bản sao' : 'Sửa đề'}</button>
+							</div>}
 						</div>
 					</div>
 					<div className={s.assignRow}>
@@ -262,7 +269,7 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 							<strong className={s.s} aria-live="polite">{target.ids.length ? `Giao cho ${target.ids.length} học sinh` : 'Chọn ít nhất một học sinh'}</strong>
 							<small>Chỉ mô phỏng, không gửi thông báo thật.</small>
 						</div>
-						<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!target.ids.length || !future}>Giao bài <Icon name="arrow" /></button>
+						<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!sheet || !target.ids.length || !future}>Giao bài <Icon name="arrow" /></button>
 					</div>
 				</form>
 			)}

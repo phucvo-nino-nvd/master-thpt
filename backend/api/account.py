@@ -33,13 +33,17 @@ def cups_of(user_id: str) -> int:
     return len({run["exam_id"] for run in runs if passed(run["answers"], knowledge)})
 
 
-def settings_of(user_id: str) -> AccountSettings:
+def profile_of(user_id: str) -> AccountUpdate:
     init_db()
 
     with get_connection() as conn:
         row = conn.execute("SELECT data FROM account_profile WHERE user_id = ?", (user_id,)).fetchone()
 
-    return AccountUpdate.model_validate_json(row["data"]).settings if row else AccountSettings()
+    return AccountUpdate.model_validate_json(row["data"]) if row else AccountUpdate()
+
+
+def settings_of(user_id: str) -> AccountSettings:
+    return profile_of(user_id).settings
 
 
 def combo_days(answers) -> dict[str, int]:

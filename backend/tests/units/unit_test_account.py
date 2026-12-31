@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api import account
+from api.schema import AccountUpdate
 from history import db
 
 
@@ -86,6 +87,57 @@ def test_existing_student_history_keeps_student_role(client):
     answer("user-a", "a1", "q1", "2026-10-03 01:00:00")
     assert http.patch("/api/me", json={"role": "teacher"}).status_code == 409
     assert http.get("/api/me").json()["role"] == "student"
+
+
+def test_teacher_questions_require_stored_teacher_role(client):
+    http, creds = client
+    account.save_account("user-b", AccountUpdate(role="teacher"))
+    creds.decoded = {"sub": "user-a", "role": "teacher"}
+    assert http.get("/api/teacher/questions?user_id=user-b").status_code == 403
+    creds.decoded = {}
+    assert http.get("/api/teacher/questions").status_code == 401
+
+
+def test_teacher_questions_use_shared_tags_and_ignore_solved_history(client, tmp_path, monkeypatch):
+    from api import router
+    from knowledge.bank import main as bank
+    from roles.learner import db as learner_db
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    answer("user-a", "a1", "q1", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
+    learner_db.init_db()
+    with learner_db.get_connection() as conn:
+        conn.executemany("INSERT INTO question_knowledge VALUES (?, ?)", [
+            ("q1", "k"), ("q2", "k"), ("generated", "k"), ("generated", "empty"),
+            ("missing", "empty"), ("q1", "unknown"),
+        ])
+    monkeypatch.setattr(router, "node_map", lambda: {
+        "k": {"name": "Đạo hàm", "introduced_grade": 11},
+        "empty": {"name": "Tích phân", "introduced_grade": 12},
+    })
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "items.jsonl")
+    item = bank.Item(
+        id="q1", source_url="https://example.org/11", source_title="Đề 11", grade=11,
+        type="short_answer", number="2", content="Tính đạo hàm.", solution="Kết quả: 3",
+    ).model_dump()
+    items = [
+        item,
+        {**item, "id": "q2", "source_url": "https://example.org/12", "source_title": "Đề 12", "grade": 12, "number": "1"},
+        {**item, "id": "generated", "source_url": "generated://dao-ham"},
+    ]
+    bank.ITEM_BANK_PATH.write_text("\n".join(map(json.dumps, items)))
+
+    url = "/api/teacher/questions"
+    assert http.get(url).json() == {"topics": [{"id": "k", "name": "Đạo hàm", "count": 2}], "questions": []}
+    data = http.get(url + "?knowledge_id=k").json()
+    assert data["topics"] == []
+    assert [(q["id"], q["source_title"], q["answer"]) for q in data["questions"]] == [
+        ("q2", "Đề 12", "3"), ("q1", "Đề 11", "3"),
+    ]
+    assert http.get(url + "?knowledge_id=empty").json() == {"topics": [], "questions": []}
+    assert http.get(url + "?knowledge_id=unknown").status_code == 404
 
 
 @pytest.mark.parametrize("enabled", [False, True])
