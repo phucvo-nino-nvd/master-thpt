@@ -15,6 +15,7 @@ from fastapi_clerk_auth import (
     ClerkHTTPBearer,
     HTTPAuthorizationCredentials,
 )
+from typesafe_sdk import TypeSafeError
 
 import base64
 import hashlib
@@ -25,6 +26,8 @@ import os
 import re
 import time
 
+from roles.learner.main import diagnose_transcripts
+from roles.learner.schema import DiagnosisRequest
 from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
 from roles.teacher.main import chat, explain, give_hint
@@ -624,6 +627,36 @@ def post_voice_stt(
         raise HTTPException(401, "Em cần đăng nhập lại.")
 
     return {"transcript": transcribe(audio)}
+
+
+@app.post("/api/learner/diagnose")
+def post_learner_diagnose(
+    request: DiagnosisRequest,
+    creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict:
+    user_id = credential_user_id(creds)
+    if not user_id:
+        raise HTTPException(401, "Em cần đăng nhập lại.")
+
+    history = get_history_detail(request.history_id, creds)
+    answers = {answer.question_id: answer for answer in history.questions}
+    transcripts = {entry.question_id: entry.transcript.strip() for entry in request.transcripts}
+    if len(transcripts) != len(request.transcripts):
+        raise HTTPException(422, "Mỗi câu chỉ nhận một lời giải thích.")
+    for question_id in transcripts:
+        if question_id not in answers:
+            raise HTTPException(404, "Không tìm thấy câu hỏi trong lượt làm bài.")
+        if answers[question_id].evaluation.correct:
+            raise HTTPException(422, "Chỉ phân tích các câu trả lời sai.")
+
+    items = {item["id"]: Item.model_validate(item) for item in items_of(set(transcripts))}
+    if items.keys() != transcripts.keys():
+        raise HTTPException(404, "Không tìm thấy câu hỏi trong kho đề.")
+
+    try:
+        return diagnose_transcripts(answers, items, transcripts, user_id=user_id)
+    except (TypeSafeError, KeyError, ValueError):
+        raise HTTPException(502, "Chưa phân tích được lời giải thích. Em thử lại nhé.") from None
 
 
 @app.post("/api/solutions")
