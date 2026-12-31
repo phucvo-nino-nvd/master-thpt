@@ -242,10 +242,13 @@ export const askSolution = (history_id: string, question_id: string, onChunk: (t
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ChatBody = { message: string; history: ChatMessage[]; question_id: string; student_answer?: AnswerPayload };
 
-export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void) =>
-	stream('/teacher/chat', body, onChunk, onModel);
+export const readAloud = (text: string, signal: AbortSignal) =>
+	api.post<{ audio_url: string }>('/voice/tts', { text }, { signal }).then((response) => response.data.audio_url);
 
-async function stream(path: string, body: object, onChunk: (text: string) => void, onModel?: (model: string) => void) {
+export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) =>
+	stream('/teacher/chat', body, onChunk, onModel, cancel);
+
+async function stream(path: string, body: object, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) {
 	if (MOCK_ACCOUNT) {
 		const reply = await post<{ model: string; content: string }>(path, body);
 		onModel?.(reply.model);
@@ -259,7 +262,7 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
 			body: JSON.stringify(body),
-			signal,
+			signal: cancel ? AbortSignal.any([signal, cancel]) : signal,
 		});
 		if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.detail ?? 'Trợ lý chưa trả lời được.');
 

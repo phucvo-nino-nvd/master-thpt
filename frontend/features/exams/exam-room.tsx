@@ -11,7 +11,6 @@ import page from '@/components/page.module.css';
 import { ATTEMPT_KEY, writePending } from '@/lib/pending';
 import { questResultHref } from '@/lib/quest';
 import {
-	ChatMessage,
 	Evaluation,
 	Exam,
 	ExamQuestion,
@@ -27,7 +26,7 @@ import {
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { MathInline, MathText } from './components/math-text';
 import { AnswerValue, isAnswered, isCorrect } from './lib/helpers';
-import { Tutor } from './tutor';
+import { Tutor, type TutorThread } from './tutor';
 import { PlanSheet } from '@/components/plans';
 import s from './exam-room.module.css';
 
@@ -75,7 +74,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	const [hints, setHints] = useState<Record<string, string[]>>({});
 	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(null);
 	const [solutions, setSolutions] = useState<Record<string, string>>({});
-	const [threads, setThreads] = useState<Record<string, ChatMessage[]>>({});
+	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
 	const [tutorOpen, setTutorOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
@@ -495,10 +494,11 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 			)}
 			{tutorOpen && account.plan === 'pro' && (
 				<Tutor
+					key={question.id}
 					question={question}
 					number={index + 1}
 					answer={answer}
-					thread={threads[question.id] ?? []}
+					thread={threads[question.id] ?? { chats: [[]], active: 0, ratings: {} }}
 					onThread={(thread) => setThreads((prev) => ({ ...prev, [question.id]: thread }))}
 					onClose={() => setTutorOpen(false)}
 				/>

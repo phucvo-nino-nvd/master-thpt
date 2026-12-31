@@ -1,8 +1,9 @@
 'use client';
 
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
-import { AnswerPayload, ChatMessage, ExamQuestion, streamChat } from '@/shared/api/client';
+import { CheckIcon, ChevronLeftIcon } from '@/components/icons';
+import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, streamChat } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { MathText } from './components/math-text';
 import s from './tutor.module.css';
@@ -14,56 +15,115 @@ const PRESETS = [
 	['Câu tương tự', 'Cho em một câu tương tự để luyện thêm.'],
 ];
 
+type Reply = { content: string; at: number; followUps?: Turn[] };
+type Turn = { prompt: string; replies: Reply[]; selected: number };
+type Feedback = { reasons: string[]; details: string };
+type Rating = 'up' | Feedback | undefined;
+export type TutorThread = { chats: Turn[][]; active: number; ratings: Record<number, Rating> };
+
+function chatHistory(turns: Turn[]): ChatMessage[] {
+	return turns.flatMap<ChatMessage>(({ prompt, replies, selected }) => [
+		{ role: 'user', content: prompt },
+		{ role: 'assistant', content: replies[selected].content },
+	]);
+}
+
+function selectReply(turns: Turn[], index: number, choice: number | Reply): Turn[] {
+	const { prompt, selected, replies } = turns[index];
+	const versions = [...replies];
+	// Follow-up questions belong to the version the student saw.
+	versions[selected] = { ...replies[selected], followUps: turns.slice(index + 1) };
+	const next = typeof choice === 'number' ? choice : versions.push(choice) - 1;
+	const { followUps = [], ...reply } = versions[next];
+	versions[next] = reply;
+	return [...turns.slice(0, index), { prompt, replies: versions, selected: next }, ...followUps];
+}
+
+function branchAt(turns: Turn[], index: number): Turn[] {
+	return turns.slice(0, index + 1).map(({ prompt, replies, selected }) => ({
+		prompt, replies: [replies[selected]], selected: 0,
+	}));
+}
+
 type TutorProps = {
 	question: ExamQuestion;
 	number: number;
 	answer?: AnswerPayload;
-	thread: ChatMessage[];
-	onThread: (thread: ChatMessage[]) => void;
+	thread: TutorThread;
+	onThread: (thread: TutorThread) => void;
 	onClose: () => void;
 };
 
 export function Tutor({ question, number, answer, thread, onThread, onClose }: TutorProps) {
 	const { name } = useAccount();
-	const [draft, setDraft] = useState('');
-	const [reply, setReply] = useState<string | null>(null);
+	const [drafts, setDrafts] = useState<Record<number, string>>({});
+	const [pending, setPending] = useState<{ index: number; prompt: string; text: string } | null>(null);
 	const [error, setError] = useState('');
+	const dialog = useRef<HTMLDialogElement>(null);
 	const body = useRef<HTMLDivElement>(null);
+	const input = useRef<HTMLTextAreaElement>(null);
+	const request = useRef<AbortController | null>(null);
 	const stick = useRef(true);
+	const { voice, stop, toggle } = useReadAloud();
 	const label = String(number).padStart(2, '0');
+	const { chats, active, ratings } = thread;
+	const turns = chats[active];
+	const draft = drafts[active] ?? '';
+
+	useLayoutEffect(() => {
+		const sheet = dialog.current!;
+		sheet.showModal();
+		return () => {
+			request.current?.abort();
+			sheet.close();
+		};
+	}, []);
 
 	useEffect(() => {
 		if (stick.current) body.current?.scrollTo({ top: body.current.scrollHeight });
-	}, [thread, reply]);
+	}, [turns, pending]);
 
-	useEffect(() => {
-		const escape = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-		document.addEventListener('keydown', escape);
-		return () => document.removeEventListener('keydown', escape);
-	}, [onClose]);
+	const update = (next: Turn[]) => onThread({ ...thread, chats: chats.map((chat, i) => i === active ? next : chat) });
 
-	const send = async (raw: string) => {
-		const message = raw.trim();
-		if (!message || reply !== null) return;
-		const asked: ChatMessage[] = [...thread, { role: 'user', content: message }];
+	const openChat = (index: number, branches = chats) => {
+		stop();
+		setError('');
+		stick.current = true;
+		onThread({ ...thread, chats: branches, active: index });
+		input.current?.focus();
+	};
+
+	const send = async (raw: string, index = turns.length) => {
+		const prompt = raw.trim();
+		if (!prompt || request.current) return;
+		const retry = index < turns.length;
+		const controller = new AbortController();
+		request.current = controller;
 		let text = '';
 		stick.current = true;
-		onThread(asked);
-		setDraft('');
+		if (retry) {
+			stop();
+			input.current?.focus({ preventScroll: true });
+		} else setDrafts({ ...drafts, [active]: '' });
 		setError('');
-		setReply('');
+		setPending({ index, prompt, text });
 		try {
-			await streamChat({ message, history: thread, question_id: question.id, student_answer: answer }, (chunk) => {
+			const history = chatHistory(turns.slice(0, index));
+			await streamChat({ message: prompt, history, question_id: question.id, student_answer: answer }, (chunk) => {
 				text += chunk;
-				setReply(text);
-			});
-			onThread([...asked, { role: 'assistant', content: text }]);
+				setPending({ index, prompt, text });
+			}, undefined, controller.signal);
+			if (controller.signal.aborted) return;
+			if (!text.trim()) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
+			const reply = { content: text, at: Date.now() };
+			update(retry ? selectReply(turns, index, reply) : [...turns, { prompt, replies: [reply], selected: 0 }]);
 		} catch (failure) {
+			if (controller.signal.aborted) return;
 			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được.'));
-			onThread(thread);
-			setDraft(message);
+			if (!retry) setDrafts((current) => ({ ...current, [active]: current[active] || prompt }));
 		} finally {
-			setReply(null);
+			request.current = null;
+			setPending(null);
 		}
 	};
 
@@ -73,11 +133,19 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	};
 
 	return (
-		<div className={s.backdrop} onClick={onClose}>
-			<section className={s.sheet} role="dialog" aria-modal="true" aria-labelledby="tutor-title" onClick={(event) => event.stopPropagation()}>
+		<dialog ref={dialog} className={s.backdrop} aria-labelledby="tutor-title" onCancel={onClose} onClick={onClose}>
+			<section className={s.sheet} onClick={(event) => event.stopPropagation()}>
 				<header className={s.head}>
 					<h2 id="tutor-title">Hỏi trợ lý về câu {label}</h2>
-					<button type="button" className={s.close} onClick={onClose} aria-label="Đóng">
+					{chats.length > 1 && (
+						<label className={s.branches}>
+							<ActionIcon name="branch" />
+							<select aria-label="Cuộc trò chuyện" value={active} disabled={!!pending} onChange={(event) => openChat(Number(event.target.value))}>
+								{chats.map((_, i) => <option key={i} value={i}>{i === 0 ? 'Bản gốc' : `Nhánh ${i}`}</option>)}
+							</select>
+						</label>
+					)}
+					<button type="button" className={s.close} onClick={onClose} aria-label="Đóng trợ lý">
 						✕
 					</button>
 				</header>
@@ -102,61 +170,343 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 							</div>
 						))}
 					</div>
-					{thread.map((message, i) => (
-						<Message key={i} message={message} name={name} />
-					))}
-					{reply ? (
-						<Message message={{ role: 'assistant', content: reply }} name={name} />
-					) : (
-						reply === '' && (
-							<div className={s.typing}>
-								<span className={s.dots} aria-hidden="true">
-									<i />
-									<i />
-									<i />
-								</span>
-								Trợ lý đang soi lại đáp án của em
+					{turns.slice(0, pending?.index).map((turn, i) => {
+						const reply = turn.replies[turn.selected];
+						return (
+							<div className={s.turn} key={turn.replies[0].at}>
+								<Message student={name} text={turn.prompt} />
+								<Message text={reply.content} />
+								<TutorActions
+									turn={turn}
+									disabled={!!pending}
+									rating={ratings[reply.at]}
+									onRate={(rating) => onThread({ ...thread, ratings: { ...ratings, [reply.at]: rating } })}
+									voice={voice?.at === reply.at ? voice : null}
+									onSpeak={() => void toggle(reply)}
+									onRetry={() => void send(turn.prompt, i)}
+									onBranch={() => openChat(chats.length, [...chats, branchAt(turns, i)])}
+									onVersion={(version) => {
+										stop();
+										setError('');
+										stick.current = false;
+										update(selectReply(turns, i, version));
+									}}
+								/>
 							</div>
-						)
-					)}
-					{error && <div className={s.error}>{error}</div>}
+						);
+					})}
+					{pending && <Message student={name} text={pending.prompt} />}
+					{pending && (pending.text ? (
+						<Message text={pending.text} />
+					) : (
+						<div className={s.typing} role="status">
+							<span className={s.dots} aria-hidden="true"><i /><i /><i /></span>
+							Trợ lý đang soi lại đáp án của em
+						</div>
+					))}
+					{error && <div role="alert" className={s.error}>{error}</div>}
 				</div>
 
 				<form className={s.foot} onSubmit={submit}>
 					<div className={s.pills}>
 						{PRESETS.map(([title, message]) => (
-							<button key={title} type="button" className={s.pill} disabled={reply !== null} onClick={() => void send(message)}>
+							<button key={title} type="button" className={s.pill} disabled={!!pending} onClick={() => void send(message)}>
 								{title}
 							</button>
 						))}
 					</div>
 					<div className={s.compose}>
 						<textarea
+							ref={input}
 							className={s.input}
 							rows={1}
 							value={draft}
 							placeholder="Hỏi thêm về câu hỏi này…"
-							onChange={(event) => setDraft(event.target.value)}
+							aria-label="Hỏi thêm về câu hỏi này"
+							onChange={(event) => setDrafts({ ...drafts, [active]: event.target.value })}
 							onKeyDown={(event) => {
-								if (event.key === 'Enter' && !event.shiftKey) submit(event);
+								if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
 							}}
 						/>
-						<button type="submit" className={s.send} disabled={!draft.trim() || reply !== null}>
+						<button type="submit" className={s.send} disabled={!draft.trim() || !!pending}>
 							GỬI
 						</button>
 					</div>
 				</form>
 			</section>
+		</dialog>
+	);
+}
+
+function Message({ student, text }: { student?: string; text: string }) {
+	return (
+		<div className={`${s.msg} ${student ? s.student : s.ai}`}>
+			<span className={s.who}>{student || 'Trợ lý'}</span>
+			<div className={s.text}>{student ? text : <MathText text={text} />}</div>
 		</div>
 	);
 }
 
-function Message({ message, name }: { message: ChatMessage; name: string }) {
-	const student = message.role === 'user';
+type Voice = { at: number; loading?: boolean; error?: string };
+
+function useReadAloud() {
+	const [voice, setVoice] = useState<Voice | null>(null);
+	const current = useRef<AbortController | null>(null);
+	const links = useRef(new Map<number, string>());
+
+	useEffect(() => () => current.current?.abort(), []);
+
+	const stop = () => {
+		current.current?.abort();
+		current.current = null;
+		setVoice(null);
+	};
+
+	const toggle = async ({ at, content }: Reply) => {
+		stop();
+		if (voice?.at === at && !voice.error) return;
+		const text = content.replace(/\*\*/g, '').trim();
+		if (text.length > 5000) {
+			setVoice({ at, error: 'Giọng đọc chỉ hỗ trợ tối đa 5.000 ký tự.' });
+			return;
+		}
+
+		const controller = new AbortController();
+		const { signal } = controller;
+		current.current = controller;
+		setVoice({ at, loading: true });
+		const playing = () => { if (!signal.aborted) setVoice({ at }); };
+		const done = () => { if (!signal.aborted) stop(); };
+		const fail = (error?: unknown) => {
+			if (signal.aborted) return;
+			links.current.delete(at);
+			stop();
+			setVoice({ at, error: getApiErrorMessage(error, 'Chưa phát được giọng đọc. Em thử lại nhé.') });
+		};
+
+		try {
+			if (MOCK_ACCOUNT) {
+				const speech = new SpeechSynthesisUtterance(text);
+				speech.lang = 'vi-VN';
+				speech.onstart = playing;
+				speech.onend = done;
+				speech.onerror = () => fail();
+				signal.addEventListener('abort', () => speechSynthesis.cancel());
+				speechSynthesis.speak(speech);
+				return;
+			}
+			const url = links.current.get(at) ?? await readAloud(text, signal);
+			if (signal.aborted) return;
+			links.current.set(at, url);
+			const audio = new Audio(url);
+			audio.onplaying = playing;
+			audio.onended = done;
+			audio.onerror = () => fail();
+			signal.addEventListener('abort', () => audio.pause());
+			await audio.play();
+		} catch (error) {
+			fail(error instanceof DOMException ? undefined : error);
+		}
+	};
+
+	return { voice, stop, toggle };
+}
+
+const REASONS = [
+	'Sai hoặc thiếu thông tin', 'Không làm theo yêu cầu', 'Lạc đề',
+	'Quên ngữ cảnh', 'Phản hồi chậm hoặc bị lỗi', 'Vấn đề an toàn hoặc pháp lý', 'Khác',
+];
+
+type ActionProps = {
+	turn: Turn;
+	disabled: boolean;
+	rating: Rating;
+	onRate: (rating: Rating) => void;
+	voice: Voice | null;
+	onSpeak: () => void;
+	onRetry: () => void;
+	onBranch: () => void;
+	onVersion: (version: number) => void;
+};
+
+function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
+	const { replies, selected } = turn;
+	const { content, at } = replies[selected];
+	const [notice, setNotice] = useState('');
+	const [feedback, setFeedback] = useState(false);
+	const menu = useRef<HTMLDialogElement>(null);
+	const [expanded, setExpanded] = useState(false);
+	const speaking = voice && !voice.error;
+	const readLabel = voice?.loading ? 'Hủy tạo giọng đọc' : speaking ? 'Dừng đọc' : 'Đọc to';
+	const disliked = feedback || (rating && rating !== 'up');
+	const previous = selected > 0 && !disabled;
+	const next = selected < replies.length - 1 && !disabled;
+
+	useEffect(() => setNotice(''), [at]);
+	useEffect(() => {
+		if (!notice) return;
+		const timer = setTimeout(() => setNotice(''), 2200);
+		return () => clearTimeout(timer);
+	}, [notice]);
+
+	useEffect(() => {
+		if (!expanded) return;
+		const dismiss = () => menu.current?.close();
+		window.addEventListener('resize', dismiss);
+		return () => window.removeEventListener('resize', dismiss);
+	}, [expanded]);
+
+	const copy = async (share = false) => {
+		try {
+			if (share && navigator.share) {
+				await navigator.share({ text: content });
+				return;
+			}
+			await navigator.clipboard.writeText(content);
+			setNotice(share ? 'Đã sao chép để chia sẻ' : 'Đã sao chép');
+		} catch (error) {
+			if (error instanceof Error && error.name === 'AbortError') return;
+			setNotice(share ? 'Chưa chia sẻ được câu trả lời.' : 'Chưa sao chép được câu trả lời.');
+		}
+	};
+
+	const openMenu = (button: HTMLButtonElement) => {
+		const rect = button.getBoundingClientRect();
+		const popup = menu.current!;
+		popup.showModal();
+		const below = rect.bottom + 4;
+		const above = rect.top - popup.offsetHeight - 4;
+		popup.style.top = `${Math.max(8, below + popup.offsetHeight <= window.innerHeight - 8 ? below : above)}px`;
+		popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 8))}px`;
+		setExpanded(true);
+	};
+
 	return (
-		<div className={`${s.msg} ${student ? s.student : s.ai}`}>
-			<span className={s.who}>{student ? name || 'Em' : 'Trợ lý'}</span>
-			<div className={s.text}>{student ? message.content : <MathText text={message.content} />}</div>
-		</div>
+		<>
+			<div className={s.actions} role="group" aria-label="Thao tác với câu trả lời">
+				{replies.length > 1 && (
+					<div className={s.versions}>
+						<button type="button" aria-label="Phiên bản trước" aria-disabled={!previous} onClick={() => previous && onVersion(selected - 1)}>
+							<ChevronLeftIcon />
+						</button>
+						<span aria-live="polite">{selected + 1}/{replies.length}</span>
+						<button type="button" aria-label="Phiên bản sau" aria-disabled={!next} onClick={() => next && onVersion(selected + 1)}>
+							<ChevronLeftIcon className={s.inverted} />
+						</button>
+					</div>
+				)}
+				<button type="button" aria-label="Sao chép" onClick={() => void copy()}>
+					{notice === 'Đã sao chép' ? <CheckIcon /> : <ActionIcon name="copy" />}
+				</button>
+				{!disliked && (
+					<button type="button" aria-label="Hữu ích" aria-pressed={rating === 'up'} disabled={disabled} onClick={() => onRate(rating ? undefined : 'up')}>
+						<ActionIcon name="thumb" />
+					</button>
+				)}
+				{rating !== 'up' && (
+					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={disabled} onClick={() => setFeedback(true)}>
+						<ActionIcon name="thumb" className={s.inverted} />
+					</button>
+				)}
+				<button type="button" aria-label={readLabel} aria-pressed={!!speaking} onClick={onSpeak}>
+					{voice?.loading ? <span className={s.spinner} /> : speaking ? <ActionIcon name="stop" /> : <ActionIcon name="speaker" />}
+				</button>
+				<button type="button" aria-label="Chia sẻ" onClick={() => void copy(true)}><ActionIcon name="share" /></button>
+				<button type="button" aria-label="Thêm tùy chọn" aria-expanded={expanded} aria-haspopup="dialog" disabled={disabled} onClick={(event) => openMenu(event.currentTarget)}>
+					<ActionIcon name="more" />
+				</button>
+			</div>
+			{notice && <div className={s.notice} role="status">{notice}</div>}
+			{voice?.error && <div className={s.voiceError} role="alert">{voice.error}</div>}
+			<dialog
+				ref={menu}
+				className={s.menu}
+				aria-label="Tùy chọn câu trả lời"
+				onCancel={(event) => event.stopPropagation()}
+				onClose={() => setExpanded(false)}
+				onClick={(event) => { if (event.target === event.currentTarget) menu.current?.close(); }}
+			>
+				<time dateTime={new Date(at).toISOString()}>{new Date(at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</time>
+				<button type="button" onClick={() => { menu.current?.close(); onRetry(); }}><ActionIcon name="retry" /> Thử lại</button>
+				<button type="button" onClick={() => { menu.current?.close(); onBranch(); }}><ActionIcon name="branch" /> Tách nhánh trong chat mới</button>
+			</dialog>
+			{feedback && (
+				<FeedbackDialog
+					initial={rating === 'up' ? undefined : rating}
+					onClose={() => setFeedback(false)}
+					onSave={(value) => { onRate(value); setFeedback(false); }}
+				/>
+			)}
+		</>
+	);
+}
+
+function FeedbackDialog({ initial, onClose, onSave }: {
+	initial?: Feedback;
+	onClose: () => void;
+	onSave: (value?: Feedback) => void;
+}) {
+	const modal = useRef<HTMLDialogElement>(null);
+	const [reasons, setReasons] = useState(initial?.reasons ?? []);
+	const [details, setDetails] = useState(initial?.details ?? '');
+
+	useLayoutEffect(() => {
+		const dialog = modal.current!;
+		dialog.showModal();
+		return () => dialog.close();
+	}, []);
+
+	return (
+		<dialog
+			ref={modal}
+			className={s.feedback}
+			aria-label="Chia sẻ góp ý"
+			onCancel={(event) => { event.stopPropagation(); onClose(); }}
+			onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+		>
+			<form onSubmit={(event) => { event.preventDefault(); onSave({ reasons, details: details.trim() }); }}>
+				<header>
+					<h3>Chia sẻ góp ý</h3>
+					<button type="button" aria-label="Đóng góp ý" onClick={onClose}>✕</button>
+				</header>
+				<div className={s.reasons} role="group" aria-label="Lý do góp ý">
+					{REASONS.map((reason) => {
+						const picked = reasons.includes(reason);
+						return (
+							<button key={reason} type="button" aria-pressed={picked} onClick={() => setReasons(picked ? reasons.filter((item) => item !== reason) : [...reasons, reason])}>
+								{picked ? <CheckIcon /> : <span aria-hidden="true">+</span>}
+								{reason}
+							</button>
+						);
+					})}
+				</div>
+				<textarea aria-label="Chi tiết góp ý" placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} value={details} onChange={(event) => setDetails(event.target.value)} />
+				<p>Góp ý chỉ được giữ trong lần xem bài này và chưa gửi lên hệ thống.</p>
+				<footer>
+					{initial && <button type="button" onClick={() => onSave(undefined)}>Xóa góp ý</button>}
+					<button type="submit" disabled={!reasons.length && !details.trim()}>Lưu tạm</button>
+				</footer>
+			</form>
+		</dialog>
+	);
+}
+
+const ACTION_ICONS = {
+	copy: <><rect x="3" y="7" width="14" height="14" rx="3" /><path d="M7 7V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-1" /></>,
+	thumb: <><rect x="2.5" y="10" width="3.5" height="11" rx="1.5" /><path d="M9 10c2.6-2.7 3.6-5.1 3.8-7.5 3.4-.5 4 2.4 2.7 6.5h3.6a2.5 2.5 0 0 1 2.4 3.1l-1.7 6.7a3 3 0 0 1-2.9 2.2H11l-2-1z" /></>,
+	speaker: <path d="M3.5 8.5H7l5-4.4a.6.6 0 0 1 1 .5v14.8a.6.6 0 0 1-1 .5l-5-4.4H3.5A1.5 1.5 0 0 1 2 14v-4a1.5 1.5 0 0 1 1.5-1.5ZM16.7 8.5a5.5 5.5 0 0 1 0 7M19.7 5.6a9.7 9.7 0 0 1 0 12.8" />,
+	stop: <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" />,
+	share: <path d="M12 15V3m-5 5 5-5 5 5M4 13v4.5A3.5 3.5 0 0 0 7.5 21h9a3.5 3.5 0 0 0 3.5-3.5V13" />,
+	more: <><circle cx="4.5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19.5" cy="12" r="1.8" /></>,
+	retry: <path d="M21 4v5h-5M3 20v-5h5M4 9a8.5 8.5 0 0 1 14-3l3 3M20 15a8.5 8.5 0 0 1-14 3l-3-3" />,
+	branch: <><circle cx="6" cy="5" r="2.5" /><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="19" r="2.5" /><path d="M6 7.5v9m12-9c0 7-12 2-12 9" /></>,
+};
+
+function ActionIcon({ name, className }: { name: keyof typeof ACTION_ICONS; className?: string }) {
+	return (
+		<svg className={className} width="16" height="16" viewBox="0 0 24 24" fill={name === 'more' ? 'currentColor' : 'none'}
+			stroke={name === 'more' ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+			{ACTION_ICONS[name]}
+		</svg>
 	);
 }
