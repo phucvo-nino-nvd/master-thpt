@@ -23,6 +23,6 @@ crawled = CrawlerResponse(
     docs=[CrawledDoc(url=url, title="parser-live-test")],
     missing=0,
 )
-paths = parse_question(crawled)
+paths = parse_question(crawled, provider=sys.argv[1] if len(sys.argv) > 1 else "datalab")
 
 print("\n".join(str(path) for path in paths))

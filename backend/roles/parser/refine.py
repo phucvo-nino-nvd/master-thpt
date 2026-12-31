@@ -4,7 +4,9 @@ import json
 import re
 import string
 import unicodedata
+import warnings
 
+from html import escape
 from html.parser import HTMLParser
 from typing import Any
 from common.schema import (
@@ -297,6 +299,49 @@ def fold(text: str) -> str:
         for char in normalized
         if unicodedata.category(char) != "Mn"
     ).upper()
+
+
+def smartreader_formula(text: str) -> str:
+    prefix = ""
+    match = re.match(r"\\text(?:bf)?\{([^{}]*)\}\s*|([A-D]\.|[a-d]\))\s*", text)
+    if match:
+        prefix = (match[1] or match[2] or "").strip() + " "
+        text = text[match.end():].removeprefix("\\ ").strip()
+    if text and "$" not in text:
+        text = "$" + text.removesuffix(".") + "$" + ("." if text.endswith(".") else "")
+    return prefix + text
+
+
+def smartreader_blocks(ocr: dict) -> dict:
+    pages = []
+    for number, page in enumerate(ocr["paragraphs"]):
+        blocks = []
+        if not isinstance(page, dict) or not isinstance(page.get("cells"), list):
+            raise ValueError("SmartReader không trả các khối văn bản của trang.")
+        for cell in page["cells"]:
+            if not isinstance(cell, dict) or not isinstance(cell.get("type"), str):
+                raise ValueError("Khối OCR SmartReader không hợp lệ.")
+            kind = cell["type"]
+            if kind in {"Header", "Footer"}:
+                continue
+            if kind in {"Figure", "Chart"}:
+                warnings.warn(f"SmartReader không trả ảnh ở trang {number + 1}. Cần đối chiếu đề gốc.")
+                continue
+            content = cell.get("html" if kind == "Table" else "text")
+            if not isinstance(content, str):
+                raise ValueError("Khối OCR SmartReader thiếu nội dung.")
+            lines = [content] if kind == "Table" else content.strip().splitlines()
+            for line in lines:
+                if kind == "Formula":
+                    line = smartreader_formula(line.strip())
+                blocks.append({
+                    "id": f"/page/{number}/{kind}/{len(blocks)}",
+                    "block_type": kind,
+                    "html": line if kind == "Table" else escape(line, quote=False),
+                    "bbox": (cell.get("bboxes") or {}).get(str(number + 1)),
+                })
+        pages.append({"block_type": "Page", "page": number, "children": blocks})
+    return {"children": pages}
 
 
 def flatten_blocks(ocr: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1085,6 +1130,9 @@ def refine(
     """
     if isinstance(ocr, str):
         ocr = json.loads(ocr)
+
+    if "paragraphs" in ocr and "children" not in ocr:
+        ocr = smartreader_blocks(ocr)
 
     blocks = flatten_blocks(ocr)
 
