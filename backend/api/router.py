@@ -277,6 +277,7 @@ def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_
     return SubmitResponse(
         exam_id=request.exam_id,
         history_id=created.history_id,
+        pending_explanation=state.get("pending_explanation", False),
         total_score=score_on_ten(
             sum(evaluation.score for evaluation in state["final_evaluations"]),
             sum(maximum_score(submission["item"]) for submission in submissions),
@@ -302,7 +303,8 @@ def restock(mode: str, user_id: str) -> None:
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        state = pool.submit(grade, submissions, user_id=user_id).result(timeout=300)
+        stt = request.mode == "exam" and not request.guest and settings_of(user_id).stt
+        state = pool.submit(grade, submissions, user_id=user_id, stt=stt).result(timeout=300)
         graded[user_id] = GradingStatus(result=recorded(request, submissions, state, user_id))
     except Exception:
         graded[user_id] = GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")

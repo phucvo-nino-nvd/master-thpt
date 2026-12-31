@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 from fastapi.testclient import TestClient
 from langsmith import tracing_context
 from typesafe_sdk import TypeSafeError
@@ -8,7 +9,10 @@ import pytest
 from api import router
 from common.schema import Evaluation
 from history import db as history_db, main as history
+from knowledge.bank.main import Item
 from roles.learner import db, main as learner
+from roles.learner.service import get_mastery
+from roles.teacher.rubric import key_evaluation
 
 
 URL = "/api/learner/diagnose"
@@ -99,6 +103,34 @@ def test_no_explanations_uses_mastery_without_model(case):
     client, payload, _, _ = case
     payload["transcripts"] = []
     assert client.post(URL, json=payload).json()["knowledge_id"] == "LOGARIT"
+
+
+@pytest.mark.parametrize("stt, answer, pending", [(True, "B", True), (False, "B", False), (True, "A", False)])
+def test_stt_only_defers_restock_for_incorrect_exams(case, monkeypatch, stt, answer, pending):
+    client, _, model, _ = case
+    monkeypatch.setattr(router, "graded", {})
+    monkeypatch.setattr(router, "find_item", lambda qid: Item(
+        id=qid, source_url="test", source_title="Toán", number=qid,
+        type="multiple_choice", content="Tính giá trị.", solution="Chọn A.",
+    ))
+    monkeypatch.setattr(router.main, "evaluate", key_evaluation)
+    monkeypatch.setattr(router.main, "Thread", Mock())
+    model.system_one = lambda **kw: result("LOGARIT")
+
+    assert client.patch("/api/me", json={"settings": {"stt": stt}}).status_code == 200
+    body = {"exam_id": "exam", "answers": [
+        {"question_id": "q2", "student_answer": "A"},
+        {"question_id": "q3", "student_answer": answer},
+    ]}
+    assert client.post("/api/exams/submit", json=body).status_code == 200
+    status = client.get("/api/exams/grading-status").json()
+    assert status["exam_id"] is None
+    graded = status["result"]
+    assert graded["pending_explanation"] is pending
+    assert graded["total_score"] == (10 if answer == "A" else 5)
+    assert history.get_history(graded["history_id"], user_id="me").total_score == graded["total_score"]
+    assert get_mastery("LOGARIT", user_id="me") == pytest.approx(0.36 if answer == "A" else 0.15)
+    assert router.main.Thread.return_value.start.call_count == (0 if pending else 1)
 
 
 def test_validates_whole_request_before_calling_learner(case):

@@ -228,7 +228,10 @@ def learner_agent(state: State) -> State:
         attempts=graded_attempts(state),
         user_id=state.get("user_id"),
     )
-    concept = restock_concept(learned)
+    pending_explanation = state.get("stt", False) and any(
+        not evaluation.correct for evaluation in state["final_evaluations"]
+    )
+    concept = None if pending_explanation else restock_concept(learned)
 
     if concept is not None:
         Thread(
@@ -237,7 +240,7 @@ def learner_agent(state: State) -> State:
             daemon=True,
         ).start()
 
-    return {**learned, "error_diagnoses": error_diagnoses}
+    return {**learned, "error_diagnoses": error_diagnoses, "pending_explanation": pending_explanation}
 
 
 def restock_concept(state: State) -> str | None:
@@ -380,10 +383,10 @@ def grade_by_key(submissions: Sequence[dict], evaluations: list[Evaluation], *, 
     return {**state, "total_score": round(sum(evaluation.score for evaluation in evaluations), 2)}
 
 
-def grade(submissions: Sequence[dict], *, user_id: str | None = None) -> State:
+def grade(submissions: Sequence[dict], *, user_id: str | None = None, stt: bool = False) -> State:
     state = run(
         (teacher_agent, verifier_agent, learner_agent),
-        {"submissions": list(submissions), "user_id": user_id},
+        {"submissions": list(submissions), "user_id": user_id, "stt": stt},
     )
 
     return {

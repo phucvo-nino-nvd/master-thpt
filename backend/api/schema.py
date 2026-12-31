@@ -30,6 +30,7 @@ class SubmitResponse(BaseModel):
     total_score: float
     correct_count: int
     per_question: dict[str, Evaluation]
+    pending_explanation: bool = False
 
 
 class PracticeRequest(BaseModel):
@@ -73,6 +74,7 @@ class AccountSettings(BaseModel):
     sound: bool = True
     minutes: Literal[10, 20, 30, 45] = 20
     manual: bool = True
+    stt: bool = False
 
     @model_validator(mode="before")
     @classmethod
