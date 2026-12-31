@@ -616,7 +616,8 @@
 .dropzone .ic { width: 28px; height: 28px; color: var(--blue); margin-bottom: 5px; }
 .dropzone .btn { margin-top: 10px; padding: 9px 18px; }
 .sampleLine { margin: 20px 0 14px; justify-content: center; gap: 6px; }
-.sampleLine .link { color: #0678ca; }
+.sampleLine .link { color: #0678ca; flex-shrink: 0; }
+.sampleLine .select { max-width: 100%; flex: 1 1 260px; }
 .sheetEditor .finePrint { font-size: 12px; color: var(--muted); line-height: 1.6; }
 .sheetEditor .uploadError { font-size: 13px; color: #af361c; margin-top: 14px; }
 
@@ -671,6 +672,14 @@
 	font-weight: 600;
 }
 .numStrip button[aria-pressed="true"] { color: #fff; border-color: #0676d4; background: #0676d4; }
+.numStrip button[data-incomplete="true"] { border: 2px solid #d28426; }
+.incomplete { color: #915312; font-size: 12px; font-weight: 650; }
+.part { display: grid; gap: 8px; margin-top: 8px; }
+.sheetEdit .part textarea { min-height: 62px; }
+.statement { display: block; margin-top: 5px; }
+.bankText, .paperQ, .answerHint { min-width: 0; overflow-x: auto; }
+.bankText .statement { font-size: 13px; color: var(--muted); }
+.qmeta span { overflow-wrap: anywhere; }
 .questionForm { gap: 17px; border-top: 1px solid var(--line); padding-top: 21px; }
 .questionForm .select select { background: var(--light); border: 0; height: 32px; font-weight: 600; }
 .questionForm .iconbtn { background: none; color: var(--muted); }
@@ -726,7 +735,6 @@
 .bankRow { padding: 16px 0; border-bottom: 1px solid var(--line); gap: 10px; }
 .bankText { font-size: 14px; line-height: 1.65; display: block; width: 100%; overflow-wrap: anywhere; font-weight: 500; }
 .bankText:hover { text-decoration: underline; text-underline-offset: 3px; }
-.bankText small { display: block; margin-top: 6px; line-height: 1.6; }
 .qmeta, .bankRow .link, .bankRow .btn, .composer .bulkAdd { font-size: 12px; }
 .qmeta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; color: var(--muted); }
 .qmeta b { color: #313131; }

@@ -110,5 +110,7 @@ export function normalizeMath(text: string): string {
 
 	out.push(wrapBare(repaired.slice(last)));
 
-	return out.join('');
+	const value = out.join('');
+	if (!value.includes('<')) return value;
+	return value.replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$|</g, token => token === '<' ? '&lt;' : token.replaceAll('<', '\\lt '));
 }

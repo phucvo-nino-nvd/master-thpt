@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cases, categories, fold, needs, papers, recipients, roster, sameQuestion, validQuestion, weekly } from './sample.ts';
+import type { ExamQuestion } from '@/shared/api/client';
+import { cases, categories, fold, needs, recipients, roster, sameQuestion, toQuestion, validQuestion, weekly } from './sample.ts';
 
 test('12A1 excludes missing submissions from the average', () => {
 	const latest = weekly.at(-1)!;
@@ -18,29 +19,73 @@ test('error groups count each student once across questions and keep the origina
 	for (const { ids } of groups) assert.equal(new Set(ids).size, ids.length);
 });
 
-test('each sample paper covers all six topics with valid questions', () => {
-	assert.equal(papers.length, 3);
-	for (const { questions } of papers) {
-		assert.deepEqual(questions.map(q => q.topic), [0, 1, 2, 3, 4, 5]);
-		assert.ok(questions.every(validQuestion));
-	}
-	assert.equal(fold('ĐỀ ÔN TẬP'), 'de on tap');
+const choice: ExamQuestion = {
+	id: 'q1', section: 'I', number: 2, type: 'multiple_choice', content: 'Đạo hàm của $x^2$ là gì?',
+	options: [{ label: 'B', content: '$2x$' }, { label: 'A', content: '1' }, { label: 'D', content: '2' }, { label: 'C', content: 'x' }],
+	parts: [], images: [], answer: 'B',
+};
+
+test('choices keep source details and label order, leaving missing fields for the teacher', () => {
+	const q = toQuestion({ ...choice, source_title: 'Đề ôn tập' });
+	assert.deepEqual([q.section, q.number, fold(q.sourceTitle!)], ['I', 2, 'de on tap']);
+	assert.deepEqual(q.options, ['1', '$2x$', 'x', '2']);
+	assert.equal(q.answer, 'B');
+	assert.ok(validQuestion(q));
+	const missing = toQuestion({ ...choice, options: choice.options.slice(0, 3), answer: '' });
+	assert.deepEqual(missing.options, ['1', '$2x$', '', '2']);
+	assert.equal(missing.answer, '');
+	assert.ok(!validQuestion({ ...missing, answer: 'A' }));
+	assert.ok(!validQuestion({ ...q, answer: 'E' }));
+	assert.ok(!validQuestion({ ...q, options: ['1', '2', '3'] }));
 });
 
 test('duplicates ignore topic and outer whitespace but preserve answer and option order', () => {
-	const q = papers[0].questions[0];
+	const q = toQuestion(choice);
 	assert.ok(sameQuestion(q, { ...q, topic: 4, text: ' ' + q.text, answer: q.answer + ' ', options: q.options?.map(x => x + ' ') }));
 	assert.ok(!sameQuestion(q, { ...q, answer: 'A' }));
 	assert.ok(!sameQuestion(q, { ...q, options: q.options?.slice().reverse() }));
 	assert.ok(!sameQuestion(q, { ...q, type: 'short' }));
 });
 
-test('question validation rejects missing fields and invalid answer keys', () => {
-	const [choice, binary, , short] = papers[0].questions;
-	assert.ok(!validQuestion({ ...short, text: ' ' }));
-	assert.ok(!validQuestion({ ...short, answer: ' ' }));
-	assert.ok(!validQuestion({ ...binary, answer: 'A' }));
-	assert.ok(!validQuestion({ ...choice, answer: 'E' }));
-	assert.ok(!validQuestion({ ...choice, options: ['1', '2', '3'] }));
-	assert.ok(!validQuestion({ ...choice, options: ['1', '2', '3', ' '] }));
+const binary: ExamQuestion = {
+	...choice, section: 'II', type: 'true_false', content: 'Cho $f(x)=x^2$.', options: [], answer: [false, true],
+	parts: [{ label: 'a', content: '$f(1)=0$' }, { label: 'b', content: '$f(2)=4$' }],
+};
+
+test('true/false statements stay grouped and missing answers stay distinct from false', () => {
+	const q = toQuestion(binary);
+	assert.equal(q.answer, '');
+	assert.deepEqual(q.parts?.map(p => p.answer), ['Sai', 'Đúng']);
+	assert.ok(validQuestion(q));
+	const partial = toQuestion({ ...binary, answer: [false] });
+	assert.deepEqual(partial.parts?.map(p => p.answer), ['Sai', '']);
+	assert.ok(!validQuestion({ ...partial, answer: 'Đúng' }));
+	assert.ok(!sameQuestion(q, partial));
+	const copy = toQuestion(binary);
+	assert.ok(sameQuestion(q, copy));
+	copy.parts![0].content = ' ';
+	assert.ok(!sameQuestion(q, copy));
+	assert.ok(!validQuestion(copy));
+	assert.equal(binary.parts[0].content, '$f(1)=0$');
+});
+
+test('single true/false questions permit manual completion', () => {
+	const q = toQuestion({ ...binary, parts: [], answer: [] });
+	assert.equal(q.answer, '');
+	assert.ok(!validQuestion(q));
+	assert.ok(validQuestion({ ...q, answer: 'Sai' }));
+	assert.ok(!validQuestion({ ...q, answer: 'A' }));
+});
+
+test('short answers preserve formatting and images appear once', () => {
+	const q = toQuestion({
+		...choice, type: 'short_answer', section: 'III', options: [], answer: '$-4,6$',
+		content: 'Tìm giá trị nhỏ nhất.\n![Đồ thị](/api/images/a.png)',
+		images: [{ url: '/api/images/a.png' }, { url: '/api/images/b.png', alt: 'Bảng' }],
+	});
+	assert.equal(q.text, 'Tìm giá trị nhỏ nhất.\n![Đồ thị](/api/images/a.png)\n\n![Bảng](/api/images/b.png)');
+	assert.equal(q.answer, '$-4,6$');
+	assert.ok(validQuestion(q));
+	assert.ok(!validQuestion({ ...q, text: ' ' }));
+	assert.ok(!validQuestion({ ...q, answer: ' ' }));
 });

@@ -1,3 +1,5 @@
+import type { ExamQuestion } from '@/shared/api/client';
+
 export const topics = ['Xác suất có điều kiện', 'Công thức Bayes', 'Tính đơn điệu', 'Cực trị của hàm số', 'Giá trị lớn nhất, nhỏ nhất', 'Tiệm cận'];
 export const dates = ['23/11', '30/11', '07/12', '14/12', '21/12', '28/12'];
 export const categories = ['Nhầm khái niệm', 'Tính nhầm', 'Đọc nhầm đề'];
@@ -97,56 +99,51 @@ export type Question = {
 	type: 'choice' | 'binary' | 'short';
 	answer: string;
 	options?: string[];
+	parts?: { label: string; content: string; answer: string }[];
+	sourceTitle?: string;
+	section?: string;
+	number?: number;
 	topic?: number;
 };
 
-export const papers: { title: string; questions: Question[] }[] = [
-	{
-		title: 'Đề ôn tập học kỳ II · Mã 101',
-		questions: [
-			{ topic: 0, type: 'choice', text: 'Lớp có 30 học sinh, trong đó có 18 bạn nữ và 6 bạn nữ đeo kính. Chọn ngẫu nhiên một bạn. Biết bạn được chọn là nữ, xác suất bạn ấy đeo kính bằng bao nhiêu?', answer: 'B', options: ['1/5', '1/3', '1/2', '2/3'] },
-			{ topic: 1, type: 'binary', text: 'Hai máy A và B sản xuất lần lượt 60% và 40% số sản phẩm, với tỉ lệ lỗi tương ứng là 2% và 3%. Nếu một sản phẩm chọn ngẫu nhiên bị lỗi thì xác suất nó do máy A sản xuất là 0,6.', answer: 'Sai' },
-			{ topic: 2, type: 'choice', text: 'Hàm số y = x³ − 3x nghịch biến trên khoảng nào sau đây?', answer: 'C', options: ['(−∞; −1)', '(1; +∞)', '(−1; 1)', '(0; 2)'] },
-			{ topic: 3, type: 'short', text: 'Đồ thị hàm số y = x⁴ − 4x² có bao nhiêu điểm cực trị?', answer: '3' },
-			{ topic: 4, type: 'binary', text: 'Giá trị nhỏ nhất của f(x) = x² − 6x + 5 trên đoạn [0; 2] bằng −3.', answer: 'Đúng' },
-			{ topic: 5, type: 'choice', text: 'Đường thẳng nào là tiệm cận ngang của đồ thị hàm số y = (2x + 1)/(x − 3)?', answer: 'A', options: ['y = 2', 'x = 3', 'y = 3', 'y = −1/3'] },
-		],
-	},
-	{
-		title: 'Đề thi thử THPT · Mã 102',
-		questions: [
-			{ topic: 0, type: 'short', text: 'Hộp có 5 viên bi đỏ và 4 viên bi xanh. Rút ngẫu nhiên lần lượt hai viên, không hoàn lại. Biết viên đầu màu đỏ, xác suất viên thứ hai cũng màu đỏ bằng bao nhiêu?', answer: '0,5' },
-			{ topic: 1, type: 'choice', text: 'Ở một quán, 60% khách gọi cà phê, số còn lại gọi trà. Có 30% khách gọi cà phê và 20% khách gọi trà mua thêm bánh. Chọn ngẫu nhiên một khách đã mua bánh. Xác suất người đó gọi cà phê bằng bao nhiêu?', answer: 'D', options: ['3/5', '2/5', '4/13', '9/13'] },
-			{ topic: 2, type: 'binary', text: 'Hàm số y = (x − 1)/(x + 2) đồng biến trên khoảng (−∞; −2).', answer: 'Đúng' },
-			{ topic: 3, type: 'choice', text: 'Cho hàm số f có đạo hàm f′(x) = (x + 1)²(x − 2)(x − 4) trên ℝ. Hàm số đạt cực đại tại điểm nào?', answer: 'A', options: ['x = 2', 'x = −1', 'x = 4', 'x = 0'] },
-			{ topic: 4, type: 'short', text: 'Tìm giá trị lớn nhất của f(x) = x³ − 3x² + 2 trên đoạn [−1; 4].', answer: '18' },
-			{ topic: 5, type: 'binary', text: 'Đồ thị hàm số y = (x² − 4)/(x − 2) có tiệm cận đứng là đường thẳng x = 2.', answer: 'Sai' },
-		],
-	},
-	{
-		title: 'Đề luyện tập tổng hợp · Mã 103',
-		questions: [
-			{ topic: 0, type: 'binary', text: 'Gieo độc lập hai con xúc xắc cân đối. Biết tổng số chấm bằng 8, xác suất có ít nhất một con xuất hiện mặt 3 chấm là 0,4.', answer: 'Đúng' },
-			{ topic: 1, type: 'short', text: 'Hai hộp I và II có tỉ lệ bi đỏ lần lượt là 80% và 20%. Chọn một trong hai hộp với xác suất như nhau rồi lấy ngẫu nhiên một viên bi. Biết viên bi màu đỏ, xác suất đã chọn hộp I bằng bao nhiêu?', answer: '0,8' },
-			{ topic: 2, type: 'choice', text: 'Có bao nhiêu giá trị nguyên của m thuộc đoạn [−3; 4] để hàm số y = x³ − 3x² + 3mx đồng biến trên ℝ?', answer: 'B', options: ['3', '4', '5', '8'] },
-			{ topic: 3, type: 'short', text: 'Tìm giá trị cực tiểu của hàm số y = x³ − 3x² − 9x + 2.', answer: '-25' },
-			{ topic: 4, type: 'binary', text: 'Trên đoạn [1; 5], hàm số f(x) = x + 4/x đạt giá trị nhỏ nhất tại x = 1.', answer: 'Sai' },
-			{ topic: 5, type: 'choice', text: 'Đường thẳng nào là tiệm cận xiên của đồ thị hàm số y = (x² + 3x + 1)/(x + 1)?', answer: 'C', options: ['y = x + 3', 'y = x − 2', 'y = x + 2', 'y = 2x + 1'] },
-		],
-	},
-];
+export function toQuestion(q: ExamQuestion & { source_title?: string }): Question {
+	let text = q.content;
+	for (const { url, alt } of q.images) {
+		if (!text.includes(`](${url})`)) text += `\n\n![${alt ?? ''}](${url})`;
+	}
+	const base = { text, section: q.section, number: q.number, sourceTitle: q.source_title };
+	const answer = typeof q.answer === 'string' ? q.answer : '';
+	if (q.type === 'multiple_choice') {
+		const options = ['A', 'B', 'C', 'D'].map(label => q.options.find(o => o.label === label)?.content ?? '');
+		return { ...base, type: 'choice', options, answer };
+	}
+	if (q.type === 'true_false') {
+		const keys = Array.isArray(q.answer) ? q.answer : [];
+		const key = (i: number) => keys[i] === true ? 'Đúng' : keys[i] === false ? 'Sai' : '';
+		if (!q.parts.length) return { ...base, type: 'binary', answer: keys.length === 1 ? key(0) : answer };
+		const parts = q.parts.map(({ label, content }, i) => ({ label, content, answer: key(i) }));
+		return { ...base, type: 'binary', parts, answer: '' };
+	}
+	return { ...base, type: 'short', answer };
+}
 
 export function sameQuestion(a: Question, b: Question): boolean {
 	const left = a.options ?? [], right = b.options ?? [];
+	const parts = a.parts ?? [], other = b.parts ?? [];
 	return a.type === b.type && a.text.trim() === b.text.trim() && a.answer.trim() === b.answer.trim()
-		&& left.length === right.length && left.every((value, i) => value.trim() === right[i].trim());
+		&& left.length === right.length && left.every((value, i) => value.trim() === right[i].trim())
+		&& parts.length === other.length && parts.every((part, i) => part.label.trim() === other[i].label.trim()
+			&& part.content.trim() === other[i].content.trim() && part.answer.trim() === other[i].answer.trim());
 }
 
 export function validQuestion(q: Question): boolean {
-	if (!q.text.trim() || !q.answer.trim()) return false;
+	if (!q.text.trim()) return false;
 	if (q.type === 'choice') return q.options?.length === 4 && q.options.every(option => option.trim()) && /^[A-D]$/.test(q.answer);
-	if (q.type === 'binary') return q.answer === 'Đúng' || q.answer === 'Sai';
-	return true;
+	if (q.type === 'binary') {
+		const valid = (answer: string) => answer === 'Đúng' || answer === 'Sai';
+		return q.parts?.length ? q.parts.every(part => part.content.trim() && valid(part.answer)) : valid(q.answer);
+	}
+	return !!q.answer.trim();
 }
 
 const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;

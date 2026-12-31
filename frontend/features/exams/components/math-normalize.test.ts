@@ -6,6 +6,13 @@ import Latex from 'react-latex-next';
 
 import { normalizeMath } from './math-normalize.ts';
 
+test('keeps edited text literal while rendering inequalities as math', () => {
+	const normalized = normalizeMath('<b>Chọn</b> $x<y$');
+	const html = renderToStaticMarkup(createElement(Latex, { strict: true }, normalized));
+	assert.match(html, /&lt;b>Chọn&lt;\/b>/);
+	assert.match(html, /<mo>&lt;<\/mo>/);
+});
+
 test('closes a \\( the model forgot to escape', () => {
 	assert.equal(
 		normalizeMath('Tích phân \\(\\int_0^2 (f(x)-1)dx = 4 - 2 = 2), đáp án D.'),

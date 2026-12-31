@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { cases, fold, papers, sameQuestion, topics, validQuestion, type Question } from './sample';
+import { memo, useEffect, useRef, useState } from 'react';
+import { MathText } from '@/features/exams/components/math-text';
+import { useLoad } from '@/lib/api';
+import { getDocument, getTeacherQuestions } from '@/shared/api/client';
+import { getApiErrorMessage } from '@/shared/api/error-message';
+import { fold, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
 import { Dialog, Icon } from './ui';
 import s from './teacher.module.css';
 
@@ -9,6 +13,7 @@ const tabs = { exam: 'Theo đề', topic: 'Theo chuyên đề', mine: 'Câu củ
 type Tab = keyof typeof tabs;
 
 export type Worksheet = {
+	documentId?: string;
 	title: string;
 	duration: number;
 	count: number;
@@ -19,6 +24,7 @@ export type Worksheet = {
 type Props = {
 	sheet?: Worksheet;
 	worksheets: Worksheet[];
+	catalog: { loading: boolean; error: string; retry: () => void };
 	mine: Question[];
 	onStore: (question: Question) => void;
 	onDirty: (dirty: boolean) => void;
@@ -28,10 +34,50 @@ type Props = {
 };
 const formats = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
+const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
+	return <>
+		<MathText text={item.text} />
+		{item.options?.map((value, i) => <span className={s.statement} key={i}>{letters[i]}. <MathText text={value} /></span>)}
+		{item.parts?.map((part, i) => <span className={s.statement} key={i}>{part.label}) <MathText text={part.content} /></span>)}
+	</>;
+});
+
+function Answer({ item }: { item: Question }) {
+	if (item.parts) return <>{item.parts.map(part => `${part.label}) ${part.answer || 'Chưa có'}`).join(' · ')}</>;
+	return item.answer ? <MathText text={item.answer} /> : <>Chưa có đáp án</>;
+}
+
+function useQuestions(kind: 'exam' | 'topic', id?: string) {
+	const [result, setResult] = useState<{ key: string; questions: Question[]; error?: string }>();
+	const [retry, setRetry] = useState(0);
+	const key = `${kind}:${id}`;
+	useEffect(() => {
+		if (!id) return;
+		let live = true;
+		const request = kind === 'exam' ? getDocument(id) : getTeacherQuestions(id);
+		request.then(data => {
+			if (live) setResult({ key, questions: data.questions.map(toQuestion) });
+		}).catch(error => {
+			if (live) setResult({ key, questions: [], error: getApiErrorMessage(error, 'Không tải được câu hỏi.') });
+		});
+		return () => { live = false; };
+	}, [id, kind, key, retry]);
+	const current = result?.key === key ? result : undefined;
+	return {
+		questions: current?.questions,
+		loading: !!id && !current,
+		error: current?.error,
+		retry: () => { setResult(undefined); setRetry(value => value + 1); },
+	};
+}
+
 export function WorksheetEditor(props: Props) {
-	const { sheet, onClose } = props;
+	const { sheet, onClose, catalog, worksheets } = props;
 	const input = useRef<HTMLInputElement>(null);
 	const [source, setSource] = useState(sheet);
+	const [picked, setPicked] = useState('');
+	const shared = worksheets.filter(item => item.documentId);
+	const remote = useQuestions('exam', source?.documentId);
 	const [dragging, setDragging] = useState(false);
 	const [error, setError] = useState('');
 
@@ -45,13 +91,17 @@ export function WorksheetEditor(props: Props) {
 	}
 
 	function sample() {
-		const questions: Question[] = cases.map(({ head, key, topic }) => ({ text: head, answer: key, type: 'binary', topic }));
-		setSource({ title: 'Ôn tập xác suất và cực trị', duration: 10, count: questions.length, questions });
+		setSource(shared.find(item => item.documentId === picked) ?? shared[0]);
 	}
 
 	return (
 		<main className={`${s.page} ${s.sheetEditor} ${source ? s.composer : ''}`}>
-			{source ? <Review {...props} sheet={source} /> : (
+			{remote.loading ? <p className={s.bankEmpty} role="status">Đang mở đề…</p> : remote.error ? (
+				<div className={s.stack}>
+					<p role="alert">{remote.error}</p>
+					<button className={s.btn} onClick={remote.retry}>Thử lại</button>
+				</div>
+			) : source ? <Review {...props} sheet={remote.questions ? { ...source, questions: remote.questions } : source} /> : (
 				<>
 					<div className={s.heading}>
 						<button type="button" className={s.link} onClick={onClose}><Icon name="left" /> Giao bài</button>
@@ -74,18 +124,28 @@ export function WorksheetEditor(props: Props) {
 						</button>
 						{error && <p role="alert" className={s.uploadError}>{error}</p>}
 						<div className={`${s.flex} ${s.sampleLine}`}>
-							<small>Chưa có tệp?</small>
-							<button type="button" className={s.link} onClick={sample}>Dùng đề mẫu <Icon name="right" /></button>
+							{catalog.loading ? <small>Đang tải kho đề…</small> : catalog.error ?
+								<button className={s.link} onClick={catalog.retry}>Không tải được kho đề. Thử lại</button> :
+								shared.length ? <>
+									<div className={s.select}>
+										<select aria-label="Kho đề chung" value={picked || shared[0].documentId} onChange={e => setPicked(e.target.value)}>
+											{shared.map(item => <option key={item.documentId} value={item.documentId}>{item.title}</option>)}
+										</select>
+										<Icon name="down" />
+									</div>
+									<button type="button" className={s.link} onClick={sample}>Dùng đề từ kho <Icon name="right" /></button>
+								</> : <small>Kho đề chung chưa có đề.</small>}
 						</div>
 						<p className={s.finePrint}>Tệp chỉ mở trên máy của bạn. Bạn có thể xem bản gốc khi soạn câu hỏi.</p>
 					</section>
 				</>
 			)}
+			{(remote.loading || remote.error) && <button className={s.link} onClick={onClose}><Icon name="left" /> Giao bài</button>}
 		</main>
 	);
 }
 
-function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, notify }: Props & { sheet: Worksheet }) {
+function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, onClose, notify }: Props & { sheet: Worksheet }) {
 	const [title, setTitle] = useState(sheet.title);
 	const [duration, setDuration] = useState(String(sheet.duration));
 	const [questions, setQuestions] = useState(sheet.questions ?? []);
@@ -142,7 +202,7 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 	function changeType(type: Question['type']) {
 		answers.current[question.type] = question;
 		const saved = answers.current[type];
-		edit({ type, answer: saved?.answer ?? '', options: type === 'choice' ? saved?.options ?? ['', '', '', ''] : undefined });
+		edit({ type, answer: saved?.answer ?? '', parts: saved?.parts, options: type === 'choice' ? saved?.options ?? ['', '', '', ''] : undefined });
 	}
 
 	function add(items: Question[], fromDraft = false) {
@@ -175,7 +235,7 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 		if (!Number.isInteger(Number(duration)) || Number(duration) < 1) return notify('Nhập thời gian theo số phút nguyên dương.');
 		if (!questions.length) return notify('Thêm ít nhất một câu vào đề.');
 		const invalid = questions.findIndex(q => !validQuestion(q));
-		if (invalid >= 0) {
+		if (!previewOnly && invalid >= 0) {
 			select(invalid);
 			return notify(`Kiểm tra nội dung và đáp án câu ${invalid + 1}.`);
 		}
@@ -220,7 +280,8 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 						</div>
 						<div className={`${s.flex} ${s.numStrip}`}>
 							{questions.map((q, i) => (
-								<button key={i} title={q.text} aria-label={`Câu ${i + 1}`} aria-pressed={!draft && active === i}
+								<button key={i} title={q.text} aria-label={`Câu ${i + 1}${validQuestion(q) ? '' : ', cần bổ sung'}`}
+									aria-pressed={!draft && active === i} data-incomplete={!validQuestion(q)}
 									onClick={() => canLeaveDraft() && select(i)}>{i + 1}</button>
 							))}
 						</div>
@@ -229,6 +290,7 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 						<div className={s.questionForm}>
 							<div className={`${s.between} ${s.wrap}`}>
 								<h2>{draft ? (draft.original.text ? 'Sửa bản sao' : 'Câu mới') : `Câu ${active + 1}`}</h2>
+								{!validQuestion(question) && <small className={s.incomplete}>Cần bổ sung nội dung hoặc đáp án</small>}
 								<div className={s.qactions}>
 									<div className={s.select}>
 										<select aria-label="Dạng câu hỏi" value={question.type} onChange={e => changeType(e.target.value as Question['type'])}>
@@ -251,8 +313,25 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 								<textarea ref={questionText} name="question" rows={4} value={question.text} onChange={e => edit({ text: e.target.value })} placeholder="Nhập câu hỏi…" required />
 							</label>
 							<div className={s.formLabel}>
-								{question.type === 'choice' ? 'Các phương án · Chọn đáp án đúng' : 'Đáp án đúng'}
-								{question.type === 'short' ? (
+								{question.parts ? 'Các mệnh đề và đáp án' : question.type === 'choice' ? 'Các phương án · Chọn đáp án đúng' : 'Đáp án đúng'}
+								{question.parts ? question.parts.map((part, i) => {
+									const update = (patch: Partial<typeof part>) => edit({ parts: question.parts?.map((p, j) => j === i ? { ...p, ...patch } : p) });
+									return (
+										<div className={s.part} key={i}>
+											<label>Mệnh đề {part.label}
+												<textarea rows={2} required value={part.content} onChange={e => update({ content: e.target.value })} />
+											</label>
+											<div className={`${s.flex} ${s.binary}`}>
+												{['Đúng', 'Sai'].map(key => (
+													<div key={key} className={s.answerOption}>
+														<label><input type="radio" name={`part-${i}`} checked={part.answer === key}
+															aria-label={`Mệnh đề ${part.label} · ${key}`} onChange={() => update({ answer: key })} />{key}</label>
+													</div>
+												))}
+											</div>
+										</div>
+									);
+								}) : question.type === 'short' ? (
 									<input name="answer" aria-label="Đáp án đúng" required value={question.answer} placeholder="Nhập đáp án" onChange={e => edit({ answer: e.target.value })} />
 								) : (
 									<div className={question.options ? s.ansGrid : `${s.flex} ${s.binary}`}>
@@ -279,7 +358,7 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 						</div>
 					)}
 				</section>
-				<QuestionBank tab={tab} setTab={setTab} file={sheet.file} worksheets={worksheets} questions={questions} mine={mine}
+				<QuestionBank tab={tab} setTab={setTab} sheet={sheet} catalog={catalog} worksheets={worksheets} questions={questions} mine={mine}
 					onAdd={add} onOpen={i => canLeaveDraft() && select(i)} onCopy={q => canLeaveDraft() && select(active, q)} />
 			</div>
 			{preview && (
@@ -290,9 +369,8 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 					</div>
 					{questions.map((q, i) => (
 						<section className={s.paperQ} key={i}>
-							<b>Câu {i + 1}.</b> {q.text}
-							{q.options?.map((value, j) => <div key={j}>{letters[j]}. {value}</div>)}
-							{showKeys && <div><small>Đáp án đúng <b>{q.answer}</b></small></div>}
+							<b>Câu {i + 1}.</b> <QuestionText item={q} />
+							{showKeys && <div><small>Đáp án · <Answer item={q} /></small></div>}
 						</section>
 					))}
 				</Dialog>
@@ -301,10 +379,11 @@ function Review({ sheet, worksheets, mine, onStore, onDirty, onSave, onClose, no
 	);
 }
 
-function QuestionBank({ tab, setTab, file, worksheets, mine, questions, onAdd, onOpen, onCopy }: {
+function QuestionBank({ tab, setTab, sheet, catalog, worksheets, mine, questions, onAdd, onOpen, onCopy }: {
 	tab: Tab;
 	setTab: (tab: Tab) => void;
-	file?: File;
+	sheet: Worksheet;
+	catalog: Props['catalog'];
 	worksheets: Worksheet[];
 	mine: Question[];
 	questions: Question[];
@@ -312,18 +391,29 @@ function QuestionBank({ tab, setTab, file, worksheets, mine, questions, onAdd, o
 	onOpen: (index: number) => void;
 	onCopy: (item: Question) => void;
 }) {
-	const [exam, setExam] = useState(0);
-	const [topic, setTopic] = useState(0);
+	const { file } = sheet;
+	const [exam, setExam] = useState('');
+	const [topic, setTopic] = useState('');
+	const [retry, setRetry] = useState(0);
+	const topicList = useLoad(async () => (await getTeacherQuestions()).topics, [], [retry]);
+	const topics = topicList.data;
 	const [search, setSearch] = useState('');
 	const [revealed, setRevealed] = useState<Question | null>(null);
 	const [url, setUrl] = useState('');
-	const sources = [...papers, ...worksheets];
+	const sources = worksheets.map((item, i) => ({ ...item, key: item.documentId ?? `local-${i}` }));
 	const byExam = tab === 'exam';
-	const source = byExam ? sources[exam].questions ?? [] : tab === 'mine' ? mine :
-		papers.flatMap(paper => paper.questions.filter(q => q.topic === topic));
+	const selected = sources.find(item => item.key === (exam || sheet.documentId)) ?? sources.find(item => item.documentId) ?? sources[0];
+	const topicId = topic || topics[0]?.id;
+	const original = sheet.documentId && selected?.documentId === sheet.documentId;
+	const local = original ? sheet.questions : selected?.questions;
+	const documentId = byExam && !local ? selected?.documentId : undefined;
+	const remote = useQuestions(byExam ? 'exam' : 'topic', tab === 'topic' ? topicId : documentId);
+	const source = tab === 'mine' ? mine : (byExam ? local : undefined) ?? remote.questions ?? [];
+	const list = byExam ? catalog : tab === 'topic' ? topicList : null;
+	const error = remote.error || list?.error;
+	const loading = remote.loading || list?.loading;
 	const query = fold(search.trim());
-	const topicName = (q: Question) => q.topic === undefined ? '' : topics[q.topic];
-	const found = source.filter(q => fold([q.text, ...(q.options ?? []), topicName(q)].join(' ')).includes(query));
+	const found = query ? source.filter(q => fold([q.text, ...(q.options ?? []), ...(q.parts ?? []).map(p => p.content), q.sourceTitle].join(' ')).includes(query)) : source;
 	const position = (q: Question) => questions.findIndex(item => sameQuestion(item, q));
 
 	useEffect(() => {
@@ -337,7 +427,7 @@ function QuestionBank({ tab, setTab, file, worksheets, mine, questions, onAdd, o
 
 	return (
 		<section className={s.bank} aria-label="Kho câu hỏi">
-			<div className={s.between}><h2>Kho câu hỏi</h2><small>Toán 12</small></div>
+			<div className={s.between}><h2>Kho câu hỏi</h2><small>Toán THPT</small></div>
 			<div className={s.bankTabs}>
 				{(Object.keys(tabs) as Tab[]).map(key => (key !== 'original' || file) && (
 					<button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{tabs[key]}</button>
@@ -360,9 +450,10 @@ function QuestionBank({ tab, setTab, file, worksheets, mine, questions, onAdd, o
 						{tab !== 'mine' && (
 							<div className={`${s.select} ${s.withIcon}`}>
 								<Icon name={byExam ? 'book' : 'layers'} className={s.lead} />
-								<select aria-label={byExam ? 'Chọn đề nguồn' : 'Chọn chuyên đề'} value={byExam ? exam : topic}
-									onChange={e => (byExam ? setExam : setTopic)(Number(e.target.value))}>
-									{(byExam ? sources.map(item => item.title) : topics).map((label, i) => <option key={i} value={i}>{label}</option>)}
+								<select aria-label={byExam ? 'Chọn đề nguồn' : 'Chọn chuyên đề'} value={(byExam ? selected?.key : topicId) ?? ''}
+									onChange={e => (byExam ? setExam : setTopic)(e.target.value)}>
+									{byExam ? sources.map(item => <option key={item.key} value={item.key}>{item.title}{!item.documentId && ' · Đã soạn'}</option>) :
+										topics.map(item => <option key={item.id} value={item.id}>{item.name} · {item.count} câu</option>)}
 								</select>
 								<Icon name="down" />
 							</div>
@@ -373,25 +464,25 @@ function QuestionBank({ tab, setTab, file, worksheets, mine, questions, onAdd, o
 						</label>
 					</div>
 					<div className={`${s.between} ${s.bankInfo}`}>
-						<small aria-live="polite">{found.length} câu hỏi</small>
+						<small aria-live="polite">{loading ? 'Đang tải…' : `${found.length} câu hỏi`}</small>
 						{byExam && !query && <button className={`${s.link} ${s.textBlue} ${s.bulkAdd}`} disabled={found.every(q => position(q) >= 0)}
 							onClick={() => onAdd(found)}><Icon name="plus" /> Thêm cả đề</button>}
 					</div>
 					<div className={s.bankList} key={`${tab}-${exam}-${topic}-${query}`}>
 						{found.map(q => {
 							const index = position(q);
-							const info = tab === 'topic' ? papers.find(paper => paper.questions.includes(q))?.title : topicName(q);
-							const number = source.indexOf(q) + 1;
+							const number = q.number ?? source.indexOf(q) + 1;
 							return (
-								<article key={number} className={s.bankRow}>
+								<article key={source.indexOf(q)} className={s.bankRow}>
 									<div className={s.qmeta}>
-										<b>Câu {String(number).padStart(2, '0')}</b> · {types[q.type]}{info && ` · ${info}`}
+										<b>{q.section && ['I', 'II', 'III'].includes(q.section) && `${q.section} · `}Câu {String(number).padStart(2, '0')}</b> · {types[q.type]}
+										{q.sourceTitle && <span>{q.sourceTitle}</span>}
+										{!validQuestion(q) && <span className={s.incomplete}>Cần bổ sung</span>}
 									</div>
 									<button className={s.bankText} onClick={() => onCopy(q)} title="Bấm để sửa bản sao">
-										{q.text}
-										{q.options && <small>{q.options.map((option, i) => letters[i] + '. ' + option).join('　')}</small>}
+										<QuestionText item={q} />
 									</button>
-									{revealed === q && <div className={s.answerHint}>Đáp án đúng <b>{q.answer}</b></div>}
+									{revealed === q && <div className={s.answerHint}><Answer item={q} /></div>}
 									<div className={`${s.between} ${s.wrap}`}>
 										<div className={`${s.flex} ${s.gap}`}>
 											<button className={s.link} aria-expanded={revealed === q} onClick={() => setRevealed(revealed === q ? null : q)}>
@@ -408,7 +499,11 @@ function QuestionBank({ tab, setTab, file, worksheets, mine, questions, onAdd, o
 								</article>
 							);
 						})}
-						{!found.length && <p className={s.bankEmpty}>{query ? 'Không tìm thấy câu phù hợp.' : 'Chọn “Lưu vào kho” ở câu đang soạn để dùng lại tại đây.'}</p>}
+						{error && <div className={s.bankEmpty} role="alert">{error}
+							<button className={s.btn} onClick={remote.error ? remote.retry : byExam ? catalog.retry : () => setRetry(v => v + 1)}>Thử lại</button>
+						</div>}
+						{!loading && !error && !found.length && <p className={s.bankEmpty}>{query ? 'Không tìm thấy câu phù hợp.' : tab === 'mine' ?
+							'Chọn “Lưu vào kho” ở câu đang soạn để dùng lại tại đây.' : 'Chưa có câu hỏi.'}</p>}
 					</div>
 				</>
 			)}

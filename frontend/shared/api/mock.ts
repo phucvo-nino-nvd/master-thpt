@@ -307,6 +307,20 @@ function route(method: string, path: string[], params: Record<string, string>, b
 		}
 		case 'post hints':
 			return { model: 'mock', content: db.hints[body.question_id]?.[body.level - 1] ?? 'Xác định dạng toán rồi viết công thức tương ứng ra trước nha.' };
+		case 'get teacher/questions': {
+			const tagged: Record<string, string[]> = {
+				'k-basic': ['q-01'], 'k-bounds': ['q-03'], 'k-subst': ['q-03', 'q-05'], 'k-parts': ['q-04', 'q-09'],
+			};
+			if (!params.knowledge_id) {
+				const topics = db.knowledge.map(node => ({ id: node.id, name: node.label, count: tagged[node.id]?.length ?? 0 }));
+				return { topics, questions: [] };
+			}
+			const ids = tagged[params.knowledge_id] ?? [];
+			const questions = db.questions.filter(q => ids.includes(q.id)).map(q => ({
+				...q, source_title: db.documents.find(doc => db.papers[doc.id]?.includes(q.id))?.title,
+			}));
+			return { topics: [], questions };
+		}
 		case 'post teacher/chat':
 			return { model: 'mock', content: `Câu "${body.message}" hay đó! Thử viết lại đề bài thành công thức trước, rồi đối chiếu từng bước với lời giải nha.` };
 		case 'post voice/stt':
