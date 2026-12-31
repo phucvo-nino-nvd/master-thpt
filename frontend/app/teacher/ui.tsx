@@ -1,0 +1,56 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { initialsOf } from '@/components/account-provider';
+import { BookIcon, ChecklistIcon, ChevronLeftIcon, SearchIcon } from '@/components/icons';
+import { score } from '@/lib/format';
+import s from './teacher.module.css';
+
+export const fmt = (value: number | null) => value === null ? '—' : score(value);
+
+const icons = {
+	book: BookIcon,
+	folder: ChecklistIcon,
+	left: ChevronLeftIcon,
+	search: SearchIcon,
+	graph: 'M4 3v17h17M7 13l4-4 4 3 6-7m-5 0h5v5',
+	users: 'M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2c0-6 14-6 14 0v2M16 4q6 3 0 7m2 4q4 1 4 6',
+	layers: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+	clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+	watch: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 4v-1',
+	right: 'm9 6 6 6-6 6',
+	down: 'm6 9 6 6 6-6',
+	arrow: 'M3 12h18m-6-6 6 6-6 6',
+	close: 'm6 6 12 12M6 18 18 6',
+	upload: 'M12 15V3m-5 5 5-5 5 5M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4',
+};
+
+export function Icon({ name, className = '' }: { name: keyof typeof icons; className?: string }) {
+	const style = `${s.ic} ${className}`;
+	const Glyph = icons[name];
+	if (typeof Glyph !== 'string') return <Glyph className={style} />;
+	return <svg className={style} viewBox="0 0 24 24" aria-hidden="true"><path d={Glyph} /></svg>;
+}
+
+export function Face({ name, large = false }: { name: string; large?: boolean }) {
+	return <span aria-hidden="true" className={large ? `${s.face} ${s.lg}` : s.face}>{initialsOf(name)}</span>;
+}
+
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+	const ref = useRef<HTMLDialogElement>(null);
+	const id = useId();
+	useEffect(() => {
+		const dialog = ref.current!;
+		dialog.showModal();
+		return () => dialog.close();
+	}, []);
+
+	return (
+		<dialog ref={ref} aria-labelledby={id} className={s.dialog} onCancel={onClose}
+			onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+			<div className={s.dialogHead}>
+				<h2 id={id}>{title}</h2>
+				<button className={s.iconbtn} type="button" aria-label="Đóng" onClick={onClose}><Icon name="close" /></button>
+			</div>
+			<div className={s.content}>{children}</div>
+		</dialog>
+	);
+}

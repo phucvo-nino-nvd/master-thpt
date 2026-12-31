@@ -1,0 +1,255 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { dayKey } from '@/lib/format';
+import { dates, findStudents, recipients, roster, topics } from './sample';
+import { Dialog, Face, Icon, fmt } from './ui';
+import { WorksheetEditor, type Worksheet } from './worksheet-editor';
+import s from './teacher.module.css';
+
+export type Selection = { topic: number; ids: number[] };
+type Assignment = {
+	title: string;
+	audience: string;
+	due: string;
+	results: { id: number; score: number | null }[];
+};
+
+const sheets: Worksheet[] = [
+	...topics.map(title => ({ title, count: 6, duration: 15 })),
+	{ title: 'Đề ôn tập Toán 12', count: 22, duration: 90 },
+];
+const wholeClass = { name: 'Cả lớp 12A1', ids: roster.map(student => student.id) };
+const previous: Assignment[] = [5, 4].map(week => ({
+	title: `Đề ôn tập Toán 12 · ${dates[week]}`,
+	audience: wholeClass.name,
+	due: `${dates[week]} · 21:00`,
+	results: roster.map(({ id, marks }) => ({ id, score: marks[week] })),
+}));
+const audiences = ['Cả lớp', 'Theo nhóm', 'Chọn học sinh'];
+const blank = { worksheet: 0, audience: audiences[0], group: 0, chosen: [] as number[], search: '', deadline: '' };
+
+function WorkStatus({ work, close }: { work: Assignment; close: () => void }) {
+	const pending = work.results.filter(r => r.score === null);
+	const submitted = work.results.filter(r => r.score !== null);
+
+	return (
+		<Dialog title={work.title} onClose={close}>
+			<div className={s.workMeta}>
+				<strong>{work.audience}</strong>
+				<p>Hạn nộp {work.due}</p>
+				<div className={s.between}>
+					<span>{submitted.length}/{work.results.length} đã nộp</span>
+					<span>{pending.length} chưa nộp</span>
+				</div>
+			</div>
+			{[...pending, ...submitted].map(({ id, score }) => (
+				<div className={s.workStatus} key={id}>
+					<span>{roster[id].name}</span>
+					<small>{score === null ? 'Chưa nộp' : 'Đã nộp'}</small>
+					<span className={s.num}>{fmt(score)}</span>
+				</div>
+			))}
+		</Dialog>
+	);
+}
+
+function startDraft(selection?: Selection) {
+	const date = new Date();
+	date.setDate(date.getDate() + 1);
+	return {
+		...blank,
+		deadline: dayKey(date) + 'T21:00',
+		worksheet: selection?.topic ?? 0,
+		audience: selection ? 'Chọn học sinh' : 'Cả lớp',
+		chosen: selection?.ids ?? [],
+	};
+}
+
+export function Assignments({ selection }: { selection?: Selection }) {
+	const [worksheets, setWorksheets] = useState(sheets);
+	const [assignments, setAssignments] = useState(previous);
+	const [sent, setSent] = useState(false);
+	const [status, setStatus] = useState<Assignment | null>(null);
+	const [editing, setEditing] = useState<number | null>(null);
+	const [draft, setDraft] = useState(blank);
+	const [notice, setNotice] = useState('');
+
+	useEffect(() => {
+		setDraft(startDraft(selection));
+		setSent(false);
+		setStatus(null);
+		setEditing(null);
+	}, [selection]);
+
+	useEffect(() => {
+		if (!notice) return;
+		const timer = window.setTimeout(() => setNotice(''), 3000);
+		return () => window.clearTimeout(timer);
+	}, [notice]);
+
+	const { worksheet, audience, group, chosen, search, deadline } = draft;
+	const sheet = worksheets[worksheet];
+	const target = audience === 'Cả lớp' ? wholeClass : audience === 'Theo nhóm' ? recipients[group] : {
+		name: chosen.length === 1 ? roster[chosen[0]].name : 'Học sinh đã chọn',
+		ids: chosen,
+	};
+	const future = new Date(deadline).getTime() > Date.now();
+	const matches = audience === 'Chọn học sinh' ? findStudents(search) : [];
+
+	function assign(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!target.ids.length) return;
+		const date = new Date(deadline);
+		if (!(date.getTime() > Date.now())) {
+			setDraft({ ...draft, deadline: '' });
+			return;
+		}
+		setAssignments([{
+			title: sheet.title,
+			audience: target.name,
+			due: date.toLocaleDateString('vi-VN') + ' · ' + deadline.slice(11),
+			results: target.ids.map(id => ({ id, score: null })),
+		}, ...assignments]);
+		setNotice(`Đã giao bài mẫu cho ${target.ids.length} học sinh.`);
+		setSent(true);
+		setDraft(startDraft());
+	}
+
+	if (editing !== null) {
+		return (
+			<WorksheetEditor
+				sheet={worksheets[editing]}
+				onClose={() => setEditing(null)}
+				onSave={next => {
+					const updated = [...worksheets];
+					updated[editing] = next;
+					setWorksheets(updated);
+					setDraft({ ...draft, worksheet: editing });
+					setEditing(null);
+				}}
+			/>
+		);
+	}
+
+	const options = recipients.map(({ name, ids }, i) => (
+		<option key={name} value={i}>{name} · {ids.length} em</option>
+	));
+
+	return (
+		<main className={`${s.page} ${s.assign}`}>
+			<div className={s.heading}>
+				<div><h1>Giao bài</h1><p className={s.subtitle}>Toán 12A1 · {roster.length} học sinh</p></div>
+			</div>
+			<div className={s.tabline}>
+				<div className={s.group}>
+					<button aria-pressed={!sent} onClick={() => setSent(false)}>Giao bài mới</button>
+					<button aria-pressed={sent} onClick={() => setSent(true)}>Đã giao ({assignments.length})</button>
+				</div>
+			</div>
+			{sent ? (
+				<section className={s.assignmentList}>
+					{assignments.map((work, index) => {
+						const count = work.results.filter(r => r.score !== null).length;
+						return (
+							<button key={index} className={s.workItem} onClick={() => setStatus(work)}>
+								<span><strong>{work.title}</strong><small>{work.audience} · {work.results.length} học sinh</small></span>
+								<span className={s.due}><small>Hạn nộp </small>{work.due}</span>
+								<span>
+									{count}/{work.results.length} đã nộp
+									<span className={s.track}><i style={{ width: `${100 * count / work.results.length}%` }} /></span>
+								</span>
+								<Icon name="right" />
+							</button>
+						);
+					})}
+				</section>
+			) : (
+				<form onSubmit={assign}>
+					<div className={s.assignRow}>
+						<label htmlFor="worksheet">Đề bài</label>
+						<div className={s.field}>
+							<div className={s.sheetPicker}>
+								<div className={`${s.select} ${s.withIcon}`}>
+									<Icon name="book" className={s.lead} />
+									<select id="worksheet" value={worksheet} onChange={e => setDraft({ ...draft, worksheet: Number(e.target.value) })}>
+										{worksheets.map((item, i) => <option key={i} value={i}>{item.title}</option>)}
+									</select>
+									<Icon name="down" />
+								</div>
+								<button type="button" className={s.btn} onClick={() => setEditing(worksheets.length)}><Icon name="upload" /> Tải đề lên</button>
+							</div>
+							<div className={s.between}>
+								<small>{sheet.count} câu · {sheet.duration} phút</small>
+								{sheet.questions && <button type="button" className={`${s.link} ${s.reviseSheet}`} onClick={() => setEditing(worksheet)}>Sửa đề</button>}
+							</div>
+						</div>
+					</div>
+					<div className={s.assignRow}>
+						<strong id="whoLabel">Giao cho</strong>
+						<div className={s.field}>
+							<div className={s.targets} role="radiogroup" aria-labelledby="whoLabel">
+								{audiences.map(label => (
+									<label key={label}><input type="radio" name="audience" checked={audience === label} onChange={() => setDraft({ ...draft, audience: label })} />{label}</label>
+								))}
+							</div>
+							{audience === 'Theo nhóm' && (
+								<div className={`${s.field} ${s.byGroup}`}>
+									<div className={s.select}>
+										<Icon name="users" className={s.lead} />
+										<select className={s.assignGroup} aria-label="Nhóm nhận bài" value={group} onChange={e => setDraft({ ...draft, group: Number(e.target.value) })}>
+											{options[0]}
+											<optgroup label="Theo chuyên đề">{options.slice(1, 1 + topics.length)}</optgroup>
+											<optgroup label="Theo loại lỗi">{options.slice(1 + topics.length)}</optgroup>
+										</select>
+										<Icon name="down" />
+									</div>
+									<details>
+										<summary>Xem danh sách nhóm <Icon name="down" /></summary>
+										<ul className={s.groupNames}>
+											{target.ids.map(id => <li key={id} className={s.flex}><Face name={roster[id].name} />{roster[id].name}</li>)}
+										</ul>
+									</details>
+								</div>
+							)}
+							{audience === 'Chọn học sinh' && (
+								<div className={s.field}>
+									<label className={s.search}>
+										<Icon name="search" />
+										<input type="search" autoComplete="off" aria-label="Tìm học sinh nhận bài" placeholder="Tìm theo tên học sinh"
+											value={search} onChange={e => setDraft({ ...draft, search: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
+									</label>
+									<div className={s.studentChoices}>
+										{matches.map(({ id, name }) => (
+											<label className={s.studentPick} key={id}>
+												<input type="checkbox" checked={chosen.includes(id)} onChange={e => setDraft({
+													...draft, chosen: e.target.checked ? [...chosen, id] : chosen.filter(item => item !== id),
+												})} />
+												<Face name={name} />{name}
+											</label>
+										))}
+										{!matches.length && <div className={s.empty}>Không tìm thấy học sinh.</div>}
+									</div>
+								</div>
+							)}
+						</div>
+					</div>
+					<div className={s.assignRow}>
+						<label htmlFor="deadline">Hạn nộp</label>
+						<div className={s.field}>
+							<input id="deadline" type="datetime-local" value={deadline} onChange={e => setDraft({ ...draft, deadline: e.target.value })} required />
+							{!future && <p role="alert" className={s.err}>Chọn hạn nộp sau thời điểm hiện tại.</p>}
+						</div>
+					</div>
+					<div className={`${s.between} ${s.assignFoot}`}>
+						<div>
+							<strong className={s.s} aria-live="polite">{target.ids.length ? `Giao cho ${target.ids.length} học sinh` : 'Chọn ít nhất một học sinh'}</strong>
+							<small>Chỉ mô phỏng, không gửi thông báo thật.</small>
+						</div>
+						<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!target.ids.length || !future}>Giao bài <Icon name="arrow" /></button>
+					</div>
+				</form>
+			)}
+			{status && <WorkStatus work={status} close={() => setStatus(null)} />}
+			{notice && <div role="status" className={s.toast}>{notice}</div>}
+		</main>
+	);
+}
