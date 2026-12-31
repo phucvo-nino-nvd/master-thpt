@@ -398,9 +398,10 @@
 	font-weight: 600;
 }
 
-.doneButton {
-	min-width: 240px;
-	padding: 0 24px;
+.errorTitle {
+	max-width: 440px;
+	text-align: center;
+	text-wrap: balance;
 }
 
 .footer {

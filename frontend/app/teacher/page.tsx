@@ -163,7 +163,9 @@ export default function TeacherPage() {
 	const { signOut } = useClerk();
 	const { name } = useAccount();
 	const teacher = MOCK_ACCOUNT ? 'Cô Minh Anh' : name;
-	const [{ view, selection }, setPage] = useState<{ view: View; selection?: Selection }>({ view: 'home' });
+	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: 'home' });
+	const { view } = page;
+	const [unsaved, setUnsaved] = useState(false);
 	const [weeks, setWeeks] = useState(6);
 	const [mastery, setMastery] = useState(false);
 	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | null>(null);
@@ -285,6 +287,7 @@ export default function TeacherPage() {
 				<button className={s.link} onClick={() => topic(weakOrder[0])}>Cần ôn nhất · {topics[weakOrder[0]]} <Icon name="right" /></button>
 			</div>);
 		}
+		if (unsaved && !window.confirm('Rời trình soạn đề và bỏ thay đổi chưa lưu?')) return;
 		setDialog(null);
 		setPage({ view: action, selection });
 		window.scrollTo(0, 0);
@@ -358,7 +361,7 @@ export default function TeacherPage() {
 							</div>
 						</main>
 					) : view !== 'assign' && <Students view={view} onFilter={view => setPage({ view })} onOpen={profile} />}
-					<div hidden={view !== 'assign'}><Assignments selection={selection} /></div>
+					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} />
 				</div>
 			</div>
 			{dialog && <Dialog key={dialog.title} title={dialog.title} onClose={() => setDialog(null)}>{dialog.body}</Dialog>}

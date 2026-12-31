@@ -377,9 +377,11 @@ export default function OnboardingPage({ searchParams }: { searchParams: { step?
 			{step === 'done' && error && (
 				<div className={s.center}>
 					<CamelArt />
-					<p className={s.doneCopy} role="alert">{error}</p>
-					<a className={`${s.lime} ${s.doneButton}`} href="/onboarding?step=done">THỬ LẠI</a>
-					<Link href="/">Về trang chính</Link>
+					<p className={`${s.say} ${s.errorTitle}`} role="alert">{error}</p>
+					<div className={s.stack}>
+						<a className={s.lime} href="/onboarding?step=done">THỬ LẠI</a>
+						<Link href="/" className={s.outline}>VỀ TRANG CHÍNH</Link>
+					</div>
 				</div>
 			)}
 

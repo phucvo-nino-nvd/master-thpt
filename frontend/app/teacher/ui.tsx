@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { initialsOf } from '@/components/account-provider';
-import { BookIcon, ChecklistIcon, ChevronLeftIcon, SearchIcon } from '@/components/icons';
+import { BookIcon, CheckIcon, ChecklistIcon, ChevronLeftIcon, PencilIcon, SearchIcon } from '@/components/icons';
 import { score } from '@/lib/format';
 import s from './teacher.module.css';
 
@@ -11,6 +11,12 @@ const icons = {
 	folder: ChecklistIcon,
 	left: ChevronLeftIcon,
 	search: SearchIcon,
+	check: CheckIcon,
+	pencil: PencilIcon,
+	plus: 'M12 5v14M5 12h14',
+	eye: 'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+	copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1',
+	bin: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
 	graph: 'M4 3v17h17M7 13l4-4 4 3 6-7m-5 0h5v5',
 	users: 'M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2c0-6 14-6 14 0v2M16 4q6 3 0 7m2 4q4 1 4 6',
 	layers: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',

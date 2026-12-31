@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { dayKey } from '@/lib/format';
-import { dates, findStudents, recipients, roster, topics } from './sample';
+import { dates, findStudents, recipients, roster, topics, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import { WorksheetEditor, type Worksheet } from './worksheet-editor';
 import s from './teacher.module.css';
@@ -25,6 +25,7 @@ const previous: Assignment[] = [5, 4].map(week => ({
 	results: roster.map(({ id, marks }) => ({ id, score: marks[week] })),
 }));
 const audiences = ['Cả lớp', 'Theo nhóm', 'Chọn học sinh'];
+const emptySheet: Worksheet = { title: '', count: 0, duration: 15, questions: [] };
 const blank = { worksheet: 0, audience: audiences[0], group: 0, chosen: [] as number[], search: '', deadline: '' };
 
 function WorkStatus({ work, close }: { work: Assignment; close: () => void }) {
@@ -64,27 +65,32 @@ function startDraft(selection?: Selection) {
 	};
 }
 
-export function Assignments({ selection }: { selection?: Selection }) {
+export function Assignments({ request, onDirty }: { request?: { selection?: Selection }; onDirty: (dirty: boolean) => void }) {
 	const [worksheets, setWorksheets] = useState(sheets);
+	const [mine, setMine] = useState<Question[]>([]);
 	const [assignments, setAssignments] = useState(previous);
 	const [sent, setSent] = useState(false);
 	const [status, setStatus] = useState<Assignment | null>(null);
-	const [editing, setEditing] = useState<number | null>(null);
+	const [editing, setEditing] = useState<number | 'new' | 'upload' | null>(null);
 	const [draft, setDraft] = useState(blank);
 	const [notice, setNotice] = useState('');
 
 	useEffect(() => {
-		setDraft(startDraft(selection));
+		setEditing(null);
+		if (!request) return;
+		setDraft(startDraft(request.selection));
 		setSent(false);
 		setStatus(null);
-		setEditing(null);
-	}, [selection]);
+		setNotice('');
+	}, [request]);
 
 	useEffect(() => {
 		if (!notice) return;
 		const timer = window.setTimeout(() => setNotice(''), 3000);
 		return () => window.clearTimeout(timer);
 	}, [notice]);
+
+	if (!request) return null;
 
 	const { worksheet, audience, group, chosen, search, deadline } = draft;
 	const sheet = worksheets[worksheet];
@@ -114,19 +120,30 @@ export function Assignments({ selection }: { selection?: Selection }) {
 		setDraft(startDraft());
 	}
 
+	const toast = notice && <div role="status" className={s.toast}>{notice}</div>;
 	if (editing !== null) {
+		const index = typeof editing === 'number' ? editing : worksheets.length;
 		return (
-			<WorksheetEditor
-				sheet={worksheets[editing]}
-				onClose={() => setEditing(null)}
-				onSave={next => {
-					const updated = [...worksheets];
-					updated[editing] = next;
-					setWorksheets(updated);
-					setDraft({ ...draft, worksheet: editing });
-					setEditing(null);
-				}}
-			/>
+			<>
+				<WorksheetEditor
+					sheet={editing === 'new' ? emptySheet : worksheets[index]}
+					worksheets={worksheets.slice(sheets.length)}
+					mine={mine}
+					onStore={question => setMine([question, ...mine])}
+					notify={setNotice}
+					onDirty={onDirty}
+					onClose={() => setEditing(null)}
+					onSave={next => {
+						const updated = [...worksheets];
+						updated[index] = next;
+						setWorksheets(updated);
+						setDraft({ ...draft, worksheet: index });
+						setEditing(null);
+						setNotice('Đã chọn đề. Kiểm tra người nhận và hạn nộp trước khi giao.');
+					}}
+				/>
+				{toast}
+			</>
 		);
 	}
 
@@ -175,7 +192,8 @@ export function Assignments({ selection }: { selection?: Selection }) {
 									</select>
 									<Icon name="down" />
 								</div>
-								<button type="button" className={s.btn} onClick={() => setEditing(worksheets.length)}><Icon name="upload" /> Tải đề lên</button>
+								<button type="button" className={s.btn} onClick={() => setEditing('new')}><Icon name="plus" /> Soạn đề mới</button>
+								<button type="button" className={s.btn} onClick={() => setEditing('upload')}><Icon name="upload" /> Tải đề lên</button>
 							</div>
 							<div className={s.between}>
 								<small>{sheet.count} câu · {sheet.duration} phút</small>
@@ -249,7 +267,7 @@ export function Assignments({ selection }: { selection?: Selection }) {
 				</form>
 			)}
 			{status && <WorkStatus work={status} close={() => setStatus(null)} />}
-			{notice && <div role="status" className={s.toast}>{notice}</div>}
+			{toast}
 		</main>
 	);
 }
