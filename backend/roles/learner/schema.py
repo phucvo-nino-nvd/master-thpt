@@ -20,4 +20,15 @@ ErrorType = Literal[
 
 class ErrorDiagnosis(BaseModel):
     error_type: ErrorType
+    knowledge_id: str | None = None
     confidence: float = Field(ge=0.0, le=1.0)
+
+
+class Transcript(BaseModel):
+    question_id: str
+    transcript: str
+
+
+class DiagnosisRequest(BaseModel):
+    history_id: str
+    transcripts: list[Transcript]
