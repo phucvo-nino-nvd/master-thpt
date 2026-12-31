@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ExamQuestion } from '@/shared/api/client';
-import { cases, categories, fold, needs, recipients, roster, sameQuestion, toQuestion, validQuestion, weekly } from './sample.ts';
+import { classData, classroom, fold, sameQuestion, sampleClass, toQuestion, validQuestion } from './sample.ts';
+
+test('the teacher dashboard starts without a sample class or assignments', () => {
+	assert.equal(classroom.className, '');
+	for (const list of [classroom.roster, classroom.weekly, classroom.topics, classroom.cases, classroom.recipients, classroom.wholeClass.ids, classroom.previous]) {
+		assert.deepEqual(list, []);
+	}
+});
+
+const { cases, categories, needs, recipients, roster, weekly, previous } = classData(sampleClass());
 
 test('12A1 excludes missing submissions from the average', () => {
 	const latest = weekly.at(-1)!;
@@ -10,6 +19,8 @@ test('12A1 excludes missing submissions from the average', () => {
 	assert.equal(latest.score.toFixed(1), '7.5');
 	assert.equal(latest.mastery, 71);
 	assert.equal(needs.length, 7);
+	assert.equal(previous.length, 2);
+	assert.equal(previous[0].audience, 'Cả lớp 12A1');
 });
 
 test('error groups count each student once across questions and keep the original groups', () => {

@@ -65,7 +65,7 @@ export function Sidebar() {
 							<GearIcon stroke="#4A48E8" />
 							Cài đặt
 						</Link>
-						{MOCK_ACCOUNT && <Link href="/teacher" className={s.item}><BookIcon stroke="#4A48E8" />Giáo viên · Lớp mẫu</Link>}
+						{MOCK_ACCOUNT && <Link href="/teacher" className={s.item}><BookIcon stroke="#4A48E8" />Giáo viên</Link>}
 						<span className={s.divider} />
 						<button type="button" className={`${s.item} ${s.logout}`} onClick={() => signOut({ redirectUrl: '/onboarding' })}>
 							<LogoutIcon stroke="#C23B19" />

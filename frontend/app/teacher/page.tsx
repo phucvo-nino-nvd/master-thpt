@@ -6,7 +6,7 @@ import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'r
 import { useAccount } from '@/components/account-provider';
 import { MOCK_ACCOUNT } from '@/shared/api/client';
 import { Assignments, type Selection } from './assignments';
-import { avgs, cases, categories, dates, findStudents, needs, roster, suggestions, topicStudents, topics, weakOrder, weekly, type Student } from './sample';
+import { classroom, type Student } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import s from './teacher.module.css';
 
@@ -21,7 +21,8 @@ const watch = [['watch', 'Cần hỗ trợ', 'care'], ['clock', 'Chưa nộp', '
 const filters = { all: 'Tất cả', care: 'Cần hỗ trợ', absent: 'Chưa nộp', submitted: 'Đã nộp bài', good: 'Đang tiến bộ' };
 type View = 'home' | 'assign' | 'score' | keyof typeof filters;
 type Action = View | 'topics' | 'errors' | 'report';
-const latest = weekly[weekly.length - 1];
+const { className, avgs, cases, categories, dates, findStudents, needs, roster, suggestions, topicStudents, topics, weakOrder, weekly } = classroom;
+const latest = weekly.at(-1);
 
 function Trend({ values, mastery, small = false }: { values: number[]; mastery: boolean; small?: boolean }) {
 	const id = useId();
@@ -111,7 +112,7 @@ function Students({ view, onOpen, onFilter }: {
 		<main className={s.page}>
 			<section className={s.tableCard}>
 				<div className={s.panelhead}>
-					<div className={s.flex}><h1>Học sinh lớp 12A1</h1><span className={s.tag}>{list.length}</span></div>
+					<div className={s.flex}><h1>Học sinh{className && ` lớp ${className}`}</h1><span className={s.tag}>{list.length}</span></div>
 					<div className={`${s.flex} ${s.inputs}`}>
 						<label className={s.search}>
 							<Icon name="search" />
@@ -142,7 +143,7 @@ function Students({ view, onOpen, onFilter }: {
 									<td><button className={s.fwd} onClick={() => onOpen(student)} aria-label={`Chi tiết ${student.name}`}><Icon name="right" /></button></td>
 								</tr>
 							))}
-							{!shown.length && <tr><td className={s.empty} colSpan={6}>Không tìm thấy học sinh phù hợp.</td></tr>}
+							{!shown.length && <tr><td className={s.empty} colSpan={6}>{roster.length ? 'Không tìm thấy học sinh phù hợp.' : 'Chưa có học sinh.'}</td></tr>}
 						</tbody>
 					</table>
 				</div>
@@ -161,8 +162,7 @@ function Students({ view, onOpen, onFilter }: {
 
 export default function TeacherPage() {
 	const { signOut } = useClerk();
-	const { name } = useAccount();
-	const teacher = MOCK_ACCOUNT ? 'Cô Minh Anh' : name;
+	const { name: teacher } = useAccount();
 	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: 'home' });
 	const { view } = page;
 	const [unsaved, setUnsaved] = useState(false);
@@ -200,7 +200,7 @@ export default function TeacherPage() {
 		const { name, mastery, score, weak, skills, marks } = student;
 		open('Hồ sơ học sinh', <div className={s.stack}>
 			<div className={s.personBanner}>
-				<Face name={name} large /><h2>{name}</h2><small>Lớp 12A1 · {marks.filter(v => v !== null).length}/{dates.length} bài đã nộp</small>
+				<Face name={name} large /><h2>{name}</h2><small>Lớp {className} · {marks.filter(v => v !== null).length}/{dates.length} bài đã nộp</small>
 			</div>
 			<div className={s.duo}>
 				<div><small>Điểm gần nhất</small><div className={s.num}>{fmt(score)}<small>/10</small></div></div>
@@ -209,7 +209,7 @@ export default function TeacherPage() {
 			<section>
 				<div className={s.progressHead}><h4>Tiến bộ sau 6 tuần</h4><span className={s.tag}>+{mastery - student.history[0]} điểm phần trăm</span></div>
 				<Trend values={student.history} mastery small />
-				<div className={s.between}><small>{dates[0]} · {student.history[0]}%</small><small>{latest.date} · {mastery}%</small></div>
+				<div className={s.between}><small>{dates[0]} · {student.history[0]}%</small><small>{latest?.date} · {mastery}%</small></div>
 			</section>
 			<div className={s.tip}>
 				<div className={s.between}><small>Cần ôn nhất</small><b>{skills[weak]}%</b></div>
@@ -259,6 +259,7 @@ export default function TeacherPage() {
 	function navigate(action: Action, selection?: Selection) {
 		if (action === 'topics') return open('Mức thành thạo theo chuyên đề', topicBars(avgs, weakOrder));
 		if (action === 'errors') {
+			if (!latest) return;
 			return open(`Nhóm lỗi · Bài ngày ${latest.date}`, <div className={s.stack}>{cases.map(q => {
 				const total = q.groups.reduce((sum, g) => sum + g.ids.length, 0);
 				return (
@@ -275,7 +276,8 @@ export default function TeacherPage() {
 			})}</div>);
 		}
 		if (action === 'report') {
-			return open('Báo cáo lớp 12A1', <div className={s.stack}>
+			if (!latest) return;
+			return open(`Báo cáo lớp ${className}`, <div className={s.stack}>
 				<div className={s.tip}>
 					<h3>Toán 12 · {weeks} tuần gần nhất</h3>
 					<p>Điểm trung bình tăng từ {fmt(period[0].score)} lên {fmt(latest.score)}. Có {needs.length} em đã nộp bài nhưng mức thành thạo dưới 60%.</p>
@@ -300,6 +302,7 @@ export default function TeacherPage() {
 				{items.map(([icon, label, action]) => {
 					const active = view === action || (action === 'all' && ['score', 'submitted', 'good'].includes(view));
 					return <button key={action} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
+						disabled={!latest && (action === 'topics' || action === 'errors')}
 						className={`${s.navbtn} ${active ? s.active : ''}`} onClick={() => navigate(action)}>
 						<Icon name={icon} /><span>{label}</span>
 					</button>;
@@ -311,21 +314,29 @@ export default function TeacherPage() {
 	return (
 		<div className={s.root}>
 			<header className={`${s.between} ${s.tools}`}>
-				<div className={s.flex}><img src="/favicon.svg" width="27" height="27" alt="" /><strong>MASTER THPT</strong><span className={s.tag}>Lớp mẫu</span></div>
+				<div className={s.flex}><img src="/favicon.svg" width="27" height="27" alt="" /><strong>MASTER THPT</strong>{className && <span className={s.tag}>Lớp mẫu</span>}</div>
 				{MOCK_ACCOUNT ? <Link href="/today" className={s.btn}><Icon name="left" /> Về trang học</Link> :
 					<button className={s.btn} onClick={() => signOut({ redirectUrl: '/onboarding' })}>Đăng xuất</button>}
 			</header>
 			<div className={s.frame}>
 				<div className={s.shell}>
 					<aside>
-						{menu('Lớp 12A1', nav)}
+						{menu(className ? `Lớp ${className}` : 'Lớp học', nav)}
 						{menu('Theo dõi', watch)}
 						<div className={`${s.flex} ${s.teacher}`}><Face name={teacher} /><div><strong>{teacher}</strong><small>Giáo viên</small></div></div>
 					</aside>
-					{view === 'home' ? (
+					{view === 'home' && !latest && (
 						<main className={s.page}>
 							<div className={s.heading}>
-								<div><h1>Tổng quan lớp 12A1</h1><p className={s.subtitle}>Toán · Bài gần nhất ngày {latest.date}</p></div>
+								<div><h1>Tổng quan</h1><p className={s.subtitle}>Chưa có dữ liệu lớp học. Bạn vẫn có thể soạn đề hoặc tải đề lên.</p></div>
+								<button className={`${s.btn} ${s.primary}`} onClick={() => navigate('assign')}>Chuẩn bị đề <Icon name="arrow" /></button>
+							</div>
+						</main>
+					)}
+					{view === 'home' && latest && (
+						<main className={s.page}>
+							<div className={s.heading}>
+								<div><h1>Tổng quan lớp {className}</h1><p className={s.subtitle}>Toán · Bài gần nhất ngày {latest.date}</p></div>
 								<div className={s.select}>
 									<select aria-label="Thời gian hiển thị" value={weeks} onChange={e => setWeeks(Number(e.target.value))}>
 										<option value="6">6 tuần qua</option><option value="4">4 tuần qua</option>
@@ -360,7 +371,8 @@ export default function TeacherPage() {
 									rows={needs.map(student => ({ label: student.name, value: fmt(student.score), fill: student.score! / 10, open: () => profile(student) }))} />
 							</div>
 						</main>
-					) : view !== 'assign' && <Students view={view} onFilter={view => setPage({ view })} onOpen={profile} />}
+					)}
+					{view !== 'home' && view !== 'assign' && <Students view={view} onFilter={view => setPage({ view })} onOpen={profile} />}
 					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} />
 				</div>
 			</div>

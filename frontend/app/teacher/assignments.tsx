@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useLoad } from '@/lib/api';
 import { dayKey } from '@/lib/format';
 import { getDocuments } from '@/shared/api/client';
-import { dates, findStudents, recipients, roster, topics, type Question } from './sample';
+import { classroom, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import { WorksheetEditor, type Worksheet } from './worksheet-editor';
 import s from './teacher.module.css';
@@ -15,13 +15,7 @@ type Assignment = {
 	results: { id: number; score: number | null }[];
 };
 
-const wholeClass = { name: 'Cả lớp 12A1', ids: roster.map(student => student.id) };
-const previous: Assignment[] = [5, 4].map(week => ({
-	title: `Đề ôn tập Toán 12 · ${dates[week]}`,
-	audience: wholeClass.name,
-	due: `${dates[week]} · 21:00`,
-	results: roster.map(({ id, marks }) => ({ id, score: marks[week] })),
-}));
+const { className, findStudents, recipients, roster, topics, wholeClass, previous } = classroom;
 const audiences = ['Cả lớp', 'Theo nhóm', 'Chọn học sinh'];
 const emptySheet: Worksheet = { title: '', count: 0, duration: 15, questions: [] };
 const blank = { worksheet: -1, audience: audiences[0], group: 0, chosen: [] as number[], search: '', deadline: '' };
@@ -141,7 +135,7 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 						setWorksheets(updated);
 						setDraft({ ...draft, worksheet: index });
 						setEditing(null);
-						setNotice('Đã chọn đề. Kiểm tra người nhận và hạn nộp trước khi giao.');
+						setNotice(roster.length ? 'Đã chọn đề. Kiểm tra người nhận và hạn nộp trước khi giao.' : 'Đã chọn đề cho phiên này.');
 					}}
 				/>
 				{toast}
@@ -156,12 +150,14 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 	return (
 		<main className={`${s.page} ${s.assign}`}>
 			<div className={s.heading}>
-				<div><h1>Giao bài</h1><p className={s.subtitle}>Toán 12A1 · {roster.length} học sinh</p></div>
+				<div><h1>Giao bài</h1><p className={s.subtitle}>
+					{className ? `Toán ${className} · ${roster.length} học sinh` : 'Chưa có lớp để giao bài. Đề bạn soạn chỉ được giữ trong phiên này.'}
+				</p></div>
 			</div>
 			<div className={s.tabline}>
 				<div className={s.group}>
 					<button aria-pressed={!sent} onClick={() => setSent(false)}>Giao bài mới</button>
-					<button aria-pressed={sent} onClick={() => setSent(true)}>Đã giao ({assignments.length})</button>
+					<button aria-pressed={sent} disabled={!assignments.length} onClick={() => setSent(true)}>Đã giao ({assignments.length})</button>
 				</div>
 			</div>
 			{sent ? (
@@ -208,69 +204,71 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 							</div>}
 						</div>
 					</div>
-					<div className={s.assignRow}>
-						<strong id="whoLabel">Giao cho</strong>
-						<div className={s.field}>
-							<div className={s.targets} role="radiogroup" aria-labelledby="whoLabel">
-								{audiences.map(label => (
-									<label key={label}><input type="radio" name="audience" checked={audience === label} onChange={() => setDraft({ ...draft, audience: label })} />{label}</label>
-								))}
+					{!!roster.length && <>
+						<div className={s.assignRow}>
+							<strong id="whoLabel">Giao cho</strong>
+							<div className={s.field}>
+								<div className={s.targets} role="radiogroup" aria-labelledby="whoLabel">
+									{audiences.map(label => (
+										<label key={label}><input type="radio" name="audience" checked={audience === label} onChange={() => setDraft({ ...draft, audience: label })} />{label}</label>
+									))}
+								</div>
+								{audience === 'Theo nhóm' && (
+									<div className={`${s.field} ${s.byGroup}`}>
+										<div className={s.select}>
+											<Icon name="users" className={s.lead} />
+											<select className={s.assignGroup} aria-label="Nhóm nhận bài" value={group} onChange={e => setDraft({ ...draft, group: Number(e.target.value) })}>
+												{options[0]}
+												<optgroup label="Theo chuyên đề">{options.slice(1, 1 + topics.length)}</optgroup>
+												<optgroup label="Theo loại lỗi">{options.slice(1 + topics.length)}</optgroup>
+											</select>
+											<Icon name="down" />
+										</div>
+										<details>
+											<summary>Xem danh sách nhóm <Icon name="down" /></summary>
+											<ul className={s.groupNames}>
+												{target.ids.map(id => <li key={id} className={s.flex}><Face name={roster[id].name} />{roster[id].name}</li>)}
+											</ul>
+										</details>
+									</div>
+								)}
+								{audience === 'Chọn học sinh' && (
+									<div className={s.field}>
+										<label className={s.search}>
+											<Icon name="search" />
+											<input type="search" autoComplete="off" aria-label="Tìm học sinh nhận bài" placeholder="Tìm theo tên học sinh"
+												value={search} onChange={e => setDraft({ ...draft, search: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
+										</label>
+										<div className={s.studentChoices}>
+											{matches.map(({ id, name }) => (
+												<label className={s.studentPick} key={id}>
+													<input type="checkbox" checked={chosen.includes(id)} onChange={e => setDraft({
+														...draft, chosen: e.target.checked ? [...chosen, id] : chosen.filter(item => item !== id),
+													})} />
+													<Face name={name} />{name}
+												</label>
+											))}
+											{!matches.length && <div className={s.empty}>Không tìm thấy học sinh.</div>}
+										</div>
+									</div>
+								)}
 							</div>
-							{audience === 'Theo nhóm' && (
-								<div className={`${s.field} ${s.byGroup}`}>
-									<div className={s.select}>
-										<Icon name="users" className={s.lead} />
-										<select className={s.assignGroup} aria-label="Nhóm nhận bài" value={group} onChange={e => setDraft({ ...draft, group: Number(e.target.value) })}>
-											{options[0]}
-											<optgroup label="Theo chuyên đề">{options.slice(1, 1 + topics.length)}</optgroup>
-											<optgroup label="Theo loại lỗi">{options.slice(1 + topics.length)}</optgroup>
-										</select>
-										<Icon name="down" />
-									</div>
-									<details>
-										<summary>Xem danh sách nhóm <Icon name="down" /></summary>
-										<ul className={s.groupNames}>
-											{target.ids.map(id => <li key={id} className={s.flex}><Face name={roster[id].name} />{roster[id].name}</li>)}
-										</ul>
-									</details>
-								</div>
-							)}
-							{audience === 'Chọn học sinh' && (
-								<div className={s.field}>
-									<label className={s.search}>
-										<Icon name="search" />
-										<input type="search" autoComplete="off" aria-label="Tìm học sinh nhận bài" placeholder="Tìm theo tên học sinh"
-											value={search} onChange={e => setDraft({ ...draft, search: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
-									</label>
-									<div className={s.studentChoices}>
-										{matches.map(({ id, name }) => (
-											<label className={s.studentPick} key={id}>
-												<input type="checkbox" checked={chosen.includes(id)} onChange={e => setDraft({
-													...draft, chosen: e.target.checked ? [...chosen, id] : chosen.filter(item => item !== id),
-												})} />
-												<Face name={name} />{name}
-											</label>
-										))}
-										{!matches.length && <div className={s.empty}>Không tìm thấy học sinh.</div>}
-									</div>
-								</div>
-							)}
 						</div>
-					</div>
-					<div className={s.assignRow}>
-						<label htmlFor="deadline">Hạn nộp</label>
-						<div className={s.field}>
-							<input id="deadline" type="datetime-local" value={deadline} onChange={e => setDraft({ ...draft, deadline: e.target.value })} required />
-							{!future && <p role="alert" className={s.err}>Chọn hạn nộp sau thời điểm hiện tại.</p>}
+						<div className={s.assignRow}>
+							<label htmlFor="deadline">Hạn nộp</label>
+							<div className={s.field}>
+								<input id="deadline" type="datetime-local" value={deadline} onChange={e => setDraft({ ...draft, deadline: e.target.value })} required />
+								{!future && <p role="alert" className={s.err}>Chọn hạn nộp sau thời điểm hiện tại.</p>}
+							</div>
 						</div>
-					</div>
-					<div className={`${s.between} ${s.assignFoot}`}>
-						<div>
-							<strong className={s.s} aria-live="polite">{target.ids.length ? `Giao cho ${target.ids.length} học sinh` : 'Chọn ít nhất một học sinh'}</strong>
-							<small>Chỉ mô phỏng, không gửi thông báo thật.</small>
+						<div className={`${s.between} ${s.assignFoot}`}>
+							<div>
+								<strong className={s.s} aria-live="polite">{target.ids.length ? `Giao cho ${target.ids.length} học sinh` : 'Chọn ít nhất một học sinh'}</strong>
+								<small>Chỉ mô phỏng, không gửi thông báo thật.</small>
+							</div>
+							<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!sheet || !target.ids.length || !future}>Giao bài <Icon name="arrow" /></button>
 						</div>
-						<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!sheet || !target.ids.length || !future}>Giao bài <Icon name="arrow" /></button>
-					</div>
+					</>}
 				</form>
 			)}
 			{status && <WorkStatus work={status} close={() => setStatus(null)} />}
