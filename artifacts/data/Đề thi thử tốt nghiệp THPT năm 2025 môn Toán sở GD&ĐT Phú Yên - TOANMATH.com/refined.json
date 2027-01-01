@@ -521,19 +521,19 @@
       "options": [
         {
           "label": "A",
-          "content": "$\\int_a^b f(x) dx = F(a) - F(b)$$.</td><td>$"
+          "content": "$\\int_a^b f(x) dx = F(a) - F(b)$."
         },
         {
           "label": "B",
-          "content": "$\\int_a^b f(x) dx = f(b) - f(a)$$.</td></tr>$\n<tr><td>"
+          "content": "$\\int_a^b f(x) dx = f(b) - f(a)$."
         },
         {
           "label": "C",
-          "content": "$\\int_a^b f(x) dx = F(b) - F(a)$$.</td><td>$"
+          "content": "$\\int_a^b f(x) dx = F(b) - F(a)$."
         },
         {
           "label": "D",
-          "content": "$\\int_a^b f(x) dx = f(a) - f(b)$$.</td></tr>$\n</table>"
+          "content": "$\\int_a^b f(x) dx = f(a) - f(b)$."
         }
       ],
       "parts": [],
@@ -570,19 +570,19 @@
       "options": [
         {
           "label": "A",
-          "content": "$\\int f(x) dx = e^x + x + C$$.</td><td>$"
+          "content": "$\\int f(x) dx = e^x + x + C$."
         },
         {
           "label": "B",
-          "content": "$\\int f(x) dx = e^x - x + C$$.</td></tr>$\n<tr><td>"
+          "content": "$\\int f(x) dx = e^x - x + C$."
         },
         {
           "label": "C",
-          "content": "$\\int f(x) dx = xe^{x-1} + C$$.</td><td>$"
+          "content": "$\\int f(x) dx = xe^{x-1} + C$."
         },
         {
           "label": "D",
-          "content": "$\\int f(x) dx = e^x + C$$.</td></tr>$\n</table>"
+          "content": "$\\int f(x) dx = e^x + C$."
         }
       ],
       "parts": [],
