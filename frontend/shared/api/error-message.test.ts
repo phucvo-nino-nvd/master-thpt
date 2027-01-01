@@ -20,7 +20,10 @@ test('reads API messages and safely falls back for malformed responses', () => {
 	}
 	assert.equal(getApiErrorMessage(new Error('Thử lại'), fallback), 'Thử lại');
 	assert.equal(getApiErrorMessage(new AxiosError('Network Error'), fallback), fallback);
-	for (const value of [null, undefined, 400, 'error', {}, new Error(' ')]) {
+	for (const offline of [new TypeError('Failed to fetch'), new AxiosError('Network Error', 'ERR_NETWORK')]) {
+		assert.match(getApiErrorMessage(offline, fallback), /kiểm tra mạng/);
+	}
+	for (const value of [null, undefined, 400, 'error', {}, new Error(' '), new TypeError('Invalid audio format')]) {
 		assert.equal(getApiErrorMessage(value, fallback), fallback);
 	}
 });

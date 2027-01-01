@@ -2,21 +2,24 @@ import type { AnswerPayload, ExamQuestion } from '@/shared/api/client';
 
 export type AnswerValue = string | Array<boolean | null>;
 
-const canonical = (value: string) => value.replace(/\s+/g, '').replace(',', '.').toUpperCase();
-
-export function isCorrect(question: ExamQuestion, answer: AnswerPayload) {
-	if (Array.isArray(question.answer)) return Array.isArray(answer) && question.answer.every((value, i) => answer[i] === value);
-	return !!question.answer && canonical(String(answer)) === canonical(question.answer);
+function canonical(value: string) {
+	const text = value.replace(/[\s$]/g, '').replaceAll(',', '.').toUpperCase();
+	if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return text;
+	const [integer, decimal = ''] = text.replace(/^[+-]/, '').split('.');
+	const whole = integer.replace(/^0+/, '') || '0';
+	const fraction = decimal.replace(/0+$/, '');
+	const sign = text.startsWith('-') && (whole !== '0' || fraction) ? '-' : '';
+	return sign + whole + (fraction ? '.' + fraction : '');
 }
 
-export function isAnswered(value?: AnswerValue) {
-	if (value === undefined) {
-		return false;
-	}
+export function isCorrect(question: Pick<ExamQuestion, 'answer'>, answer: AnswerPayload) {
+	if (Array.isArray(question.answer)) return Array.isArray(answer) && question.answer.every((value, i) => answer[i] === value);
+	return !Array.isArray(answer) && !!question.answer && canonical(answer) === canonical(question.answer);
+}
 
-	return Array.isArray(value)
-		? value.some((part) => part !== null)
-		: value.split(',').some((token) => token.trim().length > 0);
+export function isAnswered(value?: AnswerValue, parts?: number) {
+	if (Array.isArray(value)) return value.length > 0 && (parts === undefined || value.length === parts) && value.every(part => typeof part === 'boolean');
+	return !parts && !!value?.split(',').some(token => token.trim().length > 0);
 }
 
 const VOICE_SECONDS = 5 * 60;

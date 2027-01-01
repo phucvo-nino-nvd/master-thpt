@@ -11,6 +11,12 @@ import {
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 
+type Submission = {
+	body: SubmitExamBody;
+	link?: (response: SubmitExamResponse) => string;
+	onSaved: () => void;
+};
+
 type ProcessingContextValue = {
 	snapshot: ProcessingSnapshot | null;
 	submitting: boolean;
@@ -21,7 +27,7 @@ type ProcessingContextValue = {
 	remaining: number;
 	enabled: boolean;
 	refresh: () => void;
-	submit: (body: SubmitExamBody, link?: (response: SubmitExamResponse) => string) => Promise<SubmitExamResponse>;
+	submit: (submission: Submission, onAccepted?: () => void) => Promise<SubmitExamResponse>;
 	retry: (() => void) | null;
 	dismiss: () => void;
 	changeMode: (manual: boolean) => Promise<boolean>;
@@ -53,7 +59,7 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 	const operation = useRef<AbortController | null>(null);
 	const generation = useRef(0);
 	const latestRequest = useRef(0);
-	const failed = useRef<{ body: SubmitExamBody; link?: (response: SubmitExamResponse) => string } | null>(null);
+	const failed = useRef<Submission | null>(null);
 
 	async function read(signal: AbortSignal) {
 		const request = ++latestRequest.current;
@@ -135,18 +141,26 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 		});
 	}
 
-	async function submit(body: SubmitExamBody, link?: (response: SubmitExamResponse) => string) {
+	async function submit(submission: Submission, onAccepted?: () => void) {
 		const owner = generation.current;
+		let accepted = false;
 		failed.current = null;
 		setSubmitting(true); setResult(null); setHref(''); setError('');
 		try {
-			const response = await submitExam(body);
-			reload();
-			if (owner === generation.current) { setResult(response); setHref(link?.(response) ?? `/history/${encodeURIComponent(response.history_id)}`); }
+			const response = await submitExam(submission.body, () => {
+				accepted = true;
+				if (owner === generation.current) onAccepted?.();
+			});
+			if (owner === generation.current) {
+				submission.onSaved();
+				reload();
+				setResult(response);
+				setHref(submission.link?.(response) ?? `/history/${encodeURIComponent(response.history_id)}`);
+			}
 			return response;
 		} catch (failure) {
-			if (owner === generation.current) {
-				failed.current = { body, link };
+			if (owner === generation.current && (accepted || !onAccepted)) {
+				failed.current = submission;
 				setError(getApiErrorMessage(failure, 'Chưa nhận được kết quả chấm. Bấm Nộp lại để chấm tiếp.'));
 			}
 			throw failure;
@@ -155,7 +169,7 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 		}
 	}
 
-	const retry = failed.current && !submitting ? () => { const { body, link } = failed.current!; void submit(body, link).catch(() => {}); } : null;
+	const retry = failed.current && !submitting ? () => { void submit(failed.current!).catch(() => {}); } : null;
 
 	return <ProcessingContext.Provider value={{ snapshot, submitting, result, href, error: error || connectionError, busy, remaining, enabled, refresh, submit, retry, process,
 		dismiss: () => { setResult(null); setHref(''); },

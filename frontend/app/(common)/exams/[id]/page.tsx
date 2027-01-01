@@ -16,7 +16,7 @@ export default function ExamPage({ params, searchParams }: ExamPageProps) {
 		fetch(`/guest/12-${mode}.json`).then((res) => (res.ok ? (res.json() as Promise<Exam>) : Promise.reject(res)));
 	const load = () =>
 		id === 'guest' ? guestExam() : mode === 'review' ? getReview() : QUEST_MODES.includes(mode) ? getQuestTest(id) : getDocument(id);
-	const { data: exam, loading, error } = useLoad<Exam | null>(load, null, [id, mode]);
+	const { data: exam, loading, error } = useLoad<Exam | null>(load, null, [id, mode, limit]);
 
 	if (loading) return <CamelLoading title="Đang mở phòng thi…" />;
 
@@ -30,5 +30,6 @@ export default function ExamPage({ params, searchParams }: ExamPageProps) {
 		);
 	}
 
-	return <ExamRoom exam={limit ? { ...exam, questions: exam.questions.slice(0, limit) } : exam} mode={mode} retake={!!searchParams.retake} />;
+	return <ExamRoom key={`${id}:${mode}:${limit}:${searchParams.retake}`} exam={limit ? { ...exam, questions: exam.questions.slice(0, limit) } : exam}
+		mode={mode} limit={limit} retake={!!searchParams.retake} />;
 }

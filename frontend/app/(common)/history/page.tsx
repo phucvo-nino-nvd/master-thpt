@@ -1,7 +1,8 @@
 'use client';
 
+import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
@@ -12,6 +13,7 @@ import { Rail } from '@/components/rail';
 import { useLoad, useMounted } from '@/lib/api';
 import { STREAK_MILESTONES, WEEKDAYS, dayKey, score, weekdayIndex } from '@/lib/format';
 import { historyTitle } from '@/lib/history';
+import { readPending, saveSession } from '@/lib/pending';
 import { HistoryMode, KnowledgeGraph, Quest, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
 import s from './history.module.css';
 
@@ -101,16 +103,37 @@ function Month({ learned, today }: { learned: Set<string>; today: Date }) {
 }
 
 export default function HistoryPage() {
+	const { userId } = useAuth();
 	const { account } = useAccount();
 	const { result, snapshot } = useProcessing();
 	const mounted = useMounted();
-	const { data: history, loading, error } = useLoad(getHistoryList, [], [result?.history_id ?? snapshot?.grading.result?.history_id]);
+	const [revision, setRevision] = useState(0);
+	const { data: history, loading, error } = useLoad(getHistoryList, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
 	const { data: documents } = useLoad(getDocuments, []);
 	const { data: quest } = useLoad<Quest | null>(getQuest, null);
 	const { data: graph } = useLoad<KnowledgeGraph | null>(getKnowledgeGraph, null);
-	const [kind, setKind] = useState<Kind | 'all'>('all');
-	const [range, setRange] = useState(0);
+	const filterKey = `history:${userId ?? 'guest'}`;
+	const [filters] = useState(() => readPending<{ kind: Kind | 'all'; range: number }>(filterKey, 'sessionStorage'));
+	const [kind, setKind] = useState(filters && FILTERS.includes(filters.kind) ? filters.kind : 'all');
+	const [range, setRange] = useState(filters && Number.isInteger(filters.range) && RANGES[filters.range] ? filters.range : 0);
 	const [days, rangeLabel] = RANGES[range];
+
+	useEffect(() => { saveSession(filterKey, { kind, range }); }, [filterKey, kind, range]);
+
+	useEffect(() => {
+		let timer: ReturnType<typeof setTimeout>;
+		const refresh = () => {
+			clearTimeout(timer);
+			if (!document.hidden) timer = setTimeout(() => setRevision(value => value + 1), 100);
+		};
+		document.addEventListener('visibilitychange', refresh);
+		window.addEventListener('focus', refresh);
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', refresh);
+			window.removeEventListener('focus', refresh);
+		};
+	}, []);
 
 	const titles = new Map([...(graph?.nodes ?? []).map((node): [string, string] => [node.id, node.label]), ...documents.map((doc): [string, string] => [doc.id, doc.title])]);
 

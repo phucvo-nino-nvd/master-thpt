@@ -19,7 +19,13 @@ type Reply = { id: string; content: string; at: number; followUps?: Turn[] };
 type Turn = { prompt: string; replies: Reply[]; selected: number };
 type Feedback = { reasons: string[]; details: string };
 type Rating = 'up' | Feedback | undefined;
-export type TutorThread = { chats: Turn[][]; active: number; ratings: Record<string, Rating> };
+export type TutorThread = {
+	chats: Turn[][];
+	active: number;
+	ratings: Record<string, Rating>;
+	drafts?: Record<number, string>;
+	feedbackDrafts?: Record<string, Feedback | undefined>;
+};
 
 function chatHistory(turns: Turn[]): ChatMessage[] {
 	return turns.flatMap<ChatMessage>(({ prompt, replies, selected }) => [
@@ -56,7 +62,6 @@ type TutorProps = {
 
 export function Tutor({ question, number, answer, thread, onThread, onClose }: TutorProps) {
 	const { name } = useAccount();
-	const [drafts, setDrafts] = useState<Record<number, string>>({});
 	const [pending, setPending] = useState<{ index: number; prompt: string; text: string } | null>(null);
 	const [error, setError] = useState('');
 	const dialog = useRef<HTMLDialogElement>(null);
@@ -68,7 +73,8 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	const label = String(number).padStart(2, '0');
 	const { chats, active, ratings } = thread;
 	const turns = chats[active];
-	const draft = drafts[active] ?? '';
+	const draft = thread.drafts?.[active] ?? '';
+	const setDraft = (value: string) => onThread(current => ({ ...current, drafts: { ...current.drafts, [active]: value } }));
 
 	useLayoutEffect(() => {
 		const sheet = dialog.current!;
@@ -96,6 +102,10 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	const send = async (raw: string, index = turns.length) => {
 		const prompt = raw.trim();
 		if (!prompt || request.current) return;
+		if (Array.from(prompt).length > 16000) {
+			setError('Câu hỏi dài quá 16.000 ký tự. Em hãy chia thành nhiều câu ngắn hơn nhé.');
+			return;
+		}
 		const retry = index < turns.length;
 		const controller = new AbortController();
 		request.current = controller;
@@ -104,7 +114,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		if (retry) {
 			stop();
 			input.current?.focus({ preventScroll: true });
-		} else setDrafts({ ...drafts, [active]: '' });
+		} else setDraft('');
 		setError('');
 		setPending({ index, prompt, text });
 		try {
@@ -120,7 +130,9 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		} catch (failure) {
 			if (controller.signal.aborted) return;
 			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được.'));
-			if (!retry) setDrafts((current) => ({ ...current, [active]: current[active] || prompt }));
+			if (!retry) onThread(current => current.drafts?.[active] ? current : {
+				...current, drafts: { ...current.drafts, [active]: raw },
+			});
 		} finally {
 			request.current = null;
 			setPending(null);
@@ -133,9 +145,17 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 				reply_id: reply.id, question_id: question.id, prompt, response: reply.content,
 				rating: rating === 'up' ? 'up' : rating ? 'down' : null,
 				...(typeof rating === 'object' ? rating : {}),
+			}).catch(failure => {
+				if (typeof rating === 'object') onThread(current => ({
+					...current, feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: rating },
+				}));
+				throw failure;
 			});
 		}
-		onThread(current => ({ ...current, ratings: { ...current.ratings, [reply.id]: rating } }));
+		onThread(current => ({
+			...current, ratings: { ...current.ratings, [reply.id]: rating },
+			feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: undefined },
+		}));
 	};
 
 	const submit = (event: FormEvent) => {
@@ -192,6 +212,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 									turn={turn}
 									disabled={!!pending}
 									rating={ratings[reply.id]}
+									draft={thread.feedbackDrafts?.[reply.id]}
 									onRate={(rating) => rate(turn.prompt, reply, rating)}
 									voice={voice?.at === reply.at ? voice : null}
 									onSpeak={() => void toggle(reply)}
@@ -238,7 +259,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 							value={draft}
 							placeholder="Hỏi thêm về câu hỏi này…"
 							aria-label="Hỏi thêm về câu hỏi này"
-							onChange={(event) => setDrafts({ ...drafts, [active]: event.target.value })}
+							onChange={(event) => setDraft(event.target.value)}
 							onKeyDown={(event) => {
 								if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
 							}}
@@ -336,6 +357,7 @@ type ActionProps = {
 	turn: Turn;
 	disabled: boolean;
 	rating: Rating;
+	draft?: Feedback;
 	onRate: (rating: Rating) => Promise<void>;
 	voice: Voice | null;
 	onSpeak: () => void;
@@ -344,7 +366,7 @@ type ActionProps = {
 	onVersion: (version: number) => void;
 };
 
-function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
+function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
 	const { replies, selected } = turn;
 	const { id, content, at } = replies[selected];
 	const [notice, setNotice] = useState('');
@@ -382,7 +404,7 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 			setFeedback(false);
 			setNotice(value ? (MOCK_ACCOUNT ? 'Đã lưu tạm' : 'Đã gửi góp ý') : 'Đã xóa góp ý');
 		} catch (failure) {
-			setError(getApiErrorMessage(failure, 'Chưa lưu được thay đổi. Em thử lại nhé.'));
+			setError(getApiErrorMessage(failure, 'Chưa lưu được góp ý. Em kiểm tra kết nối rồi thử lại nhé.'));
 		} finally {
 			setSaving(false);
 		}
@@ -465,7 +487,8 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 			</dialog>
 			{feedback && (
 				<FeedbackDialog
-					initial={rating === 'up' ? undefined : rating}
+					initial={draft ?? (rating === 'up' ? undefined : rating)}
+					editing={typeof rating === 'object'}
 					saving={saving}
 					error={error}
 					onClose={() => { setError(''); setFeedback(false); }}
@@ -476,8 +499,9 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 	);
 }
 
-function FeedbackDialog({ initial, saving, error, onClose, onSave }: {
+function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 	initial?: Feedback;
+	editing: boolean;
 	saving: boolean;
 	error: string;
 	onClose: () => void;
@@ -521,10 +545,12 @@ function FeedbackDialog({ initial, saving, error, onClose, onSave }: {
 				<p>{MOCK_ACCOUNT ? 'Góp ý chỉ được giữ trong lần xem bài này.' : 'Em đừng ghi tên, số điện thoại hay thông tin riêng tư vào góp ý nhé.'}</p>
 				{error && <div role="alert" className={s.error}>{error}</div>}
 				<footer>
-					{initial && <button type="button" disabled={saving} onClick={() => onSave(undefined)}>Xóa góp ý</button>}
 					<button type="submit" disabled={saving || (!reasons.length && !details.trim())}>
-						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : initial ? 'Cập nhật' : 'Gửi góp ý'}
+						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : editing ? 'Cập nhật' : 'Gửi góp ý'}
 					</button>
+					{editing && <button type="button" disabled={saving} onClick={() => {
+						if (window.confirm('Xóa góp ý cho câu trả lời này?')) onSave(undefined);
+					}}>Xóa góp ý</button>}
 				</footer>
 			</form>
 		</dialog>

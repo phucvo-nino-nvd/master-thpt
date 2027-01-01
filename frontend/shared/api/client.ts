@@ -57,6 +57,7 @@ export type HistoryMode = 'exam' | 'practice' | 'placement' | 'checkpoint' | 'ob
 
 export type SubmitExamBody = {
 	exam_id: string;
+	attempt_id?: string;
 	answers: { question_id: string; student_answer: AnswerPayload }[];
 	duration_seconds?: number;
 	mode?: HistoryMode;
@@ -202,14 +203,16 @@ export const getQuestTest = (id: string) => get<Exam>(`/quest/${encodeURICompone
 export const startPath = () => post<Quest>('/quest/start');
 export const resetQuest = () => post<Quest>('/quest/reset');
 
-export async function submitExam(body: SubmitExamBody) {
+export async function submitExam(body: SubmitExamBody, onAccepted?: () => void) {
 	let status = (await api.post<GradingStatus>('/exams/submit', body)).data;
+	if (status.exam_id || status.result) onAccepted?.();
 	while (status.exam_id) {
 		await new Promise((resolve) => setTimeout(resolve, 2000));
-		const current = status;
-		status = await api.get<GradingStatus>('/exams/grading-status').then((response) => response.data, () => current);
+		status = (await api.get<GradingStatus>('/exams/grading-status', {
+			params: { attempt_id: body.attempt_id }, timeout: 10000,
+		})).data;
 	}
-	if (!status.result) throw new Error(status.error || 'Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.');
+	if (status.result?.exam_id !== body.exam_id) throw new Error(status.error || 'Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.');
 	return status.result;
 }
 
@@ -231,7 +234,7 @@ export async function readWorksheet(file: File, provider: 'datalab' | 'smartread
 	if (MOCK_ACCOUNT) throw new Error('Cần kết nối backend để đọc đề tự động.');
 	const body = new FormData();
 	body.append('file', file);
-	const { data } = await api.post<Exam>('/ingest/approve', body, { params: { provider }, signal, timeout: 360000 });
+	const { data } = await api.post<Exam & { warnings?: string[]; pages_read?: number }>('/ingest/approve', body, { params: { provider }, signal, timeout: 360000 });
 	return data;
 }
 export const rejectIngestSource = (url: string, signal?: AbortSignal) =>
@@ -303,17 +306,21 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 		const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 		let buffer = '';
 		let replyId = '';
+		let complete = false;
 		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
 			const events = (buffer + chunk.value).split('\n\n');
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
-				if (data.type === 'error') throw new Error('Trợ lý chưa trả lời được.');
-				if (data.type === 'done') replyId = data.reply_id;
-				else if (data.type === 'model') onModel?.(data.content);
+				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? data.content : 'Trợ lý chưa trả lời được.');
+				if (data.type === 'done') {
+					complete = true;
+					replyId = data.reply_id ?? '';
+				} else if (data.type === 'model') onModel?.(data.content);
 				else onChunk(data.content);
 			}
 		}
+		if (path === '/hints' && !complete) throw new Error('Gợi ý bị gián đoạn. Em hãy thử lại.');
 		return replyId;
 	} catch (error) {
 		throw signal.aborted ? new Error('Trợ lý chưa trả lời được.') : error;

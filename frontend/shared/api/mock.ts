@@ -1,4 +1,5 @@
 import { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { isCorrect } from '@/features/exams/lib/helpers';
 import { XP_PER_CORRECT, dayKey, weekdayIndex } from '@/lib/format';
 import { OBSTACLE_PREFIX } from '@/lib/quest';
 import { ACCOUNT } from './account';
@@ -91,7 +92,7 @@ function grade(question: ExamQuestion, answer: AnswerPayload): Evaluation {
 		return { score: TRUE_FALSE_POINTS[Math.min(right, 4)], correct, part_correct, feedback: correct ? 'Đúng hết các ý.' : `Đúng ${right}/${part_correct.length} ý.` };
 	}
 
-	const correct = String(answer).trim().toUpperCase() === question.answer.toUpperCase();
+	const correct = isCorrect(question, answer);
 
 	return { score: correct ? maximumScore(question) : 0, correct, part_correct: [], feedback: correct ? 'Chính xác!' : `Chưa đúng. Đáp án là ${question.answer}.` };
 }

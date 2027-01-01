@@ -99,19 +99,21 @@ export function MathText({ text }: { text: string }) {
 
 				if ('table' in block) {
 					return (
-						<table key={index} className="exam-table">
-							<tbody>
-								{block.table.map((row, rowIndex) => (
-									<tr key={rowIndex}>
-										{row.map(({ tag: Tag, text, rowSpan, colSpan }, cellIndex) => (
-											<Tag key={cellIndex} rowSpan={rowSpan} colSpan={colSpan}>
-												<MathInline text={text} />
-											</Tag>
-										))}
-									</tr>
-								))}
-							</tbody>
-						</table>
+						<span key={index} className="exam-table-scroll">
+							<table className="exam-table">
+								<tbody>
+									{block.table.map((row, rowIndex) => (
+										<tr key={rowIndex}>
+											{row.map(({ tag: Tag, text, rowSpan, colSpan }, cellIndex) => (
+												<Tag key={cellIndex} rowSpan={rowSpan} colSpan={colSpan}>
+													<MathInline text={text} />
+												</Tag>
+											))}
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</span>
 					);
 				}
 

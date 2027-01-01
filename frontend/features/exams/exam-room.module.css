@@ -101,6 +101,7 @@
 }
 
 .question {
+	min-width: 0;
 	padding: 24px 26px;
 	border: 2px solid var(--line);
 	border-radius: 22px;
@@ -139,6 +140,7 @@
 
 .tools {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 }
 
@@ -195,6 +197,16 @@
 	font-weight: 600;
 	line-height: 1.6;
 	letter-spacing: normal;
+}
+
+.question :global(.exam-table-scroll),
+.question :global(.katex-display) {
+	display: block;
+	overflow-x: auto;
+}
+
+.question :global(.katex-display > .katex) {
+	min-width: max-content;
 }
 
 .hints {
@@ -265,6 +277,7 @@
 }
 
 .optionCopy {
+	min-width: 0;
 	font-size: 16px;
 	font-weight: 600;
 	line-height: 1.4;
@@ -886,7 +899,13 @@
 
 @media (max-width: 1000px) {
 	.layout {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 	}
+}
+
+@media (max-width: 540px) {
+	.main, .question { padding-inline: 14px; }
+	.part, .foot { flex-wrap: wrap; }
+	.part > div { min-width: 0; }
 }
 

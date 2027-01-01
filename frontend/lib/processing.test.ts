@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isAnswered, isCorrect } from '../features/exams/lib/helpers.ts';
 import { pendingSources, processingPhase, sourceHref } from './processing.ts';
+
+test('guest scoring compares exact decimals without rounding or parsing text as numbers', () => {
+	const correct = (answer: string, value: string) => isCorrect({ answer }, value);
+	for (const [key, input] of [['1990', '1990,0'], ['43', '43.0'], ['5,91', '5,910'], ['0', '-0,0'], ['0.25', '+.25']]) {
+		assert.ok(correct(key, input));
+	}
+	for (const input of ['43,1', '43.000000000000001', '43kg', '4.3e1', '']) assert.ok(!correct('43', input));
+	assert.ok(correct('C', ' c '));
+});
+
+test('true/false is complete only after all statements have a choice', () => {
+	for (const parts of [[null, null, null, null], [false, null, null, null], [false, true, false, null], [true]]) {
+		assert.equal(isAnswered(parts, 4), false);
+	}
+	assert.equal(isAnswered([false, false, false, false], 4), true);
+	assert.equal(isAnswered('0'), true);
+	assert.equal(isAnswered(''), false);
+});
 
 test('deduplicates source URLs and rejects unsafe links', () => {
 	const source = { url: 'https://example.org/a.pdf', title: 'Đề A', score: 1 };

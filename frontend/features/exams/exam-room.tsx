@@ -8,7 +8,7 @@ import { useAccount } from '@/components/account-provider';
 import { useProcessing } from '@/components/processing-provider';
 import { CheckIcon, ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
-import { ATTEMPT_KEY, writePending } from '@/lib/pending';
+import { ATTEMPT_KEY, readPending, saveSession, writePending } from '@/lib/pending';
 import { questResultHref } from '@/lib/quest';
 import {
 	Evaluation,
@@ -53,38 +53,63 @@ function optionTone(question: ExamQuestion, label: string, answer: AnswerValue |
 	return !evaluation.correct && label === question.answer ? s.right : '';
 }
 
-type ExamRoomProps = { exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean };
+type ExamRoomProps = { exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number };
+type ExamDraft = {
+	attemptId: string;
+	questions?: ExamQuestion[];
+	startedAt: number;
+	submittedAt: number | null;
+	historyId: string | null;
+	index: number;
+	answers: Record<string, AnswerValue>;
+	checked: Record<string, Evaluation>;
+	flags: Record<string, boolean>;
+	hints: Record<string, string[]>;
+};
 
-export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
+export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
 	const router = useRouter();
 	const { account, reload } = useAccount();
-	const { submit: submitExam } = useProcessing();
-	const { isSignedIn } = useAuth();
+	const { submit: submitExam, submitting } = useProcessing();
+	const { isSignedIn, userId } = useAuth();
 	const guest = !isSignedIn && !MOCK_ACCOUNT;
-	const questions = exam.questions;
-	const last = questions.length - 1;
 	const readOnly = !!review;
 	const practice = !readOnly && PRACTICE_MODES.includes(mode);
-	const [index, setIndex] = useState(0);
-	const [answers, setAnswers] = useState<Record<string, AnswerValue>>(() =>
+	const dynamic = practice || mode === 'skip';
+	const scope = dynamic ? questionLimit ?? 'all' : exam.questions.map(q => q.id).join(',');
+	const draftKey = `exam:${userId ?? 'guest'}:${mode}:${exam.exam_id}:${!!retake}:${scope}`;
+	const [draft] = useState(() => {
+		if (readOnly) return null;
+		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage');
+		return saved?.attemptId && Number.isFinite(saved.startedAt) && (saved.questions ?? exam.questions)[saved.index] ? saved : null;
+	});
+	const questions = draft?.questions ?? exam.questions;
+	const last = questions.length - 1;
+	const [attemptId] = useState(() => draft?.attemptId ?? crypto.randomUUID());
+	const [startedAt] = useState(() => draft?.startedAt ?? Date.now());
+	const [submittedAt, setSubmittedAt] = useState(draft?.submittedAt ?? null);
+	const [historyId, setHistoryId] = useState(review?.history_id ?? draft?.historyId ?? null);
+	const [index, setIndex] = useState(draft?.index ?? 0);
+	const [answers, setAnswers] = useState<ExamDraft['answers']>(() => draft?.answers ??
 		Object.fromEntries(review?.questions.map((entry) => [entry.question_id, entry.student_answer]) ?? []),
 	);
-	const [checked, setChecked] = useState<Record<string, Evaluation>>(() =>
+	const [checked, setChecked] = useState<ExamDraft['checked']>(() => draft?.checked ??
 		Object.fromEntries(review?.questions.map((entry) => [entry.question_id, entry.evaluation]) ?? []),
 	);
-	const [flags, setFlags] = useState<Record<string, boolean>>({});
-	const [hints, setHints] = useState<Record<string, string[]>>({});
+	const [flags, setFlags] = useState<ExamDraft['flags']>(draft?.flags ?? {});
+	const [hints, setHints] = useState<ExamDraft['hints']>(draft?.hints ?? {});
 	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(null);
 	const [solutions, setSolutions] = useState<Record<string, string>>({});
 	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
 	const [notes, setNotes] = useState<Record<string, VoiceNote | undefined>>({});
 	const [tutorOpen, setTutorOpen] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState('');
-	const [confirmation, setConfirmation] = useState<'leave' | 'submit' | null>(null);
+	const [working, setWorking] = useState<string | null>(null);
+	const [errors, setErrors] = useState<Record<string, string>>({});
+	const [storageError, setStorageError] = useState(false);
+	const [confirmation, setConfirmation] = useState<'leave' | 'end' | 'submit' | null>(null);
 	const confirmationDialog = useRef<HTMLDialogElement>(null);
-	const historyId = useRef(review?.history_id ?? null);
-	const startedAt = useRef(Date.now());
+	const closed = useRef(false);
+	const sending = useRef(false);
 	const [now, setNow] = useState(Date.now());
 
 	const question = questions[index];
@@ -92,36 +117,68 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	const noteKey = `${review?.history_id}:${question.id}`;
 	const answer = answers[question.id];
 	const evaluation = checked[question.id];
-	const elapsed = Math.floor((now - startedAt.current) / 1000);
+	const elapsed = Math.floor(((submittedAt ?? now) - startedAt) / 1000);
 	const limit = exam.duration_minutes * 60;
 	const remaining = limit ? Math.max(0, limit - elapsed) : null;
-	const answeredCount = questions.filter((entry) => isAnswered(answers[entry.id])).length;
+	const expired = !readOnly && !practice && remaining === 0;
+	const frozen = submittedAt !== null || expired;
+	const busy = !!working || (frozen && submitting);
+	const locked = readOnly || !!evaluation || working === question.id || frozen;
+	const error = errors[question.id];
+	const answered = (entry: ExamQuestion) => isAnswered(answers[entry.id], entry.type === 'true_false' ? entry.parts.length : 0);
+	const answeredCount = questions.filter(answered).length;
+	const missingParts = questions.reduce((total, entry) => {
+		if (entry.type !== 'true_false') return total;
+		const value = answers[entry.id];
+		return total + entry.parts.length - (Array.isArray(value) ? value.filter(part => part !== null).length : 0);
+	}, 0);
 	const hintLevel = hints[question.id]?.length ?? 0;
 	const hintLoading = !!pendingHint && !pendingHint.error;
 	const shownPendingHint = pendingHint?.id === question.id ? pendingHint : null;
 
+	useEffect(() => {
+		if (readOnly || closed.current) return;
+		const current: ExamDraft = {
+			attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints,
+			questions: dynamic ? questions : undefined,
+		};
+		setStorageError(!saveSession(draftKey, current));
+	}, [readOnly, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, dynamic, questions]);
+
+	const clearDraft = () => {
+		closed.current = true;
+		if (readPending<ExamDraft>(draftKey, 'sessionStorage')?.attemptId === attemptId) saveSession(draftKey, null);
+	};
+
 	const run = async (task: () => Promise<void>, fallback: string) => {
-		setBusy(true);
-		setError('');
+		setWorking(question.id);
+		setErrors(prev => ({ ...prev, [question.id]: '' }));
 		try {
 			await task();
 		} catch (failure) {
-			setError(getApiErrorMessage(failure, fallback));
+			setErrors(prev => ({ ...prev, [question.id]: getApiErrorMessage(failure, fallback) }));
 		} finally {
-			setBusy(false);
+			setWorking(null);
 		}
 	};
 
 	const confirmSubmit = () => {
 		if (busy) return;
-		if (answeredCount === questions.length) submit();
+		if (frozen || answeredCount === questions.length) submit();
 		else setConfirmation('submit');
 	};
 
-	const leave = () => {
+	const exit = (end: boolean) => {
+		if (!readOnly) clearDraft();
+		if (end) router.push('/practice');
+		else router.back();
+	};
+
+	const leave = (end = false) => {
 		if (busy) return;
-		if (readOnly || !answeredCount) router.back();
-		else setConfirmation('leave');
+		const unfinished = questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
+		if (readOnly || (!frozen && !unfinished)) exit(end);
+		else setConfirmation(end ? 'end' : 'leave');
 	};
 
 	useEffect(() => {
@@ -134,33 +191,42 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	}, [confirmation, busy]);
 
 	const submit = () => {
+		if (sending.current || readOnly) return;
+		const sentAt = submittedAt ?? (expired ? startedAt + limit * 1000 : Date.now());
 		const body = {
 			exam_id: exam.exam_id,
+			attempt_id: attemptId,
 			answers: questions.map((entry) => ({ question_id: entry.id, student_answer: answers[entry.id] ?? '' })),
-			duration_seconds: Math.floor((Date.now() - startedAt.current) / 1000),
+			duration_seconds: Math.floor((sentAt - startedAt) / 1000),
 			mode,
 		};
 		const quest = QUEST_MODES.includes(mode);
 		if (guest && quest) {
 			writePending(ATTEMPT_KEY, body);
+			clearDraft();
 			const wrong = questions.filter((entry, i) => !isCorrect(entry, body.answers[i].student_answer));
 			const start = mode === 'placement' ? `&start=${encodeURIComponent(wrong[0]?.station ?? '')}` : '';
 			router.push(`/onboarding?step=streak&correct=${questions.length - wrong.length}&total=${questions.length}${start}`);
 			return;
 		}
-		submitExam(body, quest ? (response) => questResultHref(exam.exam_id, response.correct_count, questions.length, retake) : undefined).catch(() => {});
-		router.push(quest ? '/learning_path' : '/history');
+		sending.current = true;
+		setSubmittedAt(sentAt);
+		submitExam({
+			body,
+			link: quest ? response => questResultHref(exam.exam_id, response.correct_count, questions.length, retake) : undefined,
+			onSaved: clearDraft,
+		}, () => router.push(quest ? '/learning_path' : '/history')).catch(() => { sending.current = false; });
 	};
 
 	useEffect(() => {
-		if (readOnly) return;
+		if (readOnly || submittedAt !== null) return;
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
-	}, [readOnly]);
+	}, [readOnly, submittedAt]);
 
 	useEffect(() => {
-		if (remaining === 0 && !practice && !busy) submit();
-	}, [remaining === 0, busy]);
+		if (expired && !busy && submittedAt === null) submit();
+	}, [expired, busy, submittedAt]);
 
 	const setAnswer = (value: AnswerValue) => setAnswers((prev) => ({ ...prev, [question.id]: value }));
 
@@ -172,8 +238,9 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 
 	const check = () =>
 		run(async () => {
-			historyId.current ??= (await createHistory(exam.exam_id, mode)).history_id;
-			const verdict = await checkQuestion(historyId.current, question.id, answer);
+			const id = historyId ?? (await createHistory(exam.exam_id, mode)).history_id;
+			setHistoryId(id);
+			const verdict = await checkQuestion(id, question.id, answer);
 			setChecked((prev) => ({ ...prev, [question.id]: verdict }));
 			reload();
 		}, 'Chưa kiểm tra được câu này.');
@@ -194,12 +261,12 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 
 	const solve = () =>
 		run(async () => {
-			if (!historyId.current) return;
+			if (!historyId) return;
 			const id = question.id;
 			let text = '';
 			setSolutions((prev) => ({ ...prev, [id]: '' }));
 			try {
-				await askSolution(historyId.current, id, (chunk) => {
+				await askSolution(historyId, id, (chunk) => {
 					text += chunk;
 					setSolutions((prev) => ({ ...prev, [id]: text }));
 				});
@@ -218,10 +285,10 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 			: { label: 'Về lịch sử', action: () => router.push('/history') }
 		: practice
 			? !evaluation
-				? { label: 'KIỂM TRA', action: check, disabled: !isAnswered(answer) || busy }
+				? { label: working === question.id ? 'ĐANG KIỂM TRA…' : 'KIỂM TRA', action: check, disabled: !answered(question) || busy }
 				: index < last
 					? { label: 'Câu tiếp →', action: next }
-					: { label: 'Hoàn thành', action: () => router.push('/practice') }
+					: { label: 'Hoàn thành', action: () => leave(true) }
 			: index < last
 				? { label: 'Câu tiếp →', action: next }
 				: { label: 'Nộp bài', action: confirmSubmit, disabled: busy };
@@ -230,7 +297,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 		<main className={s.main}>
 			<div className={s.inner}>
 				<header className={s.topbar}>
-					<button type="button" className={s.back} onClick={leave} disabled={busy} aria-label="Quay lại">
+					<button type="button" className={s.back} onClick={() => leave()} disabled={busy} aria-label="Quay lại">
 						<ChevronLeftIcon size={20} strokeWidth={3} />
 					</button>
 					<div>
@@ -252,7 +319,11 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 					</span>
 				</div>
 
-				{error && <div className={`${page.error} ${s.error}`}>{error}</div>}
+				{storageError && <div role="alert" className={page.error}>Không lưu được bản nháp trên máy này. Đừng tải lại trang khi đang làm bài.</div>}
+				{submittedAt !== null && <div role="status" className={submitting ? s.note : page.error}>
+					{submitting ? 'Đang gửi bài…' : <>Chưa xác nhận được bài nộp. <button type="button" className={s.retry} onClick={submit}>Nộp lại</button></>}
+				</div>}
+				{error && <div role="alert" className={`${page.error} ${s.error}`}>{error}</div>}
 
 				<section className={s.layout}>
 					<article className={s.question}>
@@ -266,6 +337,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 									<button
 										type="button"
 										className={`${s.tool} ${flags[question.id] ? s.flagged : ''}`}
+										disabled={frozen}
 										onClick={() => setFlags((prev) => ({ ...prev, [question.id]: !prev[question.id] }))}
 									>
 										{flags[question.id] ? 'Bỏ đánh dấu' : 'Đánh dấu câu'}
@@ -276,7 +348,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 										{account.plan === 'pro' ? 'Hỏi trợ lý' : 'Hỏi trợ lý · PRO'}
 									</button>
 								)}
-								{evaluation && historyId.current ? (
+								{evaluation && historyId ? (
 									solutions[question.id] === undefined && (
 										<button type="button" className={`${s.tool} ${s.hint}`} onClick={solve} disabled={busy}>
 											Xem lời giải
@@ -285,7 +357,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 								) : (
 									!readOnly &&
 									!guest && (
-										<button type="button" className={`${s.tool} ${s.hint}`} onClick={hint} disabled={busy || hintLoading || hintLevel >= MAX_HINT_LEVEL}>
+										<button type="button" className={`${s.tool} ${s.hint}`} onClick={hint} disabled={busy || frozen || hintLoading || hintLevel >= MAX_HINT_LEVEL}>
 											Gợi ý ({hintLevel}/{MAX_HINT_LEVEL})
 										</button>
 									)
@@ -293,7 +365,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 							</div>
 						</div>
 
-						<div className={s.prompt}>
+						<div key={question.id} className={s.prompt}>
 							<MathText text={question.content} />
 						</div>
 
@@ -310,7 +382,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 										{shownPendingHint.error ? (
 											<>
 												{shownPendingHint.error}{' '}
-												<button type="button" className={s.retry} onClick={hint}>
+												<button type="button" className={s.retry} disabled={frozen} onClick={hint}>
 													Thử lại
 												</button>
 											</>
@@ -332,7 +404,8 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 										<button
 											key={option.label}
 											type="button"
-											disabled={readOnly || !!evaluation}
+											disabled={locked}
+											aria-pressed={answer === option.label}
 											className={`${s.option} ${tone}`}
 											onClick={() => setAnswer(option.label)}
 										>
@@ -340,7 +413,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 											<span className={s.optionCopy}>
 												<MathText text={option.content} />
 											</span>
-											{tone && <span className={s.mark}>{tone === s.wrong ? '✕' : '✓'}</span>}
+											{tone && <span className={s.mark} aria-hidden="true">{tone === s.wrong ? '✕' : '✓'}</span>}
 										</button>
 									);
 								})}
@@ -352,17 +425,17 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 								{question.parts.map((part, i) => {
 									const value = Array.isArray(answer) ? answer[i] : null;
 									const tone = evaluation ? (evaluation.part_correct[i] ? s.right : s.wrong) : '';
-									const locked = readOnly || !!evaluation;
+									const graded = readOnly || !!evaluation;
 									return (
 										<div key={part.label} className={`${s.part} ${tone}`}>
 											<div>
 												<strong>{part.label})</strong> <MathText text={part.content} />
 											</div>
 											<div className={s.truth}>
-												<button type="button" disabled={locked} className={value === true ? (locked ? s.yes : s.picked) : ''} onClick={() => setPart(i, true)}>
+												<button type="button" disabled={locked} aria-pressed={value === true} className={value === true ? (graded ? s.yes : s.picked) : ''} onClick={() => setPart(i, true)}>
 													Đúng
 												</button>
-												<button type="button" disabled={locked} className={value === false ? (locked ? s.no : s.picked) : ''} onClick={() => setPart(i, false)}>
+												<button type="button" disabled={locked} aria-pressed={value === false} className={value === false ? (graded ? s.no : s.picked) : ''} onClick={() => setPart(i, false)}>
 													Sai
 												</button>
 											</div>
@@ -376,7 +449,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 							<input
 								className={s.short}
 								value={typeof answer === 'string' ? answer : ''}
-								disabled={readOnly || !!evaluation}
+								disabled={locked}
 								onChange={(event) => setAnswer(event.target.value)}
 								placeholder="Điền đáp số của em…"
 							/>
@@ -432,7 +505,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 													: s.wrong
 												: flags[entry.id]
 													? s.flagged
-													: isAnswered(answers[entry.id])
+													: answered(entry)
 														? s.answered
 														: '';
 									return (
@@ -443,6 +516,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 								})}
 							</div>
 							<div className={s.legend}>
+								{!readOnly && missingParts > 0 && <strong>Còn {missingParts} ý đúng/sai chưa trả lời</strong>}
 								<span>
 									<i className={s.cur} />
 									Đang làm
@@ -473,9 +547,9 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 								VỀ LỊCH SỬ
 							</Link>
 						) : practice ? (
-							<Link href="/practice" className={s.submit}>
+							<button type="button" className={s.submit} disabled={busy} onClick={() => leave(true)}>
 								KẾT THÚC LUYỆN TẬP
-							</Link>
+							</button>
 						) : (
 							<button type="button" className={s.submit} disabled={busy} onClick={confirmSubmit}>
 								NỘP BÀI & CHẤM NGAY
@@ -492,14 +566,16 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 			<dialog ref={confirmationDialog} className={s.confirmDialog} aria-labelledby="exam-confirm-title" aria-describedby="exam-confirm-copy" onCancel={() => setConfirmation(null)} onClose={() => setConfirmation(null)}>
 				<div className={s.confirmIcon}>{confirmation === 'submit' ? <ChecklistIcon size={24} /> : <LogoutIcon size={24} />}</div>
 				<h2 id="exam-confirm-title">{confirmation === 'submit' ? 'Nộp bài luôn nhé?' : 'Thoát bài làm?'}</h2>
-				<p id="exam-confirm-copy">{confirmation === 'submit' ? `Em còn ${questions.length - answeredCount} câu chưa trả lời. Em có thể quay lại làm tiếp trước khi nộp.` : 'Câu trả lời hiện tại sẽ không được lưu. Em muốn tiếp tục làm bài chứ?'}</p>
+				<p id="exam-confirm-copy">{confirmation === 'submit'
+					? `Em còn ${questions.length - answeredCount} câu chưa hoàn tất.${missingParts ? ` Còn ${missingParts} ý đúng/sai chưa trả lời.` : ''} Em có thể quay lại làm tiếp trước khi nộp.`
+					: 'Thoát bài sẽ xóa bản nháp trên máy này. Em muốn tiếp tục làm bài chứ?'}</p>
 				<div className={s.confirmActions}>
 					<button type="button" className={s.primary} autoFocus onClick={() => setConfirmation(null)}>Làm tiếp</button>
 					<button type="button" className={s.secondary} disabled={busy} onClick={() => {
 						const action = confirmation;
 						setConfirmation(null);
 						if (action === 'submit') submit();
-						else if (action === 'leave') router.back();
+						else if (action) exit(action === 'end');
 					}}>{confirmation === 'submit' ? 'Nộp bài' : 'Thoát bài'}</button>
 				</div>
 			</dialog>

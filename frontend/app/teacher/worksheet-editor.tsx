@@ -19,6 +19,8 @@ export type Worksheet = {
 	count: number;
 	questions?: Question[];
 	file?: File;
+	warnings?: string[];
+	pagesRead?: number;
 };
 
 type Props = {
@@ -111,7 +113,10 @@ export function WorksheetEditor(props: Props) {
 		setError('');
 		try {
 			const exam = await readWorksheet(file, provider, controller.signal);
-			setSource({ file, title: exam.title, duration: exam.duration_minutes, count: exam.total_questions, questions: exam.questions.map(toQuestion) });
+			setSource({
+				file, title: exam.title, duration: exam.duration_minutes, count: exam.total_questions,
+				questions: exam.questions.map(toQuestion), warnings: exam.warnings, pagesRead: exam.pages_read,
+			});
 		} catch (failure) {
 			if (controller.signal.aborted) return;
 			setFailed(file);
@@ -203,6 +208,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	const answers = useRef<Partial<Record<Question['type'], Question>>>({});
 	const paneSwitch = useRef<HTMLDivElement>(null);
 	const questionText = useRef<HTMLTextAreaElement>(null);
+	const draftActions = useRef<HTMLDivElement>(null);
 	const question = draft?.item ?? questions[active];
 	const dirty = !!draft || questions !== sheet.questions || title !== sheet.title || duration !== String(sheet.duration);
 
@@ -227,7 +233,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	function canLeaveDraft() {
 		if (!draft || draft.item === draft.original) return true;
 		pane(false);
-		notify('Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy.');
+		draftActions.current?.scrollIntoView({ block: 'nearest' });
 		return false;
 	}
 
@@ -275,7 +281,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 
 	function submit(previewOnly: boolean) {
 		pane(false);
-		if (draft) return notify('Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy.');
+		if (draft) return draftActions.current?.scrollIntoView({ block: 'nearest' });
 		if (!title.trim()) return notify('Nhập tên đề.');
 		if (!Number.isInteger(Number(duration)) || Number(duration) < 1) return notify('Nhập thời gian theo số phút nguyên dương.');
 		if (!questions.length) return notify('Thêm ít nhất một câu vào đề.');
@@ -306,6 +312,12 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 					<button className={`${s.btn} ${s.primary}`} onClick={() => submit(false)}>Lưu và chọn đề <Icon name="arrow" /></button>
 				</div>
 			</div>
+			{!!sheet.warnings?.length && (
+				<div className={s.ocrWarning} role="alert">
+					<strong>Đã tách {sheet.count} câu{sheet.pagesRead ? ` từ ${sheet.pagesRead} trang` : ''}. Hãy đối chiếu với bản gốc trước khi lưu.</strong>
+					{sheet.warnings.map(warning => <p key={warning}>{warning}</p>)}
+				</div>
+			)}
 			<div className={`${s.group} ${s.paneSwitch}`} ref={paneSwitch}>
 				<button aria-pressed={!showBank} onClick={() => pane(false)}>Đề đang soạn</button>
 				<button aria-pressed={showBank} onClick={() => pane(true)}>Kho câu hỏi</button>
@@ -393,7 +405,8 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 									</div>
 								)}
 							</div>
-							<div className={`${s.between} ${s.bottomEdit}`}>
+							<div className={`${s.between} ${s.bottomEdit}`} ref={draftActions}>
+								{draft && <small>Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy trước khi lưu đề.</small>}
 								<button className={s.btn} onClick={storeQuestion}><Icon name="book" /> Lưu vào kho</button>
 								{draft && <button className={`${s.btn} ${s.primary}`} onClick={() => {
 									if (!validQuestion(question)) return notify('Nhập đủ nội dung, phương án và đáp án trước khi thêm.');

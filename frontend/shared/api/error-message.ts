@@ -10,6 +10,11 @@ type ApiErrorResponse = {
 };
 
 export function getApiErrorMessage(error: unknown, fallback: string) {
+	if ((error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) || (isAxiosError(error) && error.code === 'ERR_NETWORK')) {
+		return 'Không kết nối được. Em kiểm tra mạng rồi thử lại nhé.';
+	}
+	if (error instanceof TypeError) return fallback;
+
 	if (typeof error === 'object' && error !== null && 'response' in error) {
 		const data = (error as ApiErrorResponse).response?.data;
 		const raw = data?.message ?? data?.detail;
