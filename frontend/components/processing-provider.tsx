@@ -2,8 +2,9 @@
 
 import { useAuth } from '@clerk/nextjs';
 import { isAxiosError } from 'axios';
+import { useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { clearAttempt, readPending, saveSession } from '@/lib/pending';
+import { clearAttempt, gradingKeyFor, readPending, saveSession } from '@/lib/pending';
 import { pendingSources } from '@/lib/processing';
 import { questResultHref } from '@/lib/quest';
 import { useAccount } from './account-provider';
@@ -49,6 +50,7 @@ const pause = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
 });
 
 export function ProcessingProvider({ children }: { children: ReactNode }) {
+	const router = useRouter();
 	const { isLoaded, isSignedIn, userId } = useAuth();
 	const { account, loading, reload } = useAccount();
 	const enabled = !!isLoaded && (!!isSignedIn || MOCK_ACCOUNT) && !loading && account.role !== 'teacher';
@@ -66,7 +68,7 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 	const generation = useRef(0);
 	const latestRequest = useRef(0);
 	const failed = useRef<Submission | null>(null);
-	const gradingKey = `grading:${userId ?? 'guest'}`;
+	const gradingKey = gradingKeyFor(userId);
 
 	async function read(signal: AbortSignal) {
 		const request = ++latestRequest.current;
@@ -177,6 +179,13 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 					navigate?.();
 					navigate = undefined;
 				}
+			}).catch(async failure => {
+				if (!isAxiosError(failure) || failure.response?.status !== 409) throw failure;
+				// Another tab may have submitted different answers for this attempt.
+				const recorded = await pollGrading(body).catch(() => null);
+				if (!recorded) throw failure;
+				navigate = () => router.replace(`/history/${encodeURIComponent(recorded.history_id)}`);
+				return recorded;
 			});
 			if (owner === generation.current) {
 				clearAttempt(draftKey, body.attempt_id);

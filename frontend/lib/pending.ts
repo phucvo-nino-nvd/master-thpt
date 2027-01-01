@@ -1,5 +1,6 @@
 export const ANSWERS_KEY = 'onboarding-answers';
 export const ATTEMPT_KEY = 'onboarding-attempt';
+export const gradingKeyFor = (userId?: string | null) => `grading:${userId ?? 'guest'}`;
 
 // Keep failed writes available during client-side navigation in this tab.
 const unsaved = new Map<string, unknown>();
@@ -30,4 +31,12 @@ export function saveSession(key: string, value: unknown) {
 
 export function clearAttempt(key: string, attemptId: string) {
 	if (readPending<{ attemptId: string }>(key, 'sessionStorage')?.attemptId === attemptId) saveSession(key, null);
+}
+
+// Grading can finish and clear session storage before the paper has loaded.
+export function gradingDraft<T extends { attemptId: string }>(userId?: string | null) {
+	const pending = readPending<{ draftKey: string; body: { attempt_id: string } }>(gradingKeyFor(userId), 'sessionStorage');
+	if (!pending?.draftKey || !pending.body?.attempt_id) return;
+	const draft = readPending<T>(pending.draftKey, 'sessionStorage');
+	if (draft?.attemptId === pending.body.attempt_id) return { key: pending.draftKey, draft };
 }

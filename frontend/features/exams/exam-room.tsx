@@ -53,8 +53,11 @@ function optionTone(question: ExamQuestion, label: string, answer: AnswerValue |
 	return !evaluation.correct && label === question.answer ? s.right : '';
 }
 
-type ExamRoomProps = { exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number };
-type ExamDraft = {
+type ExamRoomProps = {
+	exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number;
+	opening?: { key: string; draft: ExamDraft };
+};
+export type ExamDraft = {
 	attemptId: string;
 	questions?: ExamQuestion[];
 	startedAt: number;
@@ -68,7 +71,7 @@ type ExamDraft = {
 	pendingHint?: string;
 };
 
-export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
+export function ExamRoom({ exam, mode, review, retake, limit: questionLimit, opening }: ExamRoomProps) {
 	const router = useRouter();
 	const { account, reload } = useAccount();
 	const { submit: submitExam, submitting, savedAttempt, href, discard } = useProcessing();
@@ -81,7 +84,8 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const draftKey = `exam:${userId ?? 'guest'}:${mode}:${exam.exam_id}:${!!retake}:${scope}`;
 	const [draft] = useState(() => {
 		if (readOnly) return null;
-		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage');
+		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage') ??
+			(opening?.key === draftKey && opening.draft.attemptId === savedAttempt ? opening.draft : null);
 		return saved?.attemptId && Number.isFinite(saved.startedAt) && (saved.questions ?? exam.questions)[saved.index] ? saved : null;
 	});
 	const questions = draft?.questions ?? exam.questions;
