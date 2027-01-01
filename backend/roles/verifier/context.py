@@ -25,10 +25,12 @@ Keep the reviewed decision unless it is wrong. Overturn it when:
 - the feedback names a mistake the student did not make, or states a wrong result.
 
 Rules:
-- You have a calculator that evaluates sympy expressions exactly, and your first action is one
-  call on the value that decides this question. Call it again for any other value that matters,
-  including whether two forms are equal, which is their difference being 0. What it returns
-  outranks the reviewed decision and your own arithmetic.
+- First use the calculator to check the claim that decides the verdict.
+- Check one quantity per call with a self-contained SymPy expression. For multiple values,
+  make separate calls. Use SymPy functions with their documented arguments. Avoid Python
+  built-ins, loops and comprehensions.
+- A valid result takes precedence over the reviewed decision and your arithmetic. If a call
+  fails or leaves the claim unresolved, retry with a simpler expression before deciding.
 - Solve the question yourself before agreeing with the decision under review.
 - Judge the mathematics of the verdict and the truth of the feedback, never its style or tone.
 - Read the reviewed feedback as a claim about the student's work and check that claim.
