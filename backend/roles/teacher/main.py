@@ -11,7 +11,7 @@ from common.schema import Evaluation
 from common.utils import chat_model
 from knowledge.bank.main import Item
 from .context import CHAT_CONTEXT, EVALUATE_CONTEXT, HINT_CONTEXT, HINT_LEVELS, SOLUTION_CONTEXT
-from .rubric import answer_of, apply_rubric, settled
+from .rubric import answer_of, apply_rubric, matches_key, settled
 from .schema import ChatMessage
 
 
@@ -19,8 +19,10 @@ TEACHER_MODEL = os.getenv("OPENROUTER_TEACHER_MODEL")
 MAX_HINT_LEVEL = len(HINT_LEVELS)
 HINT_CHOICE = re.compile(
     r"\b(?:đáp án|đáp số|phương án|kết quả là|"
-    r"(?:chọn|khoanh|tích|đánh dấu|câu|ý|mục|ô|lựa chọn)\W+"
-    r"(?:(?:vào|là)\W+)?(?:thứ|đầu|cuối|[a-d]|\d+)|"
+    r"(?:chọn|khoanh|tích|đánh dấu|chốt|câu|ý|mục|ô|lựa chọn)\W+"
+    r"(?:(?:ngay|luôn|vào|là|ở)\W+){0,2}"
+    r"(?:(?:vị\s+trí|chữ\s+cái)\W+)?(?:thứ|đầu|cuối|[a-d]|\d+|số\W+(?:một|hai|ba|bốn|tư|\d+))|"
+    r"lấy\W+(?:(?:ngay|luôn)\W+)?[a-d](?=(?:\W+(?:nhé|đi|thôi))?\W*$)|"
     r"(?:câu|ý|mục|ô|lựa chọn)\W+(?:số|nhất|một|hai|ba|bốn|tư)|"
     r"[a-d]\W+(?:là\s+)?(?:đúng|sai))\b", re.IGNORECASE,
 )
@@ -197,6 +199,34 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
     )
 
 
+def reveals_answer(item: Item, hint: str) -> bool:
+    key = answer_of(item)
+    if not key:
+        return False
+    if isinstance(key, list):
+        verdicts = r"\W*".join("Đ" if correct else "S" for correct in key)
+        return bool(re.search(rf"\b{verdicts}\b", hint, re.I))
+    if item.type == "multiple_choice":
+        if hint.strip(" *$.!?").upper() == key:
+            return True
+        key = next((o.content for o in item.options if o.label == key), "")
+
+    def compact(text: str) -> str:
+        value = "".join(text.split()).replace("$", "").replace(r"\dfrac", r"\frac")
+        return re.sub(r"\^\{(\d+)\}", r"^\1", value).rstrip(".!?")
+
+    key = re.sub(r"^[a-zA-Z]=", "", compact(key))
+    if not key:
+        return False
+    if re.fullmatch(r"[+-]?\d+(?:[.,]\d+)?", key):
+        values = re.findall(
+            r"(?:^|=|\b(?:là|bằng|được|ra|có)\s+)\s*\$*([+-]?\d+(?:[.,]\d+)?)\$*(?=\s*(?:[.,;!?](?!\d)|$))",
+            hint, re.I,
+        )
+        return any(matches_key(key, value) for value in values)
+    return key in compact(hint)
+
+
 @traceable(name="[TEACHER]: Give hint")
 def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None] = "", previous_hint: str = "") -> Iterator[dict]:
     level = min(max(level, 1), MAX_HINT_LEVEL)
@@ -204,7 +234,11 @@ def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None
     hint = restore_latex((hinter().invoke(prompt) or {}).get("hint", "")).strip()
     if not hint:
         raise RuntimeError("Chưa nhận được gợi ý. Em thử lại nhé.")
-    unsafe = HINT_CHOICE.search(hint) or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
+    unsafe = (
+        HINT_CHOICE.search(hint)
+        or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
+        or reveals_answer(item, hint)
+    )
     if level == 1:
         fallback = "Em hãy xác định đại lượng đề yêu cầu và quy tắc liên hệ nó với dữ kiện đã cho."
     else:
