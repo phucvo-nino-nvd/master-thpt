@@ -7,7 +7,7 @@ import json
 
 from history.db import get_connection, init_db
 from history.main import runs_of
-from roles.learner.service import knowledge_of, passed, quest_groups
+from roles.learner.service import knowledge_of, quest_groups, run_passed
 from .schema import Account, AccountSettings, AccountUpdate, ActivityDay, DailyTask
 
 
@@ -30,7 +30,7 @@ def cups_of(user_id: str) -> int:
     runs = [run for run in runs_of(user_id=user_id) if run["mode"] == "checkpoint" and run["exam_id"] in stage_ids]
     knowledge = knowledge_of(sorted({answer["question_id"] for run in runs for answer in run["answers"]}))
 
-    return len({run["exam_id"] for run in runs if passed(run["answers"], knowledge)})
+    return len({run["exam_id"] for run in runs if run_passed(run, knowledge)})
 
 
 def profile_of(user_id: str) -> AccountUpdate:

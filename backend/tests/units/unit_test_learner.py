@@ -446,7 +446,6 @@ def test_placement_asks_one_question_per_station_in_path_order(quest_book, monke
 
     test = service.quest_test("placement:12", [])
     assert test["question_ids"] == ["A1", "B1", "C1", "D1", "E1", "H1"]
-    assert test["stations"] == {"A1": "A", "B1": "B", "C1": "C", "D1": "D", "E1": "E", "H1": "H"}
 
     monkeypatch.setattr(service, "PLACEMENT_QUESTIONS", 3)
     assert service.quest_test("placement:12", [])["question_ids"] == ["A1", "B1", "C1"]
@@ -625,3 +624,51 @@ def test_lacking_concept_crawls_any_year(learner_db):
     add_mapping("Q000", "DAO_HAM")
 
     assert [request.year for request in crawl_requests(set(), [], "đạo hàm")] == [None]
+
+
+# The guest paper of b6a5004, answered before placement results were saved.
+EARLIER_PAPER = [
+    "00493b9d-35e2-57c4-8df8-8b827516dc9f",
+    "578c0e59-3d0a-526d-ba9d-a32bdc3e4137",
+    "65eb1c1b-4a4e-5549-b31d-d46f599775f1",
+    "3b8dc3e6-da38-54eb-b698-a62ed12cd71e",
+    "fec6c129-8b45-5fb8-be29-57e11e7d683c",
+    "f0736a66-c3a2-586d-a298-0bc322e971ba",
+    "00f89dcb-c836-59b2-9efc-7db7ff4d18a1",
+    "3f451620-6248-509e-85ea-a8c97311659a",
+    "7bd014e1-c047-5742-a4fb-38dcc392bc61",
+    "025e2f87-3925-5df9-8ac7-b2a22fe80d87",
+    "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8",
+]
+
+
+def paper_run(question_ids, wrong=()):
+    return {
+        "mode": "placement", "exam_id": "placement:12",
+        "answers": [{"question_id": qid, "correct": qid not in wrong} for qid in question_ids],
+    }
+
+
+def test_earlier_placement_keeps_its_station_after_the_bank_changed():
+    assert service.quest([paper_run(EARLIER_PAPER)])["current"] == "toan-12-tap-1:0006"
+    assert service.quest([paper_run(EARLIER_PAPER, EARLIER_PAPER[2:3])])["current"] == "toan-12-tap-1:0003"
+
+
+def test_earlier_runs_keep_their_result_after_links_changed():
+    question, concepts = next((q, k) for q, k in service.earlier_path()["links"].items() if k and not set(k) <= set(service.knowledge_of([q]).get(q, [])))
+    others = [q for q, links in service.earlier_path()["links"].items() if not set(links) & set(concepts)][:6]
+    answers = [{"question_id": question, "correct": 0}, *({"question_id": q, "correct": 1} for q in others)]
+    now = service.knowledge_of([question, *others])
+    earlier = {"mode": "skip", "exam_id": "skip:x", "answers": answers}
+    assert not service.run_passed(earlier, now)
+    assert service.run_passed({**earlier, "outcome": "passed"}, now)
+    assert not service.run_passed({**earlier, "outcome": "failed"}, {})
+
+
+def test_outcome_is_saved_from_the_paper_the_student_answered():
+    assert service.outcome_of("placement", paper_run(EARLIER_PAPER)["answers"]) == "toan-12-tap-1:0006"
+    paper = paper_run(service.quest_test("placement:12", [])["question_ids"])
+    assert service.outcome_of("placement", paper["answers"]) == ""
+    assert service.outcome_of("practice", paper["answers"]) is None
+    assert service.quest([{**paper, "outcome": "toan-12-tap-1:0004"}])["current"] == "toan-12-tap-1:0004"
+    assert service.quest([{**paper, "outcome": ""}])["current"] is None

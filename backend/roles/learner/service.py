@@ -4,7 +4,9 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from dotenv import load_dotenv
 from fsrs import Card, Rating, Scheduler
+from functools import lru_cache
 from itertools import groupby
+from pathlib import Path
 from typing import Any
 
 import os
@@ -12,7 +14,7 @@ import random
 import re
 
 from roles.crawler.schema import CrawlerRequest
-from common.utils import normalized
+from common.utils import load_json, normalized
 from knowledge.bank.main import SECTIONS, Item, load_items
 from knowledge.graph.chunk import load_chunks
 from knowledge.graph.convert import load_graph, node_map
@@ -47,6 +49,7 @@ STATION_PASS_RATE = float(os.getenv("STATION_PASS_RATE", "0.8"))
 OBSTACLE_QUESTIONS = int(os.getenv("OBSTACLE_QUESTIONS", "6"))
 SKIP_QUESTIONS = int(os.getenv("SKIP_QUESTIONS", "15"))
 GRADE = 12
+PATH_MODES = ("placement", "checkpoint", "obstacle", "skip")
 SCHEDULER = Scheduler(
     desired_retention=float(os.getenv("REVIEW_RETENTION", "0.9")),
     learning_steps=(),
@@ -481,6 +484,23 @@ def passed(answers: Sequence[Mapping], knowledge_by_question: Mapping[str, list[
     return all(known.values())
 
 
+@lru_cache(maxsize=1)
+def earlier_path() -> dict:
+    """Stations, links and placement papers from before outcomes were saved. Never regenerate this file."""
+    return load_json(Path(__file__).with_name("earlier_path.json"))
+
+
+def links_for(run: Mapping, knowledge_by_question: Mapping[str, list[str]]) -> Mapping[str, list[str]]:
+    saved = run.get("outcome") is not None or run["mode"] not in PATH_MODES
+    return knowledge_by_question if saved else {**knowledge_by_question, **earlier_path()["links"]}
+
+
+def run_passed(run: Mapping, knowledge_by_question: Mapping[str, list[str]]) -> bool:
+    if run.get("outcome") is not None:
+        return run["outcome"] == "passed"
+    return passed(run["answers"], links_for(run, knowledge_by_question))
+
+
 def pick_questions(
     groups: Sequence[Sequence[str]],
     limit: int,
@@ -566,14 +586,15 @@ def obstacle_of(
 
     chain = trail[attempts[-1]:]
 
-    if any(passed(run["answers"], knowledge_by_question) for run in chain):
+    if any(run_passed(run, knowledge_by_question) for run in chain):
         return None, []
 
+    links = links_for(chain[-1], knowledge_by_question)
     wrong = {
         knowledge_id
         for answer in chain[-1]["answers"]
         if not answer["correct"]
-        for knowledge_id in knowledge_by_question.get(answer["question_id"], [])
+        for knowledge_id in links.get(answer["question_id"], [])
     }
     targets = set()
 
@@ -602,24 +623,25 @@ def obstacle_of(
 def skip_review(runs: Sequence[Mapping], knowledge_by_question: Mapping[str, list[str]]) -> list[str]:
     skips = [position for position, run in enumerate(runs) if run["mode"] == "skip"]
 
-    if not skips or passed(runs[skips[-1]]["answers"], knowledge_by_question):
+    if not skips or run_passed(runs[skips[-1]], knowledge_by_question):
         return []
 
-    def concepts(answers, correct):
+    def concepts(run, correct):
+        links = links_for(run, knowledge_by_question)
         return {
             knowledge_id
-            for answer in answers
+            for answer in run["answers"]
             if bool(answer["correct"]) == correct
-            for knowledge_id in knowledge_by_question.get(answer["question_id"], [])
+            for knowledge_id in links.get(answer["question_id"], [])
         }
 
     fixed = {
         knowledge_id
         for run in runs[skips[-1] + 1:]
-        for knowledge_id in concepts(run["answers"], True)
+        for knowledge_id in concepts(run, True)
     }
 
-    return sorted(concepts(runs[skips[-1]]["answers"], False) - fixed)
+    return sorted(concepts(runs[skips[-1]], False) - fixed)
 
 
 def placement_runs(runs: Sequence[Mapping]) -> list[Mapping]:
@@ -627,6 +649,51 @@ def placement_runs(runs: Sequence[Mapping]) -> list[Mapping]:
     resets = [position for position, run in enumerate(placements) if run["exam_id"] == "reset"]
 
     return placements[resets[-1] + 1:] if resets else placements
+
+
+def first_unpassed(
+    answers: Sequence[Mapping],
+    stations: Mapping[str, Sequence[str]],
+    knowledge_by_question: Mapping[str, list[str]],
+) -> str:
+    return next((
+        station_id
+        for station_id, questions in stations.items()
+        if questions
+        and not passed([answer for answer in answers if answer["question_id"] in questions], knowledge_by_question)
+    ), "")
+
+
+def outcome_of(mode: str, answers: Sequence[Mapping]) -> str | None:
+    """What a finished run on the learning path leads to, saved with it because the bank keeps changing.
+
+    A placement gives its start station, or "" past the last one. Other runs are "passed" or "failed".
+    """
+    if mode not in PATH_MODES:
+        return None
+
+    question_ids = sorted({answer["question_id"] for answer in answers})
+    earlier = earlier_path()
+
+    # A guest can sign up long after answering, so the paper itself tells which bank it came from.
+    if mode == "placement" and question_ids in earlier["papers"]:
+        return first_unpassed(answers, earlier["stations"], earlier["links"])
+
+    knowledge_by_question = knowledge_of(question_ids)
+    if mode != "placement":
+        return "passed" if passed(answers, knowledge_by_question) else "failed"
+
+    path, groups = quest_groups()
+    keyed = keyed_questions()
+    return first_unpassed(
+        answers,
+        {
+            station["id"]: station_questions(keyed_only(groups[station["id"]], keyed))
+            for stage in path
+            for station in stage["stations"]
+        },
+        knowledge_by_question,
+    )
 
 
 def placement_of(
@@ -651,15 +718,20 @@ def placement_of(
 
     if probes:
         answers = probes[-1]["answers"]
-        failed = (
-            position
-            for position in probeable
-            if not passed(
-                [answer for answer in answers if answer["question_id"] in station_questions(groups[stations[position]["id"]])],
+        earlier = earlier_path()
+
+        if probes[-1].get("outcome") is not None:
+            station_id = probes[-1]["outcome"]
+        elif {answer["question_id"] for answer in answers} <= set(earlier["askable"]):
+            station_id = first_unpassed(answers, earlier["stations"], links_for(probes[-1], knowledge_by_question))
+        else:
+            station_id = first_unpassed(
+                answers, {stations[position]["id"]: station_questions(groups[stations[position]["id"]]) for position in probeable},
                 knowledge_by_question,
             )
-        )
-        return {"done": True, "grade": grade, "probe": None, "start": next(failed, in_grade[-1] + 1)}
+
+        start = next((position for position in in_grade if stations[position]["id"] == station_id), in_grade[-1] + 1)
+        return {"done": True, "grade": grade, "probe": None, "start": start}
 
     if probeable:
         return {"done": False, "grade": grade, "probe": f"placement:{grade}", "start": -1}
@@ -685,7 +757,7 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
     won = {
         run["exam_id"]
         for run in runs
-        if run["mode"] == "checkpoint" and passed(run["answers"], knowledge_by_question)
+        if run["mode"] == "checkpoint" and run_passed(run, knowledge_by_question)
     }
     order = {station["id"]: position for position, station in enumerate(stations)}
     start = max([placement["start"], *(
@@ -693,7 +765,7 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
         for stage in path
         for run in runs
         if (run["mode"], run["exam_id"]) == ("skip", f"skip:{stage['id']}")
-        and passed(run["answers"], knowledge_by_question)
+        and run_passed(run, knowledge_by_question)
     )])
     current = None
     obstacle = None
@@ -784,23 +856,19 @@ def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None
 
     if not placement["done"]:
         queues = [
-            (station["name"], queue)
+            queue
             for stage in path
             for station in stage["stations"]
             if station["grade"] == placement["grade"]
             and (queue := station_questions(keyed_only(groups[station["id"]], keyed)))
         ]
-        picked = pick_questions([queue for _, queue in queues], min(PLACEMENT_QUESTIONS, len(queues)), last_seen)
+        picked = pick_questions(queues, min(PLACEMENT_QUESTIONS, len(queues)), last_seen)
 
         return {
             "id": item_id,
             "name": "Bài xác định trình độ",
             "grade": placement["grade"],
             "question_ids": picked,
-            "stations": {
-                question_id: next(name for name, queue in queues if question_id in queue)
-                for question_id in picked
-            },
         }
 
     guest_station = path[0]["stations"][0]["id"]

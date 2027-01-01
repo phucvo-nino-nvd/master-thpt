@@ -266,8 +266,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 			}
 			clearDraft();
 			const wrong = questions.filter((entry, i) => !isCorrect(entry, body.answers[i].student_answer));
-			const start = mode === 'placement' ? `&start=${encodeURIComponent(wrong[0]?.station ?? '')}` : '';
-			router.push(`/onboarding?step=streak&correct=${questions.length - wrong.length}&total=${questions.length}${start}`);
+			router.push(`/onboarding?step=streak&correct=${questions.length - wrong.length}&total=${questions.length}`);
 			return;
 		}
 		sending.current = true;

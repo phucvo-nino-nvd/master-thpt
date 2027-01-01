@@ -46,6 +46,7 @@ def init_db() -> None:
                 mode TEXT NOT NULL,
                 duration_seconds INTEGER,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                outcome TEXT,
 
                 CHECK (mode IN ('exam', 'practice', 'placement', 'checkpoint', 'obstacle', 'review', 'skip'))
             );
@@ -102,12 +103,13 @@ def init_db() -> None:
             """
         )
 
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}
-        if "max_score" not in columns:
-            conn.execute("BEGIN IMMEDIATE")
-            columns = {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}
-            if "max_score" not in columns:
-                conn.execute("ALTER TABLE history_question ADD COLUMN max_score REAL")
+        added = [("history_question", "max_score", "REAL"), ("history", "outcome", "TEXT")]
+        for table, column, kind in added:
+            if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
+                conn.execute("BEGIN IMMEDIATE")
+                if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                conn.commit()
 
 
 @cache

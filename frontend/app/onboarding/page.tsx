@@ -310,15 +310,13 @@ export default function OnboardingPage() {
 							</div>
 						</div>
 						<div className={q.modalKicker}>{plan.start === 'path' ? `TRẠM 1 · ${pathPassed ? 'XONG' : 'CHƯA QUA'}` : 'BÀI XÁC ĐỊNH TRÌNH ĐỘ'}</div>
-						<h2 className={q.modalTitle}>{plan.start === 'path' ? (pathPassed ? 'Qua trạm rồi nè!' : 'Suýt qua rồi!') : 'Xếp trạm xong rồi!'}</h2>
+						<h2 className={q.modalTitle}>{plan.start === 'path' ? (pathPassed ? 'Qua trạm rồi nè!' : 'Suýt qua rồi!') : 'Làm bài xong rồi!'}</h2>
 						<p className={q.modalCopy}>
 							{plan.start === 'path'
 								? pathPassed
 									? 'Trạm 1: qua rồi. Trạm 2 mở khoá rồi.'
 									: `Cần đúng ${Math.ceil(STATION_PASS_RATE * total)}/${total} để qua Trạm 1. Làm lại sau nha.`
-								: searchParams.start
-									? <>Bắt đầu từ: <MathInline text={searchParams.start} /></>
-									: 'Vượt cả khối rồi!'}
+								: 'Em tạo hồ sơ để mình xếp trạm bắt đầu nha.'}
 						</p>
 						<div className={q.tiles}>
 							<div className={q.tile}>

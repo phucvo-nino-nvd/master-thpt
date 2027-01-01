@@ -98,6 +98,7 @@ def start_history(
     user_id: str | None = None,
     history_id: str | None = None,
     answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
+    outcome: str | None = None,
 ) -> HistoryCreated:
     init_db()
 
@@ -106,10 +107,10 @@ def start_history(
     with get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO history (id, user_id, exam_id, mode, duration_seconds)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO history (id, user_id, exam_id, mode, duration_seconds, outcome)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (history_id, user_id or "", exam_id, mode, duration_seconds),
+            (history_id, user_id or "", exam_id, mode, duration_seconds, outcome),
         )
         for question_id, answer, evaluation, maximum in answers:
             save_answer(history_id, question_id, answer, evaluation, max_score=maximum, connection=conn)
@@ -263,6 +264,7 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
                 history.id,
                 history.mode,
                 history.exam_id,
+                history.outcome,
                 history_question.question_id,
                 history_question.correct,
                 history_question.answered_at
@@ -281,7 +283,7 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
     for row in rows:
         run = runs.setdefault(
             row["id"],
-            {"mode": row["mode"], "exam_id": row["exam_id"], "answers": []},
+            {"mode": row["mode"], "exam_id": row["exam_id"], "outcome": row["outcome"], "answers": []},
         )
 
         if row["question_id"] is not None:

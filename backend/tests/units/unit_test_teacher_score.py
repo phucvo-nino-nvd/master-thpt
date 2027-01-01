@@ -271,3 +271,16 @@ def test_concurrent_initialization_migrates_old_database_once(tmp_path, monkeypa
 def test_restore_latex_recovers_unescaped_json_backslashes():
     broken = '$\x0crac{1}{2} \times 3 \neq x$, \x08eta \rightarrow\nĐúng.\r\nHết'
     assert teacher.restore_latex(broken) == '$\\frac{1}{2} \\times 3 \\neq x$, \\beta \\rightarrow\nĐúng.\r\nHết'
+
+
+@pytest.mark.parametrize('mode, outcome', [('placement', 'station-6'), ('checkpoint', 'passed'), ('exam', None)])
+def test_submitted_run_keeps_its_outcome(history_db, monkeypatch, mode, outcome):
+    from api import router
+    from api.schema import Submission, SubmitRequest
+
+    monkeypatch.setattr(router, 'outcome_of', lambda kind, answers: outcome if (kind, answers) == (mode, [{'question_id': '1', 'correct': True}]) else 'wrong')
+    body = SubmitRequest(exam_id='paper', mode=mode, answers=[Submission(question_id='1', student_answer='A')])
+    evaluation = Evaluation(score=.25, correct=True, feedback='A')
+    router.recorded(body, [{'item': item('1'), 'student_answer': 'A'}], {'final_evaluations': [evaluation]}, 'student')
+    run, = history.runs_of(user_id='student')
+    assert (run['mode'], run['outcome'], len(run['answers'])) == (mode, outcome, 1)

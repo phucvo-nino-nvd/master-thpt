@@ -32,7 +32,7 @@ import time
 
 from roles.learner.main import diagnose_transcripts
 from roles.learner.schema import DiagnosisRequest
-from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
+from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, outcome_of, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
 from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
 from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
@@ -290,8 +290,11 @@ def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_
             (entry["item"].id, entry["student_answer"], evaluation, maximum_score(entry["item"]))
             for entry, evaluation in zip(submissions, state["final_evaluations"], strict=True)
         ),
+        outcome=outcome_of(request.mode, [
+            {"question_id": entry["item"].id, "correct": evaluation.correct}
+            for entry, evaluation in zip(submissions, state["final_evaluations"])
+        ]),
     )
-
     return SubmitResponse(
         exam_id=request.exam_id,
         history_id=created.history_id,
