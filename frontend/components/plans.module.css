@@ -41,6 +41,7 @@
 
 .price {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 6px;
 	margin-top: 10px;
@@ -49,6 +50,7 @@
 }
 
 .price small {
+	white-space: nowrap;
 	color: #a7abc0;
 	font: 700 14px var(--sans);
 	letter-spacing: 0;
