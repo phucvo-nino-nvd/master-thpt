@@ -8,8 +8,7 @@ import { useAccount } from '@/components/account-provider';
 import { useProcessing } from '@/components/processing-provider';
 import { CheckIcon, ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
-import { ATTEMPT_KEY, readPending, saveSession, writePending } from '@/lib/pending';
-import { questResultHref } from '@/lib/quest';
+import { ATTEMPT_KEY, clearAttempt, readPending, saveSession, writePending } from '@/lib/pending';
 import {
 	Evaluation,
 	Exam,
@@ -23,6 +22,7 @@ import {
 	checkQuestion,
 	createHistory,
 	diagnose,
+	getHistory,
 	transcribe,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
@@ -65,12 +65,13 @@ type ExamDraft = {
 	checked: Record<string, Evaluation>;
 	flags: Record<string, boolean>;
 	hints: Record<string, string[]>;
+	pendingHint?: string;
 };
 
 export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
 	const router = useRouter();
 	const { account, reload } = useAccount();
-	const { submit: submitExam, submitting } = useProcessing();
+	const { submit: submitExam, submitting, savedAttempt, href, discard } = useProcessing();
 	const { isSignedIn, userId } = useAuth();
 	const guest = !isSignedIn && !MOCK_ACCOUNT;
 	const readOnly = !!review;
@@ -98,7 +99,9 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	);
 	const [flags, setFlags] = useState<ExamDraft['flags']>(draft?.flags ?? {});
 	const [hints, setHints] = useState<ExamDraft['hints']>(draft?.hints ?? {});
-	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(null);
+	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(() =>
+		draft?.pendingHint ? { id: draft.pendingHint, text: '', error: 'Gợi ý bị gián đoạn. Em thử lại ở mức này nhé.' } : null,
+	);
 	const [solutions, setSolutions] = useState<Record<string, string>>({});
 	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
 	const [notes, setNotes] = useState<Record<string, VoiceNote | undefined>>({});
@@ -106,6 +109,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [working, setWorking] = useState<string | null>(null);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [storageError, setStorageError] = useState(false);
+	const [submitError, setSubmitError] = useState('');
 	const [confirmation, setConfirmation] = useState<'leave' | 'end' | 'submit' | null>(null);
 	const confirmationDialog = useRef<HTMLDialogElement>(null);
 	const article = useRef<HTMLElement>(null);
@@ -123,32 +127,45 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const remaining = limit ? Math.max(0, limit - elapsed) : null;
 	const expired = !readOnly && !practice && remaining === 0;
 	const frozen = submittedAt !== null || expired;
-	const busy = !!working || (frozen && submitting);
+	const saved = savedAttempt === attemptId;
+	const busy = !!working || (!readOnly && !practice && submitting);
 	const locked = readOnly || !!evaluation || working === question.id || frozen;
 	const error = errors[question.id];
 	const answered = (entry: ExamQuestion) => isAnswered(answers[entry.id], entry.type === 'true_false' ? entry.parts.length : 0);
 	const answeredCount = questions.filter(answered).length;
-	const missingParts = questions.reduce((total, entry) => {
-		if (entry.type !== 'true_false') return total;
+	const missing = (entry: ExamQuestion) => {
+		if (entry.type !== 'true_false') return 0;
 		const value = answers[entry.id];
-		return total + entry.parts.length - (Array.isArray(value) ? value.filter(part => part !== null).length : 0);
-	}, 0);
+		return entry.parts.length - (Array.isArray(value) ? value.filter(part => typeof part === 'boolean').length : 0);
+	};
+	const missingParts = questions.reduce((total, entry) => total + missing(entry), 0);
 	const hintLevel = hints[question.id]?.length ?? 0;
 	const hintLoading = !!pendingHint && !pendingHint.error;
 	const shownPendingHint = pendingHint?.id === question.id ? pendingHint : null;
 
 	useEffect(() => {
-		if (readOnly || closed.current) return;
+		if (readOnly || saved || closed.current) return;
 		const current: ExamDraft = {
 			attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints,
+			pendingHint: pendingHint?.id,
 			questions: dynamic ? questions : undefined,
 		};
 		setStorageError(!saveSession(draftKey, current));
-	}, [readOnly, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, dynamic, questions]);
+	}, [readOnly, saved, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, pendingHint?.id, dynamic, questions]);
+
+	useEffect(() => {
+		if (!storageError || saved) return;
+		const warn = (event: BeforeUnloadEvent) => {
+			if (!closed.current) event.preventDefault();
+		};
+		window.addEventListener('beforeunload', warn);
+		return () => window.removeEventListener('beforeunload', warn);
+	}, [storageError, saved]);
 
 	const clearDraft = () => {
 		closed.current = true;
-		if (readPending<ExamDraft>(draftKey, 'sessionStorage')?.attemptId === attemptId) saveSession(draftKey, null);
+		clearAttempt(draftKey, attemptId);
+		discard(attemptId);
 	};
 
 	const run = async (task: () => Promise<void>, fallback: string) => {
@@ -177,8 +194,8 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const leave = (end = false) => {
 		if (busy) return;
-		const unfinished = questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
-		if (readOnly || (!frozen && !unfinished)) exit(end);
+		const unfinished = pendingHint || questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
+		if (readOnly || saved || (!frozen && !unfinished)) exit(end);
 		else setConfirmation(end ? 'end' : 'leave');
 	};
 
@@ -196,7 +213,8 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	}, [confirmation, busy]);
 
 	const submit = () => {
-		if (sending.current || readOnly) return;
+		if (sending.current || readOnly || saved) return;
+		setSubmitError('');
 		const sentAt = submittedAt ?? (expired ? startedAt + limit * 1000 : Date.now());
 		const body = {
 			exam_id: exam.exam_id,
@@ -207,7 +225,12 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		};
 		const quest = QUEST_MODES.includes(mode);
 		if (guest && quest) {
-			writePending(ATTEMPT_KEY, body);
+			try {
+				writePending(ATTEMPT_KEY, body);
+			} catch {
+				setSubmitError('Chưa lưu được bài. Em kiểm tra dung lượng và quyền lưu dữ liệu rồi nộp lại nhé.');
+				return;
+			}
 			clearDraft();
 			const wrong = questions.filter((entry, i) => !isCorrect(entry, body.answers[i].student_answer));
 			const start = mode === 'placement' ? `&start=${encodeURIComponent(wrong[0]?.station ?? '')}` : '';
@@ -216,11 +239,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		}
 		sending.current = true;
 		setSubmittedAt(sentAt);
-		submitExam({
-			body,
-			link: quest ? response => questResultHref(exam.exam_id, response.correct_count, questions.length, retake) : undefined,
-			onSaved: clearDraft,
-		}, () => router.push(quest ? '/learning_path' : '/history')).catch(() => { sending.current = false; });
+		submitExam({ body, draftKey, quest, retake }, () => router.push(quest ? '/learning_path' : '/history')).catch(failure => {
+			sending.current = false;
+			setSubmitError(getApiErrorMessage(failure, 'Chưa xác nhận được bài nộp.'));
+		});
 	};
 
 	useEffect(() => {
@@ -245,7 +267,14 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		run(async () => {
 			const id = historyId ?? (await createHistory(exam.exam_id, mode)).history_id;
 			setHistoryId(id);
-			const verdict = await checkQuestion(id, question.id, answer);
+			const verdict = await checkQuestion(id, question.id, answer).catch(async failure => {
+				// A lost response can hide a check that already locked the answer on the server.
+				const history = await getHistory(id).catch(() => null);
+				const saved = history?.questions.find(entry => entry.question_id === question.id);
+				if (!saved) throw failure;
+				setAnswers(prev => ({ ...prev, [question.id]: saved.student_answer }));
+				return saved.evaluation;
+			});
 			setChecked((prev) => ({ ...prev, [question.id]: verdict }));
 			reload();
 		}, 'Chưa kiểm tra được câu này.');
@@ -296,7 +325,9 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 					: { label: 'Hoàn thành', action: () => leave(true) }
 			: index < last
 				? { label: 'Câu tiếp →', action: next }
-				: { label: 'Nộp bài', action: confirmSubmit, disabled: busy };
+				: saved
+					? { label: 'Xem kết quả', action: () => router.push(href) }
+					: { label: 'Nộp bài', action: confirmSubmit, disabled: busy };
 
 	return (
 		<main className={s.main}>
@@ -324,9 +355,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 					</span>
 				</div>
 
-				{storageError && <div role="alert" className={page.error}>Không lưu được bản nháp trên máy này. Đừng tải lại trang khi đang làm bài.</div>}
-				{submittedAt !== null && <div role="status" className={submitting ? s.note : page.error}>
-					{submitting ? 'Đang gửi bài…' : <>Chưa xác nhận được bài nộp. <button type="button" className={s.retry} onClick={submit}>Nộp lại</button></>}
+				{storageError && !saved && <div role="alert" className={page.error}>Không lưu được bản nháp trên máy này. Đừng tải lại trang khi đang làm bài.</div>}
+				{saved ? <div role="status" className={s.note}>Bài của em đã được chấm. <Link href={href}>Xem kết quả</Link></div>
+				: (submittedAt !== null || submitError) && <div role="status" className={submitting ? s.note : page.error}>
+					{submitting ? 'Đang gửi bài…' : <>{submitError || 'Chưa xác nhận được bài nộp.'} <button type="button" className={s.retry} onClick={submit}>Nộp lại</button></>}
 				</div>}
 				{error && <div role="alert" className={`${page.error} ${s.error}`}>{error}</div>}
 
@@ -387,12 +419,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 										{shownPendingHint.error ? (
 											<>
 												{shownPendingHint.error}{' '}
-												<button type="button" className={s.retry} disabled={frozen} onClick={hint}>
+												<button type="button" className={s.retry} disabled={busy || frozen || !!evaluation} onClick={hint}>
 													Thử lại
 												</button>
 											</>
-										) : shownPendingHint.text ? (
-											<MathText text={shownPendingHint.text} />
 										) : (
 											'Đang lấy gợi ý…'
 										)}
@@ -501,6 +531,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 							<div className={s.grid}>
 								{questions.map((entry, i) => {
 									const verdict = checked[entry.id];
+									const left = missing(entry);
 									const tone =
 										i === index
 											? s.current
@@ -516,6 +547,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 									return (
 										<button key={entry.id} type="button" className={`${s.cell} ${tone}`} onClick={() => setIndex(i)}>
 											{String(i + 1).padStart(2, '0')}
+											{!readOnly && left > 0 && left < entry.parts.length && <small>còn {left} ý</small>}
 										</button>
 									);
 								})}
@@ -551,6 +583,8 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 							<Link href="/history" className={s.submit}>
 								VỀ LỊCH SỬ
 							</Link>
+						) : saved ? (
+							<Link href={href} className={s.submit}>XEM KẾT QUẢ</Link>
 						) : practice ? (
 							<button type="button" className={s.submit} disabled={busy} onClick={() => leave(true)}>
 								KẾT THÚC LUYỆN TẬP
