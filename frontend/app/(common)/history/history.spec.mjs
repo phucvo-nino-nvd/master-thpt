@@ -38,3 +38,36 @@ export async function historyFilters(page) {
 		assert.match(await reviews(page).last().getAttribute('aria-label'), /recent/);
 	}
 }
+
+export async function historyRefresh(page) {
+	await page.goto('/history');
+	await range(page).click();
+	await filter(page, /^Tự luyện/).click();
+	await page.getByText('1 lần làm').waitFor();
+	const wake = () => page.evaluate(() => {
+		document.dispatchEvent(new Event('visibilitychange'));
+		window.dispatchEvent(new Event('focus'));
+	});
+	let requests = 0;
+	await page.route('**/api/history', async route => {
+		requests++;
+		if (requests === 2) return route.abort();
+		const [first] = await (await route.fetch()).json();
+		await page.waitForTimeout(400);
+		await route.fulfill({ json: [{ ...first, history_id: 'new', total_score: 5 }, first] });
+	});
+	const started = page.waitForRequest('**/api/history');
+	await wake();
+	await started;
+	await wake();
+	await page.getByText('2 lần làm').waitFor();
+	assert.equal(requests, 1);
+	assert.match(await page.getByRole('main').innerText(), /7,5\/10/);
+	assert.match(await range(page).innerText(), /^7 ngày/);
+	await wake();
+	await page.getByRole('main').getByRole('alert').waitFor();
+	assert.ok(await page.getByText('2 lần làm').isVisible());
+	await page.getByRole('button', { name: 'Tải lại' }).click();
+	await page.getByRole('main').getByRole('alert').waitFor({ state: 'hidden' });
+	assert.equal(requests, 3);
+}
