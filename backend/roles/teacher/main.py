@@ -126,11 +126,7 @@ def build_evaluate_prompt(item: Item, student_answer: str | list[bool | None]) -
 
 
 def build_hint_prompt(item: Item, level: int, student_answer: str | list[bool | None], previous_hint: str = "") -> str:
-    sections = [
-        HINT_CONTEXT,
-        question_block(item),
-        reference_solution(item) if level < MAX_HINT_LEVEL else "",
-    ]
+    sections = [HINT_CONTEXT, question_block(item)]
 
     attempt = answer_text(item, student_answer)
 
@@ -198,16 +194,26 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
 def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None] = "", previous_hint: str = "") -> Iterator[dict]:
     level = min(max(level, 1), MAX_HINT_LEVEL)
     prompt = build_hint_prompt(item, level, student_answer, previous_hint)
-    if level == MAX_HINT_LEVEL:
+    if level > 1:
         hint = (hinter().invoke(prompt) or {}).get("hint", "").strip()
-        words = hint.removesuffix("?").replace(",", " ").split()
+        if level == 2:
+            hint = re.sub(r"\$[^$]+\$", "___", hint)
+            text = hint.replace("___", " ")
+            ending = "."
+            fallback = "Hãy đối chiếu từng dữ kiện trong đề với quy tắc ở gợi ý trước rồi tự thực hiện bước đầu tiên."
+        else:
+            text = hint
+            ending = "?"
+            fallback = "Sau bước vừa rồi, em có thể dùng dữ kiện nào trong đề để kiểm tra kết quả của mình?"
+
+        words = text.removesuffix(ending).replace(",", " ").split()
         if (
-            not hint.endswith("?") or len(words) < 3
+            not hint.endswith(ending) or len(words) < 3
             or not all(word.isalpha() for word in words)
-            or re.search(r"\b(?:[A-D]|đáp án|phương án)\b", hint, re.I)
+            or re.search(r"\b(?:[A-D]|đáp án|phương án|kết quả là)\b", hint, re.I)
             or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
         ):
-            hint = "Sau bước vừa rồi, em có thể dùng dữ kiện nào trong đề để kiểm tra kết quả của mình?"
+            hint = fallback
         yield {"type": "content", "content": hint}
         return
 

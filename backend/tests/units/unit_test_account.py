@@ -118,39 +118,49 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     monkeypatch.setattr(router, "find_item", lambda _: question)
     model = Mock()
     model.stream.side_effect = lambda _: iter([{"hint": "Bước"}, {"hint": "Bước tiếp."}])
-    model.invoke.return_value = {"hint": "Em kiểm tra tổng bằng phép tính nào?"}
+    step = "Hãy nhóm các số hạng có cùng dấu trong $x+y$."
+    check = "Em kiểm tra tổng bằng phép tính nào?"
+    model.invoke.side_effect = [{"hint": step}, {"hint": check}]
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
-    for level in (1, 2, 3):
+    expected_chunks = (["Bước", " tiếp."], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
+    for level, expected in enumerate(expected_chunks, 1):
         body = {"question_id": "q", "level": level, "previous_hint": previous}
         response = http.post("/api/hints", json=body)
         assert response.status_code == 200
         chunks = [json.loads(line[6:])["content"] for line in response.text.splitlines() if line]
-        assert chunks == (["Bước", " tiếp."] if level < 3 else ["Em kiểm tra tổng bằng phép tính nào?"])
-        prompt = (model.stream if level < 3 else model.invoke).call_args.args[0]
+        assert chunks == expected
+        prompt = (model.stream if level == 1 else model.invoke).call_args.args[0]
         assert (previous in prompt) == (level > 1)
-        assert (question.solution in prompt) == (level < 3)
+        assert question.solution not in prompt
         assert prompt.endswith(teacher.HINT_LEVELS[level - 1])
 
 
-@pytest.mark.parametrize("leak", [
-    "Ta được $f'(x)+g'(x)=x+x^2$. Vì vậy, nhận dạng biểu thức $x+x^2$.",
-    "Em được x + x²?",
-    "Chọn C?",
-    "Kết quả là 42?",
+@pytest.mark.parametrize("level, leak", [
+    (2, "Viết đạo hàm của tổng là $y'=f'(x)+g'(x)$, rồi thay $f'(x)=x$ và $g'(x)=x^2$. Sau khi thay, biểu thức sẽ là $y'=x+x^2$."),
+    (2, "Em hãy chọn C."),
+    (2, "Ta được x + x²."),
+    (2, "Kết quả là 42."),
+    (2, "Kết quả là bốn."),
+    (3, "Ta được $f'(x)+g'(x)=x+x^2$. Vì vậy, nhận dạng biểu thức $x+x^2$."),
+    (3, "Em được x + x²?"),
+    (3, "Chọn C?"),
+    (3, "Kết quả là 42?"),
 ])
-def test_final_hint_never_streams_a_rejected_answer(monkeypatch, leak):
+def test_hint_never_streams_a_rejected_answer(monkeypatch, level, leak):
     from knowledge.bank.main import Item
     from roles.teacher import main as teacher
 
     item = Item(id="q", number="2", type="multiple_choice", content="Tính tổng.", source_title="QA", source_url="qa")
     model = Mock()
+    model.stream.return_value = iter([{"hint": leak}])
     model.invoke.return_value = {"hint": leak}
     monkeypatch.setattr(teacher, "hinter", lambda: model)
-    messages = list(teacher.give_hint(item, 3))
+    messages = list(teacher.give_hint(item, level))
     assert len(messages) == 1
-    assert messages[0]["content"].endswith("?")
+    assert messages[0]["content"].endswith("." if level == 2 else "?")
     assert leak not in messages[0]["content"]
+    assert not any(char in messages[0]["content"] for char in "$=^+²")
     model.stream.assert_not_called()
 
 
