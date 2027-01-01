@@ -45,10 +45,8 @@ const LOW_SCORE = 7;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const toneOf = (value: number) => (value >= HIGH_SCORE ? s.hi : value < LOW_SCORE ? s.lo : '');
-// SQLite CURRENT_TIMESTAMP is UTC without a timezone suffix.
-const historyDate = (value: string) => new Date(value.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/, '$1T$2Z'));
 const stamp = (iso: string) => {
-	const date = historyDate(iso);
+	const date = new Date(iso);
 	return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
@@ -158,11 +156,11 @@ export default function HistoryPage() {
 	const titleOf = (examId: string) => historyTitle(examId, titles, quest);
 
 	const cutoff = Date.now() - days * DAY_MS;
-	const recent = history.filter((attempt) => attempt.total_questions > 0 && (!days || historyDate(attempt.created_at).getTime() >= cutoff));
+	const recent = history.filter((attempt) => attempt.total_questions > 0 && (!days || new Date(attempt.created_at).getTime() >= cutoff));
 	const list = recent.filter((attempt) => kind === 'all' || KIND_OF[attempt.mode] === kind);
 	const scores = list.map((attempt) => attempt.total_score);
 	const groups = [...Map.groupBy(list, (attempt) => attempt.exam_id).values()];
-	const learned = new Set([...history.map((attempt) => dayKey(historyDate(attempt.created_at))), ...account.activity.map((day) => day.date)]);
+	const learned = new Set([...history.map((attempt) => dayKey(new Date(attempt.created_at))), ...account.activity.map((day) => day.date)]);
 	const milestone = STREAK_MILESTONES.find((value) => value > account.streak) ?? account.streak;
 
 	if (loading) return <CamelLoading title="Đang tải lịch sử…" />;

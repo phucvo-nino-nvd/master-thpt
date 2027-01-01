@@ -72,7 +72,8 @@ def item_of(row: Row, legacy: dict[str, float]) -> HistoryItem:
         correct_count=row["correct_count"],
         total_questions=row["total_questions"],
         duration_seconds=row["duration_seconds"],
-        created_at=row["created_at"],
+        # SQLite stores UTC without a suffix, which browsers would read as local time.
+        created_at=row["created_at"].replace(" ", "T") + "Z",
     )
 
 

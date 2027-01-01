@@ -10,7 +10,7 @@ export async function historyFilters(page) {
 		const [attempt] = await (await route.fetch()).json();
 		const row = (exam_id, mode, hours) => ({
 			...attempt, exam_id, mode,
-			created_at: new Date(Date.now() - hours * 3600000).toISOString().slice(0, 19).replace('T', ' '),
+			created_at: new Date(Date.now() - hours * 3600000).toISOString(),
 		});
 		await route.fulfill({ json: [
 			{ ...attempt, mode: 'exam' },
