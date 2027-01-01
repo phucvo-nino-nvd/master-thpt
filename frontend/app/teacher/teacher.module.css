@@ -109,7 +109,6 @@
 	font-size: 13px;
 	white-space: nowrap;
 }
-.tools .btn { color: inherit; }
 @media (max-width: 400px) {
 	.tools strong { display: none; }
 }
@@ -143,9 +142,28 @@
 .navbtn.active, .navbtn:hover:not(:disabled) { background: var(--light); color: var(--ink); }
 .navbtn.active { font-weight: 650; }
 .navbtn.active .ic { color: currentColor; }
-.teacher { margin-top: auto; border-top: 1px solid var(--line); padding: 16px 7px 0; font-size: 13px; }
-.teacher strong { display: block; }
+.teacher { position: relative; margin-top: auto; border-top: 1px solid var(--line); padding-top: 9px; font-size: 13px; }
+.teacher summary { padding: 7px; border-radius: 8px; }
+.teacher summary:hover, .teacher[open] summary { background: var(--light); color: var(--ink); }
+.teacher summary > svg { margin-left: auto; color: var(--muted); }
+.teacher[open] summary > svg { transform: rotate(180deg); }
+.teacher strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .teacher .face { width: 32px; height: 32px; font-size: 12px; }
+.accountMenu {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	width: 100%;
+	min-width: 150px;
+	padding: 5px;
+	border: 1px solid var(--line);
+	border-radius: 11px;
+	background: #fff;
+	box-shadow: 0 4px 18px #131c2c18;
+}
+.accountMenu .btn { width: 100%; justify-content: flex-start; background: #fff; color: var(--ink); }
+.accountMenu button.btn { color: var(--coral-2); }
+.accountMenu button.btn:hover { background: #fff1ec; color: var(--coral-2); }
 
 .page {
 	width: min(86%, clamp(780px, 51cqw, 960px));
@@ -783,10 +801,10 @@
 
 @container teacher (max-width: 940px) {
 	.shell { grid-template-columns: 64px minmax(0, 1fr); }
-	.shell aside { padding-inline: 9px; }
+	.shell aside { padding-inline: 9px; overflow: visible; min-height: min-content; z-index: 5; }
 	.navbtn { padding: 11px; justify-content: center; }
-	.navbtn span, .navtitle, .teacher div { display: none; }
-	.teacher { justify-content: center; }
+	.navbtn span, .navtitle, .teacher summary > :not(.face) { display: none; }
+	.teacher summary { justify-content: center; }
 	.page { width: 92%; padding-top: 31px; }
 	.navbtn .ic { width: 18px; height: 18px; }
 }
@@ -797,7 +815,6 @@
 	.shortlists section + section { border: 0; border-top: 1px solid var(--line); padding: 18px 0 0; }
 	.shell { display: block; }
 	.shell aside {
-		z-index: 5;
 		flex-direction: row;
 		align-items: center;
 		padding: 8px 13px;
@@ -811,6 +828,8 @@
 	.navlist + .navlist { margin: 0; padding: 0 0 0 6px; border-top: none; border-left: 1px solid var(--line); }
 	.navbtn { padding: 7px; min-height: 32px; }
 	.teacher { margin: 0 0 0 auto; padding: 0; border: 0; }
+	.teacher summary { padding: 0; }
+	.accountMenu { inset: calc(100% + 6px) 0 auto auto; }
 	.page { width: calc(100% - 34px); padding-top: 24px; }
 	.heading { align-items: center; gap: 12px; }
 	.heading h1 { font-size: 19px; }

@@ -4,6 +4,7 @@ import { useClerk } from '@clerk/nextjs';
 import Link from 'next/link';
 import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useAccount } from '@/components/account-provider';
+import { ChevronUpIcon, LogoutIcon } from '@/components/icons';
 import { MOCK_ACCOUNT } from '@/shared/api/client';
 import { Assignments, type Selection } from './assignments';
 import { classroom, type Student } from './sample';
@@ -315,15 +316,32 @@ export default function TeacherPage() {
 		<div className={s.root}>
 			<header className={`${s.between} ${s.tools}`}>
 				<div className={s.flex}><img src="/favicon.svg" width="27" height="27" alt="" /><strong>MASTER THPT</strong>{className && <span className={s.tag}>Lớp mẫu</span>}</div>
-				{MOCK_ACCOUNT ? <Link href="/today" className={s.btn}><Icon name="left" /> Về trang học</Link> :
-					<button className={s.btn} onClick={() => signOut({ redirectUrl: '/onboarding' })}>Đăng xuất</button>}
 			</header>
 			<div className={s.frame}>
 				<div className={s.shell}>
 					<aside>
 						{menu(className ? `Lớp ${className}` : 'Lớp học', nav)}
 						{menu('Theo dõi', watch)}
-						<div className={`${s.flex} ${s.teacher}`}><Face name={teacher} /><div><strong>{teacher}</strong><small>Giáo viên</small></div></div>
+						<details key={view} className={s.teacher}
+							onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
+							onKeyDown={e => {
+								if (e.key === 'Escape') {
+									e.currentTarget.open = false;
+									e.currentTarget.querySelector('summary')?.focus();
+								}
+							}}>
+							<summary className={s.flex} aria-label={`Tài khoản ${teacher}`}>
+								<Face name={teacher} />
+								<span><strong>{teacher}</strong><small>Giáo viên</small></span>
+								<ChevronUpIcon />
+							</summary>
+							<div className={s.accountMenu}>
+								{MOCK_ACCOUNT ? <Link href="/today" className={s.btn}><Icon name="left" /> Về trang học</Link> :
+									<button type="button" className={s.btn} onClick={() => signOut({ redirectUrl: '/onboarding' })}>
+										<LogoutIcon size={16} /> Đăng xuất
+									</button>}
+							</div>
+						</details>
 					</aside>
 					{view === 'home' && !latest && (
 						<main className={s.page}>
