@@ -117,6 +117,12 @@ def test_power_quotient_matches_the_paper_and_solution():
     assert "= ab^2$" in item.solution
 
 
+def test_tangents_with_optional_third_answer(tmp_path, monkeypatch):
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "730d3ffe-e8c9-583e-90c5-44e50691afd5")
+    assert all("ít nhất một" in p.content for p in item.parts[2:])
+    check_attempts(tmp_path, monkeypatch, item, {"ĐĐĐS": 10, "ĐĐĐĐ": 5, "ĐĐ-S": 5, "ĐĐ-Đ": 2.5})
+
+
 if __name__ == "__main__":
     refined_path = (
         Path(sys.argv[1])
