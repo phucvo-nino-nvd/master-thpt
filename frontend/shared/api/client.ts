@@ -223,13 +223,20 @@ export async function pollGrading(body: SubmitExamBody, status?: GradingStatus) 
 }
 
 export async function recoverCheck(examId: string, historyId: string, questionId: string, signal: AbortSignal) {
-	// History can still be empty while the original check is writing its result.
-	while ((await gradingStatus(undefined, signal).catch(() => null))?.exam_id === examId) {
+	const saved = async () => (await getHistory(historyId)).questions.find(entry => entry.question_id === questionId);
+	// The original check may still be writing its result. A failed read says nothing, so ask again.
+	for (let tries = 0; tries < 30; tries++) {
+		signal.throwIfAborted();
+		try {
+			const { exam_id } = await gradingStatus(undefined, signal);
+			const result = await saved();
+			if (result || exam_id !== examId) return result;
+		} catch {
+			signal.throwIfAborted();
+		}
 		await new Promise(resolve => setTimeout(resolve, 1000));
 	}
-	signal.throwIfAborted();
-	const history = await getHistory(historyId);
-	return history.questions.find(entry => entry.question_id === questionId);
+	throw new Error('Chưa lấy được kết quả câu này. Em kiểm tra mạng rồi bấm Kiểm tra lại nhé.');
 }
 
 export async function getProcessingSnapshot(signal?: AbortSignal): Promise<ProcessingSnapshot> {

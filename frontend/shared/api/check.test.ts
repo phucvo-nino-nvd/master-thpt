@@ -2,24 +2,34 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import axios from 'axios';
 
-test('practice recovery waits for grading and reads only the pending answer', async t => {
+test('practice recovery keeps asking until the server gives a conclusive answer', async t => {
 	const api = axios.create();
 	t.mock.method(axios, 'create', () => api);
+	t.mock.method(globalThis, 'setTimeout', (run: () => void) => { queueMicrotask(run); return 0; });
 	const { recoverCheck } = await import('./client.ts');
 	const saved = { question_id: 'second', student_answer: 'C', evaluation: { correct: true } };
-	const requests: string[] = [];
+	// Each step is one status read and one history read. 'fail' is a lost request.
+	let steps: ['busy' | 'idle' | 'fail', 'saved' | 'empty' | 'fail'][] = [];
 	t.mock.method(api, 'get', async (path: string) => {
-		requests.push(path);
-		return path === '/exams/grading-status'
-			? { data: { exam_id: requests.length === 1 ? 'paper' : null } }
-			: { data: { questions: [{ question_id: 'first' }, saved] } };
+		const [status, history] = steps[0];
+		if (path === '/exams/grading-status') {
+			if (status === 'fail') { steps.shift(); throw new Error('offline'); }
+			return { data: { exam_id: status === 'busy' ? 'paper' : null } };
+		}
+		if (steps.length > 1) steps.shift();
+		if (history === 'fail') throw new Error('offline');
+		return { data: { questions: history === 'saved' ? [{ question_id: 'first' }, saved] : [{ question_id: 'first' }] } };
 	});
 	const controller = new AbortController();
-	const read = (id: string) => recoverCheck('paper', 'run', id, controller.signal);
-	assert.equal(await read('second'), saved);
-	assert.deepEqual(requests, ['/exams/grading-status', '/exams/grading-status', '/history/run']);
-	assert.equal(await read('missing'), undefined);
+	const read = () => recoverCheck('paper', 'run', 'second', controller.signal);
+	steps = [['fail', 'empty'], ['busy', 'empty'], ['idle', 'fail'], ['idle', 'saved']];
+	assert.equal(await read(), saved);
+	steps = [['busy', 'saved']];
+	assert.equal(await read(), saved);
+	steps = [['idle', 'empty']];
+	assert.equal(await read(), undefined);
+	steps = [['busy', 'empty']];
+	await assert.rejects(read(), /Chưa lấy được kết quả/);
 	controller.abort();
-	await assert.rejects(read('second'), { name: 'AbortError' });
-	assert.equal(requests.filter(path => path === '/history/run').length, 2);
+	await assert.rejects(read(), { name: 'AbortError' });
 });
