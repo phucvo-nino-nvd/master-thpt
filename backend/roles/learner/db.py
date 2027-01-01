@@ -19,6 +19,11 @@ def get_connection() -> sqlite3.Connection:
     return conn
 
 
+def attach_to(connection: sqlite3.Connection) -> None:
+    init_db()
+    connection.execute("ATTACH DATABASE ? AS learner", (str(DB_PATH),))
+
+
 def init_db() -> None:
     with get_connection() as conn:
         conn.executescript(

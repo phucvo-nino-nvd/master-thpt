@@ -124,6 +124,7 @@ def test_class_invite_rotation_membership_and_owner_permissions(client):
     assert http.post(path + "/join", json={**join, "student_id": "another"}).status_code == 422
     assert http.post(path + "/join", json=join).json() == preview
     assert http.post(path + "/join", json=join).json() == preview
+    assert http.get(room + "/dashboard").status_code == 403
     assert http.post(path + "/preview", json={"code": code}).json() == {**preview, "joined": True}
     assert http.get(path).json() == [preview]
     assert http.patch("/api/me", json={"role": "teacher"}).status_code == 409
@@ -136,6 +137,7 @@ def test_class_invite_rotation_membership_and_owner_permissions(client):
     account.save_account("user-b", AccountUpdate(role="teacher"))
     assert http.get(path).json() == []
     assert http.post(room + "/invite").status_code == 404
+    assert http.get(room + "/dashboard").status_code == 404
     assert http.delete(remove).status_code == 404
     assert http.post(path, json=body).json()["teacher_name"] == body["teacher_name"]
 
@@ -183,6 +185,67 @@ def test_one_teacher_manages_multiple_classes_independently(client):
     after = {c["name"]: c for c in http.get(path).json()}
     assert after["12A1"]["students"] == rooms["12A1"]["students"]
     assert after["12A2"] == second
+
+
+def test_class_dashboard_uses_latest_grades_and_class_mastery_per_vietnam_week(client):
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    first, second = [
+        http.post("/api/classes", json={"name": name, "grade": 12, "teacher_name": "An"}).json()
+        for name in ("12A1", "12A2")
+    ]
+    path = f"/api/classes/{first['id']}/dashboard"
+    assert http.get(path + "?week=2025-W53").status_code == 422
+    empty = http.get(path).json()
+    assert empty["class_id"] == first["id"] and empty["students"] == {} and empty["topics"] == []
+    assert [row["week"] for row in empty["weekly"]] == [f"2026-W{i}" for i in range(35, 41)]
+    assert all(row["score"] is row["mastery"] is None and row["graded"] == 0 for row in empty["weekly"])
+
+    for room, sheet in [(first, "assignment:a"), (second, "assignment:b")]:
+        account.invited_class("student", room["invite_code"], "Mai")
+        account.save_assignment("user-a", room["id"], sheet, "Phiếu", 15, [{"id": sheet + ":1"}], {})
+    members = {room["id"]: room["students"][0]["id"] for room in http.get("/api/classes").json()}
+    member = members[first["id"]]
+    with db.get_connection() as conn:
+        for run, sheet, mode, when, score in [
+            ("past", "assignment:a", "exam", "2026-09-27 16:59:59", 0),
+            ("first", "assignment:a", "exam", "2026-09-27 17:00:00", 0.5),
+            ("retry", "assignment:a", "exam", "2026-09-28 09:00:00", 0.8),
+            ("other", "assignment:b", "exam", "2026-09-29 09:00:00", 0.4),
+            ("solo", "assignment:a", "practice", "2026-09-30 09:00:00", 1),
+        ]:
+            conn.execute(
+                "INSERT INTO history (id, user_id, exam_id, mode, created_at) VALUES (?, 'student', ?, ?, ?)",
+                (run, sheet, mode, when),
+            )
+            conn.execute("""
+                INSERT INTO history_question
+                    (history_id, question_id, student_answer, correct, score, max_score, feedback, answered_at)
+                VALUES (?, ?, '"A"', 0, ?, 1, '', ?)
+            """, (run, sheet + ":1", score, when))
+    with learner_db.get_connection() as conn:
+        conn.executemany("INSERT INTO mastery_history VALUES ('student', ?, 'DAO_HAM', ?, ?)", [
+            (first["id"], "2026-W39", 0.2), (first["id"], "2026-W40", 0.7),
+            (second["id"], "2026-W40", 0.3), ("", "2026-W40", 1),
+        ])
+
+    data = http.get(path).json()
+    assert data["weekly"][-2:] == [
+        {"week": "2026-W39", "date": "2026-09-21", "score": 0, "graded": 1, "mastery": 20},
+        {"week": "2026-W40", "date": "2026-09-28", "score": 8, "graded": 1, "mastery": 70},
+    ]
+    assert data["topics"] == [{"id": "DAO_HAM", "name": "Đạo hàm", "mastery": 70, "count": 1}]
+    assert data["students"] == {member: {"score": 8, "mastery": 70}}
+    past = http.get(path + "?week=2026-W39").json()
+    assert past["weekly"][-1] == data["weekly"][-2]
+    assert past["students"] == {member: {"score": 0, "mastery": 20}}
+    assert past["topics"][0]["mastery"] == 20
+    other = http.get(f"/api/classes/{second['id']}/dashboard").json()
+    assert other["students"] == {members[second["id"]]: {"score": 4, "mastery": 30}}
+    gap = http.get(path + "?week=2026-W41").json()
+    assert gap["students"] == {} and gap["topics"] == []
+    assert gap["weekly"][-1] == {"week": "2026-W41", "date": "2026-10-05", "score": None, "graded": 0, "mastery": None}
+    assert http.get(path + "?week=2026-W40").json() == data
 
 
 def test_classes_follow_profile_deletion_without_touching_other_users(client):
@@ -266,6 +329,11 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, m
         }
     history = http.get(f"/api/history/{result['history_id']}").json()
     assert history["exam_id"] == exam_id and history["total_score"] == 10
+    creds.decoded = {"sub": "user-a"}
+    week = datetime.fromisoformat(history["created_at"]).astimezone(account.VIETNAM).strftime("%G-W%V")
+    dashboard = http.get(f"/api/classes/{room['id']}/dashboard", params={"week": week}).json()
+    assert dashboard["weekly"][-1]["score"] == 10
+    creds.decoded = {"sub": "student"}
     review = http.get(url, params={"history_id": result["history_id"]}).json()
     assert {q["type"]: q["answer"] for q in review["questions"]} == keys
     assert http.delete(f"/api/classes/{room['id']}/members/me").status_code == 204
