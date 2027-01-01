@@ -7,7 +7,7 @@ const OPERATOR = /[-+/=<>0-9()]/;
 const TRAILING = /[.,;:]+$/;
 
 export function solutionBlocks(text: string) {
-	return text.split(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|^[ \t]*#{1,6}[ \t]+[^\r\n]+|^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*\r?$)/gm)
+	return text.split(/(\$\$[\s\S]*?\$\$|(?<!\\)\\\[[\s\S]*?\\\]|^[ \t]*#{1,6}[ \t]+[^\r\n]+|^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*\r?$)/gm)
 		.map(part => part.trim())
 		.filter(Boolean)
 		.map(part => {
@@ -22,10 +22,10 @@ export function solutionBlocks(text: string) {
 const REPAIRS: [RegExp, string][] = [
 	[/\\\\(?=[a-zA-Z,;:!])/g, '\\'],
 	[/\$\\\(([\s\S]*?)\$\)/g, '$$$1$$'],
-	[/\\\[([\s\S]+?)\\\]/g, '$$$$$1$$$$'],
-	[/\\\(([\s\S]+?)\\\)/g, '$$$1$$'],
-	[/\\\[([^\n]*)\]/g, '$$$$$1$$$$'],
-	[/\\\(([^\n]*)\)/g, '$$$1$$'],
+	[/(?<!\\)\\\[([\s\S]+?)\\\]/g, '$$$$$1$$$$'],
+	[/(?<!\\)\\\(([\s\S]+?)\\\)/g, '$$$1$$'],
+	[/(?<!\\)\\\[([^\n]*)\]/g, '$$$$$1$$$$'],
+	[/(?<!\\)\\\(([^\n]*)\)/g, '$$$1$$'],
 ];
 
 function joins(token: string): boolean {
