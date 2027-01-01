@@ -690,26 +690,26 @@
         {
           "label": "a",
           "content": "$f\\left(\\frac{\\pi}{2}\\right) = \\frac{\\pi}{2}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Đạo hàm của hàm số đã cho là $f'(x) = 2 \\sin x - 1$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Số nghiệm của phương trình $f'(x) = 0$ trên $\\left[-\\frac{\\pi}{2}; \\frac{\\pi}{2}\\right]$ là 2 nghiệm.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Giá trị lớn nhất của $f(x)$ trên đoạn $\\left[-\\frac{\\pi}{2}; \\frac{\\pi}{2}\\right]$ là $\\frac{3\\pi}{2}$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Ta có $f(\\pi/2)=\\pi/2$ và $f'(x)=-2\\sin x-1$. Đạo hàm chỉ bằng $0$ tại $x=-\\pi/6$ trên đoạn đã cho, đổi dấu từ dương sang âm. Giá trị lớn nhất là $f(-\\pi/6)=\\sqrt{3}+7\\pi/6>3\\pi/2$.\n\nKết luận: a) đúng, b) sai, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/1",
@@ -743,26 +743,26 @@
         {
           "label": "a",
           "content": "Quãng đường ô tô chuyển động nhanh dần đều là $144m$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Vận tốc của ô tô tại thời điểm người tài xế phanh gấp là 24 m/s.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "Thời gian lúc ô tô đạp phanh đến khi dừng hẳn là 3 giây.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Tổng quãng đường ô tô chuyển động từ lúc xuất phát đến khi dừng hẳn là $180m$.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Trong $12$ giây đầu, xe đi được $\\int_0^{12}2t\\,dt=144$ m và đạt vận tốc $24$ m/s. Khi phanh, vận tốc sau $u$ giây là $24-8u$, bằng $0$ tại $u=3$. Xe đi thêm $\\int_0^3(24-8u)\\,du=36$ m, tổng cộng $180$ m.\n\nKết luận: a) đúng, b) đúng, c) đúng, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/3",
@@ -810,12 +810,12 @@
         },
         {
           "label": "d",
-          "content": "Ti lệ người bị nhiễm bệnh X trong số những người cho kết quả âm tính thấp hơn 2%.",
+          "content": "Tỉ lệ người bị nhiễm bệnh X trong số những người cho kết quả âm tính thấp hơn 2%.",
           "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": "Ta có $P(\\overline B)=0{,}9$ và $P(\\overline A\\mid B)=1-0{,}8=0{,}2$. Xác suất xét nghiệm âm tính là $P(\\overline A)=0{,}1\\cdot 0{,}2+0{,}9\\cdot 0{,}91=0{,}839$. Trong số người có kết quả âm tính, tỉ lệ nhiễm bệnh là $P(B\\mid\\overline A)=\\frac{0{,}02}{0{,}839}\\approx 2{,}38\\%$. Do đó a, b đúng và c, d sai.",
+      "solution": "Ta có $P(\\overline B)=0{,}9$ và $P(\\overline A\\mid B)=1-0{,}8=0{,}2$. Xác suất xét nghiệm âm tính là $P(\\overline A)=0{,}1\\cdot 0{,}2+0{,}9\\cdot 0{,}91=0{,}839$. Trong số người có kết quả âm tính, tỉ lệ nhiễm bệnh là $P(B\\mid\\overline A)=\\frac{0{,}02}{0{,}839}\\approx 2{,}38\\%$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/5",
@@ -869,26 +869,26 @@
         {
           "label": "a",
           "content": "$\\overrightarrow{AB} = (1; 2; 0)$, $\\overrightarrow{AC} = (-1; 2; 2)$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Phương trình mặt phẳng $(ABC)$: $2x - y + 2z - 4 = 0$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "Khoảng cách từ điểm $D$ đến mặt phẳng $(ABC)$ bằng 3.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Sin của góc hợp bởi trục hoành $Ox$ và mặt phẳng $(ABC)$ bằng 1/3.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Trừ tọa độ ta được $\\overrightarrow{AB}=(1;2;0)$ và $\\overrightarrow{AC}=(-1;2;2)$. Tích có hướng của chúng là $(4;-2;4)$ nên mặt phẳng có phương trình $2x-y+2z-4=0$. Khoảng cách từ $D$ đến mặt phẳng bằng $1/3$. Sin của góc giữa trục $Ox$ và mặt phẳng bằng $2/3$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/9",

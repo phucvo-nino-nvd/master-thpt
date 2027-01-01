@@ -57,12 +57,27 @@ class Item(BaseModel):
     source_blocks: list[SourceBlock] = Field(default_factory=list)
 
 
-def load_items() -> list[dict]:
+def bank_rows() -> list[dict]:
     if not ITEM_BANK_PATH.exists():
         return []
 
     with open(ITEM_BANK_PATH, "r", encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def title_only(source: str, title: str, content: str) -> bool:
+    if not source.startswith(GENERATED_PREFIX):
+        return False
+    stem = content.strip().casefold().removeprefix("câu tự sinh:").strip()
+    topic = title.strip().casefold().removeprefix("câu tự sinh:").strip()
+    return not stem or stem == topic
+
+
+def load_items() -> list[dict]:
+    return [
+        row for row in bank_rows()
+        if not title_only(row["source_url"], row["source_title"], row["content"])
+    ]
 
 
 def source_urls() -> list[str]:
@@ -86,7 +101,7 @@ def make_item_id(source_url: str, section: str | None, number: str) -> str:
 def numbered(questions: list[Question], source_url: str) -> list[Question]:
     counters: dict[str | None, int] = {}
 
-    for item in load_items():
+    for item in bank_rows():
         if item["source_url"] == source_url:
             section = item["section"]
             counters[section] = max(counters.get(section, 0), int(item["number"]))
@@ -106,20 +121,79 @@ def numbered(questions: list[Question], source_url: str) -> list[Question]:
     return ordered
 
 
+def answer_table(text: str) -> bool:
+    if "<t" not in text.lower() and "|" not in text:
+        return False
+
+    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", text, re.I | re.S)
+    for line in text.splitlines():
+        if line.strip().startswith("|"):
+            cells.extend(line.strip().strip("|").split("|"))
+
+    values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\t*$") for cell in cells]
+    letters = sum(value in ("A", "B", "C", "D") for value in values)
+    return letters >= 8 and letters * 2 >= len(values) or (
+        letters > 0 and any(re.match(r"(?:mã\s*(?:đề\s*)?\d+|đáp án\b)", value, re.I) for value in values)
+    )
+
+
+def unbalanced_math(text: str) -> bool:
+    return len(re.findall(r"(?<!\\)(?:\\\\)*\$", text)) % 2 == 1
+
+
+def question_issue(question: Question) -> str | None:
+    if question.type == "true_false":
+        labels = [part.label for part in question.parts]
+        if labels != list("abcd"):
+            missing = ", ".join(label for label in "abcd" if label not in labels)
+            detail = f" Thiếu nhãn {missing}." if missing else ""
+            return f"có nhãn {', '.join(labels) or 'trống'}.{detail} Cần đủ bốn ý theo thứ tự a, b, c, d."
+
+    for field in [question, *question.options, *question.parts]:
+        location = f" ở ý {field.label}" if isinstance(field, QuestionPart) else ""
+        for text in (field.content, getattr(field, "solution", None) or ""):
+            if answer_table(text):
+                return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
+            if unbalanced_math(text):
+                return f"có dấu $ không thành cặp{location}. Hãy kiểm tra lại công thức."
+
+    if question.type == "true_false":
+        from roles.teacher.rubric import VERDICT_RE as part_verdict
+
+        keyed = any(part.solution for part in question.parts)
+        for part in question.parts:
+            if not part.content.strip():
+                return f"thiếu nội dung ý {part.label}."
+            if not keyed:
+                continue
+            verdict = part_verdict.match(part.solution or "")
+            if not verdict:
+                return f"thiếu đáp án ý {part.label}."
+            if part_verdict.match(part.solution[verdict.end():].lstrip(" .:*\n")):
+                return f"có nhiều đáp án cho ý {part.label}."
+            conclusions = re.findall(rf"\b{part.label}\)\s*(đúng|sai)\b", question.solution or "", re.I)
+            if any(word.upper() != verdict[1].upper() for word in conclusions):
+                return f"có đáp án ý {part.label} khác với lời giải."
+
+    return None
+
+
 def document_to_items(document: Document, *, notices: list[str] | None = None) -> list[Item]:
     items: list[Item] = []
 
-    for question in document.questions:
+    for line, question in enumerate(document.questions, 1):
         if question.type not in SECTIONS:
             continue
-        if question.type == "true_false":
-            labels = [part.label for part in question.parts]
-            if labels != list("abcd") or any(not part.content.strip() for part in question.parts):
-                message = f"Câu {question.number} có nhãn {', '.join(labels) or 'trống'}. Cần đủ bốn ý a, b, c, d có nội dung."
-                if notices is None:
-                    warnings.warn(message)
-                    continue
-                notices.append(message)
+
+        issue = question_issue(question)
+        if title_only(document.source_url, document.title, question.content):
+            issue = "chưa có đề bài, chỉ có tên chủ đề."
+        if issue:
+            message = f"Dòng {line}: Câu {question.number} {issue}"
+            if notices is None:
+                warnings.warn(message)
+                continue
+            notices.append(message)
 
         item = Item(
             id=make_item_id(
@@ -224,7 +298,7 @@ def save_solution(item: Item, student_answer: str | list[bool | None], evaluatio
 
     with open(ITEM_BANK_PATH.with_suffix(".lock"), "a") as lock:
         lock_bank(lock)
-        rows = load_items()
+        rows = bank_rows()
         row = next((row for row in rows if row["id"] == item.id), None)
         if row is None or row.get("solution"):
             return

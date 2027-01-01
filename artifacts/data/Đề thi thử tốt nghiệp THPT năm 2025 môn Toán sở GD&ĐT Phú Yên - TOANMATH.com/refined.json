@@ -521,19 +521,19 @@
       "options": [
         {
           "label": "A",
-          "content": "$\\int_a^b f(x) dx = F(a) - F(b)$$.</td><td>$"
+          "content": "$\\int_a^b f(x) dx = F(a) - F(b)$."
         },
         {
           "label": "B",
-          "content": "$\\int_a^b f(x) dx = f(b) - f(a)$$.</td></tr>$\n<tr><td>"
+          "content": "$\\int_a^b f(x) dx = f(b) - f(a)$."
         },
         {
           "label": "C",
-          "content": "$\\int_a^b f(x) dx = F(b) - F(a)$$.</td><td>$"
+          "content": "$\\int_a^b f(x) dx = F(b) - F(a)$."
         },
         {
           "label": "D",
-          "content": "$\\int_a^b f(x) dx = f(a) - f(b)$$.</td></tr>$\n</table>"
+          "content": "$\\int_a^b f(x) dx = f(a) - f(b)$."
         }
       ],
       "parts": [],
@@ -570,19 +570,19 @@
       "options": [
         {
           "label": "A",
-          "content": "$\\int f(x) dx = e^x + x + C$$.</td><td>$"
+          "content": "$\\int f(x) dx = e^x + x + C$."
         },
         {
           "label": "B",
-          "content": "$\\int f(x) dx = e^x - x + C$$.</td></tr>$\n<tr><td>"
+          "content": "$\\int f(x) dx = e^x - x + C$."
         },
         {
           "label": "C",
-          "content": "$\\int f(x) dx = xe^{x-1} + C$$.</td><td>$"
+          "content": "$\\int f(x) dx = xe^{x-1} + C$."
         },
         {
           "label": "D",
-          "content": "$\\int f(x) dx = e^x + C$$.</td></tr>$\n</table>"
+          "content": "$\\int f(x) dx = e^x + C$."
         }
       ],
       "parts": [],
@@ -621,26 +621,26 @@
         {
           "label": "a",
           "content": "Đạo hàm của hàm số đã cho là $f'(x) = -e^x - 1$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Hàm số đã cho nghịch biến trên đoạn $[0; \\ln 3]$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "Phương trình $f'(x) = 0$ có nghiệm trên đoạn $[0; \\ln 3]$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Giá trị lớn nhất của $f(x)$ trên đoạn $[0; \\ln 3]$ là $-3 - \\ln 3$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Ta có $f'(x)=-e^x-1<0$ với mọi $x$. Hàm số nghịch biến, đạo hàm không có nghiệm và giá trị lớn nhất trên đoạn đã cho là $f(0)=-1$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/1/Text/7",
@@ -706,7 +706,7 @@
           "alt": "Scientific illustration: Rectangular prism in a 3D coordinate system with vertices labeled."
         }
       ],
-      "solution": "Ta có $A'(0;0;4)$ và $D'(25;0;3)$ nên $\\overrightarrow{A'D'}=(25;0;-1)$, đúng với phương trình ở b. Vì $M$ cách đều bốn đỉnh của đáy nên $a=b=25/2$ và $c^2=697/2-2(25/2)^2=36$. Với $E(0;0;7)$, ta có $ME^2=625/2+(c-7)^2$, khác $1266/4$ với cả $c=6$ và $c=-6$. Hình chiếu của $A'D'$ trên mặt đất dài $25$ nên $\\cos\\alpha=25/\\sqrt{626}$. Do đó a, b đúng và c, d sai.",
+      "solution": "Ta có $A'(0;0;4)$ và $D'(25;0;3)$ nên $\\overrightarrow{A'D'}=(25;0;-1)$, đúng với phương trình ở b. Vì $M$ cách đều bốn đỉnh của đáy nên $a=b=25/2$ và $c^2=697/2-2(25/2)^2=36$. Với $E(0;0;7)$, ta có $ME^2=625/2+(c-7)^2$, khác $1266/4$ với cả $c=6$ và $c=-6$. Hình chiếu của $A'D'$ trên mặt đất dài $25$ nên $\\cos\\alpha=25/\\sqrt{626}$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/1/Text/9",
@@ -790,26 +790,26 @@
         {
           "label": "a",
           "content": "Lượng khách tham quan được biểu diễn bởi hàm số $Q(t) = t^4 - 24t^3 + 144t^2$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Tốc độ thay đổi lượng khách tham quan lớn nhất tại thời điểm $t = 6$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Lượng khách tham quan lớn nhất là 1096 người.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Sau 4 giờ lượng khách tham quan là 1024 người.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Lấy nguyên hàm và dùng $Q(2)=400$ được $Q(t)=t^2(12-t)^2$. Tại $t=6$, tốc độ $Q'(6)=0$ nhỏ hơn $Q'(1)$. Vì $t(12-t)=36-(t-6)^2$ không âm trên đoạn xét, lượng khách lớn nhất là $36^2=1296$ người. Sau $4$ giờ có $Q(4)=1024$ người.\n\nKết luận: a) đúng, b) sai, c) sai, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/0",
@@ -843,26 +843,26 @@
         {
           "label": "a",
           "content": "Xác suất để lấy được bi xanh từ hộp thứ nhất là $\\frac{1}{3}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Xác suất để lấy được bi vàng từ hộp thứ nhất là $\\frac{1}{3}$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Biết rằng lấy được bi màu xanh từ hộp thứ nhất. Xác suất để lấy được 2 viên bi khác màu từ hộp thứ hai là $\\frac{9}{13}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Xác suất để lấy được 2 bi vàng từ hộp thứ hai là $\\frac{30}{273}$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Xác suất chuyển bi xanh và bi vàng lần lượt là $3/9$ và $6/9$. Nếu chuyển bi xanh, hộp thứ hai có $5$ bi vàng, $6$ bi xanh, $3$ bi đỏ nên xác suất lấy hai màu khác nhau là $(5\\cdot6+5\\cdot3+6\\cdot3)/\\binom{14}{2}=9/13$. Xác suất lấy hai bi vàng là $\\frac{1}{3}\\frac{10}{91}+\\frac{2}{3}\\frac{15}{91}=\\frac{40}{273}$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/2",
