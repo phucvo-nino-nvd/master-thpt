@@ -20,7 +20,7 @@ BUNDLES = (
 BUNDLE_COUNT = re.compile(r"(?<!toan )(?<!lop )(?<!lan )(?<!khoi )\b\d{1,3}\s*de\b")
 EXAM_NUMBER = re.compile(r"(?<!ma )\bde\s*(?:so\s*)?(\d{1,2})\b")
 SEPARATORS = re.compile(r"[\s\-_.+/]+")
-PAGE_OBJECT = re.compile(rb"/Type\s*/Page[^s]")
+PAGE_OBJECT = re.compile(rb"/Type\s*/Page(?=[\s/>%]|$)")
 MIN_EXAMS = 2
 
 

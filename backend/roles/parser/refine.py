@@ -21,6 +21,7 @@ from common.schema import (
 
 PART_RE = re.compile(r"\bPHẦN\s+(I{1,3}|IV|V)\b", re.IGNORECASE)            # PHẦN I, PHẦN II, PHẦN III, PHẦN IV, PHẦN V
 QUESTION_RE = re.compile(r"^\s*Câu\s+(\d+)\s*[.:]?\s*", re.IGNORECASE)      # Câu 1, Câu 2, Câu 3, ...
+MERGED_QUESTION_RE = re.compile(r"(?:^|[.!?;])\s*[$(]?c\wu\s*(?:số\s+|:\s*)?(?:\d+|[ZIlOS])\b", re.I | re.M)
 OPTION_RE = re.compile(r"(?<!\w)([A-D])\.\s*")                              # A. ..., B. ..., C. ..., D. ...
 PART_ITEM_RE = re.compile(r"(?<!\S)([a-d])[).](?=\s|$)\s*", re.IGNORECASE)
 EXAM_RE = re.compile(r"^[ĐD]E\s+(?:TEST\s+)?(?:SO\s+)?\d+\s*$", re.MULTILINE)
@@ -1120,9 +1121,9 @@ def numbering_warnings(texts: list[str], records: list[tuple[str | None, Questio
         if number != expected:
             notices.append(f"Trang {page} có câu {number} ở vị trí dự kiến là câu {expected}. Hãy đối chiếu đề gốc.")
         previous[section] = number
-        # A label may be inside a paragraph or an option. Ignore prose like "dùng kết quả của câu 1".
-        fields = [question.content, *(part.content for part in question.options + question.parts)]
-        if re.search(r"(?:^\s*\$?(?i:c\wu)|\bC[âa4]u)\s*(?:\d+|[ZzIlOS])\b", "\n".join(fields), re.M):
+        # A missed label can be absorbed into the preceding answer or worked solution.
+        fields = [question.content, *(part.content for part in question.options + question.parts), question.solution or ""]
+        if MERGED_QUESTION_RE.search(unicodedata.normalize("NFC", "\n".join(fields))):
             notices.append(f"Câu {number} ở trang {page} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
 
     # Only infer a missing final question from an explicit count in the instructions.
