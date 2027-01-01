@@ -4,7 +4,51 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Latex from 'react-latex-next';
 
-import { normalizeMath } from './math-normalize.ts';
+import { normalizeMath, solutionBlocks } from './math-normalize.ts';
+
+test('keeps the LaTeX row spacing in aligned solutions with either display delimiter', () => {
+	const aligned = String.raw`\begin{aligned}
+y_{\max}&=y(2)=\frac{2+1}{2-1}=3,\\[4pt]
+y_{\min}&=y(4)=\frac{4+1}{4-1}=\frac{5}{3}.
+\end{aligned}`;
+	const expected = '$$\n' + aligned + '\n$$';
+	for (const text of [expected, '\\[\n' + aligned + '\n\\]']) {
+		const [block] = solutionBlocks(text);
+		assert.equal(normalizeMath(block.text), expected);
+		const html = renderToStaticMarkup(createElement(Latex, { strict: true }, normalizeMath(block.text)));
+		assert.equal(html.match(/<mtr>/g)?.length, 2);
+	}
+});
+
+test('does not treat a row break as the start of the next formula', () => {
+	const rows = String.raw`$$\begin{aligned}x&=1\\[-.5em](x+1)&=2\\(x+2)&=3\end{aligned}$$`;
+	assert.equal(normalizeMath(rows + ' và \\[z=4\\] rồi \\(t=5\\)'), rows + ' và $$z=4$$ rồi $t=5$');
+});
+
+test('separates worked solution headings and rules without blank lines around display math', () => {
+	const formula = '\\[\n\\begin{aligned}\nQ(t)&=t^4-24t^3+144t^2+C\\\\\n&=400+C\n\\end{aligned}\n\\]';
+	const text = 'Tích phân\n\n' + formula + '\n\n---\n\n### a) Xét $Q(t)$\n\nMệnh đề **đúng**.';
+	assert.deepEqual(solutionBlocks(text), [
+		{ type: 'text', text: 'Tích phân' },
+		{ type: 'formula', text: formula },
+		{ type: 'divider', text: '' },
+		{ type: 'heading', text: 'a) Xét $Q(t)$' },
+		{ type: 'text', text: 'Mệnh đề **đúng**.' },
+	]);
+	const html = renderToStaticMarkup(createElement(Latex, { strict: true }, normalizeMath(formula)));
+	assert.match(html, /class="katex-display"/);
+	assert.match(html, /<mtable/);
+});
+
+test('keeps pipe tables, formulas and inline punctuation intact in solutions', () => {
+	const table = '| x | y |\n| --- | --- |\n| 1 | 2 |';
+	const formula = '$$\n|x| = 2\n$$';
+	assert.deepEqual(solutionBlocks(table + '\n\n' + formula + '\n\nXét a---b và #1.'), [
+		{ type: 'text', text: table },
+		{ type: 'formula', text: formula },
+		{ type: 'text', text: 'Xét a---b và #1.' },
+	]);
+});
 
 test('keeps edited text literal while rendering inequalities as math', () => {
 	const normalized = normalizeMath('<b>Chọn</b> $x<y$');

@@ -6,13 +6,26 @@ const ALLOWED = /^[-+/=<>0-9().,;:a-zA-Z]+$/;
 const OPERATOR = /[-+/=<>0-9()]/;
 const TRAILING = /[.,;:]+$/;
 
+export function solutionBlocks(text: string) {
+	return text.split(/(\$\$[\s\S]*?\$\$|(?<!\\)\\\[[\s\S]*?\\\]|^[ \t]*#{1,6}[ \t]+[^\r\n]+|^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*\r?$)/gm)
+		.map(part => part.trim())
+		.filter(Boolean)
+		.map(part => {
+			const heading = part.match(/^#{1,6}[ \t]+(.+)$/);
+			if (heading) return { type: 'heading', text: heading[1] };
+			if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(part)) return { type: 'divider', text: '' };
+			if (part.startsWith('$$') || part.startsWith('\\[')) return { type: 'formula', text: part };
+			return { type: 'text', text: part };
+		});
+}
+
 const REPAIRS: [RegExp, string][] = [
 	[/\\\\(?=[a-zA-Z,;:!])/g, '\\'],
 	[/\$\\\(([\s\S]*?)\$\)/g, '$$$1$$'],
-	[/\\\[([\s\S]+?)\\\]/g, '$$$$$1$$$$'],
-	[/\\\(([\s\S]+?)\\\)/g, '$$$1$$'],
-	[/\\\[([^\n]*)\]/g, '$$$$$1$$$$'],
-	[/\\\(([^\n]*)\)/g, '$$$1$$'],
+	[/(?<!\\)\\\[([\s\S]+?)\\\]/g, '$$$$$1$$$$'],
+	[/(?<!\\)\\\(([\s\S]+?)\\\)/g, '$$$1$$'],
+	[/(?<!\\)\\\[([^\n]*)\]/g, '$$$$$1$$$$'],
+	[/(?<!\\)\\\(([^\n]*)\)/g, '$$$1$$'],
 ];
 
 function joins(token: string): boolean {

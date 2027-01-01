@@ -1,6 +1,6 @@
 import Latex from 'react-latex-next';
 
-import { normalizeMath } from '@/features/exams/components/math-normalize';
+import { normalizeMath, solutionBlocks } from '@/features/exams/components/math-normalize';
 
 const IMAGE_RE = /^!\[([\s\S]*)\]\(([^)]+)\)$/;
 const CELL_RE = /<(td|th)([^>]*)>([\s\S]*?)<\/\1>/g;
@@ -39,6 +39,15 @@ export function MathInline({ text }: { text: string }) {
 			)}
 		</>
 	);
+}
+
+export function SolutionText({ text }: { text: string }) {
+	return solutionBlocks(text).map((block, index) => {
+		if (block.type === 'divider') return <hr key={index} />;
+		if (block.type === 'heading') return <h3 key={index}><MathInline text={block.text} /></h3>;
+		if (block.type === 'formula') return <span key={index} className="exam-math-text"><MathInline text={block.text} /></span>;
+		return <MathText key={index} text={block.text} />;
+	});
 }
 
 export function MathText({ text }: { text: string }) {
