@@ -123,6 +123,12 @@ def test_tangents_with_optional_third_answer(tmp_path, monkeypatch):
     check_attempts(tmp_path, monkeypatch, item, {"ĐĐĐS": 10, "ĐĐĐĐ": 5, "ĐĐ-S": 5, "ĐĐ-Đ": 2.5})
 
 
+def test_local_maximum_at_zero(tmp_path, monkeypatch):
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0")
+    assert "b) đúng" in item.solution and "cực đại tại $x=0$" in item.solution
+    check_attempts(tmp_path, monkeypatch, item, {"SĐĐĐ": 10, "SSĐĐ": 5})
+
+
 if __name__ == "__main__":
     refined_path = (
         Path(sys.argv[1])

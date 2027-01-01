@@ -4,6 +4,38 @@
   "grade": 12,
   "questions": [
     {
+      "section": "II",
+      "number": "1",
+      "type": "true_false",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|ccccccccc} x & -\\infty & & -2 & & 0 & & 2 & & +\\infty \\\\ \\hline $f'(x)$ & & - & 0 & + & 0 & - & 0 & + & \\\\ \\hline $f(x)$ & +\\infty & \\searrow & 1 & \\nearrow & 3 & \\searrow & 0 & \\nearrow & +\\infty \\end{array}\\]\n\nXét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; -2)$.",
+          "solution": "SAI."
+        },
+        {
+          "label": "b",
+          "content": "Hàm số đạt cực đại tại $x = 0$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "c",
+          "content": "Hàm số đạt cực tiểu tại $x = 2$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "d",
+          "content": "Hàm số nghịch biến trên khoảng $(0; 2)$.",
+          "solution": "ĐÚNG."
+        }
+      ],
+      "images": [],
+      "solution": "Mệnh đề a) sai vì hàm số nghịch biến trên khoảng $(-\\infty; -2)$. Mệnh đề b) đúng vì hàm số đạt cực đại tại $x=0$. Mệnh đề c) và d) đúng.",
+      "source_blocks": []
+    },
+    {
       "section": "I",
       "number": "3",
       "type": "multiple_choice",
