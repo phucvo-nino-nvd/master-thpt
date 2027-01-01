@@ -1,9 +1,31 @@
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
 
-from knowledge.bank.main import Item
+from knowledge.bank.main import GENERATED_PREFIX, Item, load_items
+from roles.learner.db import DB_PATH
 from roles.tagger import main as tagger
+
+
+def test_bank_knowledge_coverage():
+    outside_graph = {
+        'a7cb2d05-bae5-5888-92ee-1d9ce7f58ea8': 'Số phức',
+        '37f93af6-110f-5988-bf9c-124181e809b8': 'Số phức',
+        '79acb0ae-b85b-513f-bd72-22af0c2c7769': 'Lãi đơn',
+    }
+    questions = {q['id']: q for q in load_items()}
+    incomplete = {
+        key for key, q in questions.items()
+        if q['source_url'].startswith(GENERATED_PREFIX) and q['content'] == q['source_title'].removeprefix('Câu tự sinh: ')
+    }
+    with sqlite3.connect(DB_PATH.as_uri() + '?mode=ro', uri=True) as conn:
+        links = conn.execute('SELECT question_id, knowledge_id FROM question_knowledge').fetchall()
+    nodes = tagger.node_names()
+    assert not [(q, k) for q, k in links if k not in nodes]
+    linked = {q for q, _ in links}
+    assert incomplete.isdisjoint(linked)
+    assert not questions.keys() - linked - outside_graph.keys() - incomplete
 
 
 def decision(*questions: list[str]):
