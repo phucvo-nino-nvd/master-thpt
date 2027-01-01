@@ -2,7 +2,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 
 const MOCK_ACCOUNT = process.env.MOCK_ACCOUNT?.toLowerCase() === 'true';
-const isPublic = createRouteMatcher(['/', '/onboarding(.*)', '/exams(.*)', '/guest(.*)', '/rive(.*)', '/sign-in(.*)', '/sign-up(.*)', '/api(.*)', '/__clerk(.*)']);
+const isPublic = createRouteMatcher(['/', '/onboarding(.*)', '/classes', '/exams(.*)', '/guest(.*)', '/rive(.*)', '/sign-in(.*)', '/sign-up(.*)', '/api(.*)', '/__clerk(.*)']);
 
 export default clerkMiddleware(async (auth, req) => {
 	if (MOCK_ACCOUNT || isPublic(req)) return;

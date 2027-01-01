@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAccount } from '@/components/account-provider';
+import { UsersIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
 import { ProcessingCard } from '@/components/processing-widget';
 import { DailyQuests, Rail, StatPills, StreakCard } from '@/components/rail';
@@ -80,6 +81,7 @@ export default function TodayPage() {
 		<div className={page.withRail}>
 			<main className={`${page.main} ${s.main}`}>
 				<div className={`${page.inner} ${s.inner}`}>
+					<Link className={page.mobileClassLink} href="/classes"><UsersIcon size={18} /> Lớp học</Link>
 					<div className={s.hello}>
 						<div className={s.mascot} onClick={() => setWaves((n) => n + 1)}>
 							<Rive src="mascot_hello" knockout fit="cover" fireonload trigger={`clic salut|${waves}`} bool="detect mouse=true" />

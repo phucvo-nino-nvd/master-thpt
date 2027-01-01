@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from secrets import choice
+from sqlite3 import Connection
 from typing import Literal
+from uuid import uuid4
 
 import json
 
 from history.db import get_connection, init_db
 from history.main import runs_of
 from roles.learner.service import knowledge_of, passed, quest_groups
-from .schema import Account, AccountSettings, AccountUpdate, ActivityDay, DailyTask
+from .schema import Account, AccountSettings, AccountUpdate, ActivityDay, ClassRequest, DailyTask
 
 
 VIETNAM = timezone(timedelta(hours=7))
@@ -22,6 +25,11 @@ ANSWERED = """(
     (json_type(q.student_answer) = 'text' AND TRIM(json_extract(q.student_answer, '$')) != '')
     OR (json_type(q.student_answer) = 'array' AND json_array_length(q.student_answer) > 0)
 )"""
+CLASS_SQL = """
+    SELECT c.id, c.name, c.grade,
+           COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), c.teacher_name) AS teacher_name
+    FROM classes c JOIN account_profile p ON p.user_id = c.teacher_id
+"""
 
 
 def cups_of(user_id: str) -> int:
@@ -171,3 +179,111 @@ def save_account(user_id: str, request: AccountUpdate) -> None:
             patch["settings"] = {**current.get("settings", {}), **patch["settings"]}
         merged = AccountUpdate.model_validate({**current, **patch})
         conn.execute("UPDATE account_profile SET data = ? WHERE user_id = ?", (merged.model_dump_json(), user_id))
+
+
+def classes_of(user_id: str, profile: AccountUpdate) -> list[dict]:
+    with get_connection() as conn:
+        if profile.role == "student":
+            rows = conn.execute(CLASS_SQL + """
+                JOIN class_members m ON m.class_id = c.id
+                WHERE m.student_id = ? ORDER BY m.rowid DESC
+            """, (user_id,))
+            return [dict(row) for row in rows]
+
+        conn.execute("BEGIN")
+        rows = conn.execute(
+            "SELECT id, name, grade, teacher_name, invite_code FROM classes WHERE teacher_id = ? ORDER BY rowid DESC",
+            (user_id,),
+        )
+        classes = {row["id"]: {**row, "teacher_name": profile.name or row["teacher_name"], "students": []} for row in rows}
+        members = conn.execute(
+            """
+            SELECT m.class_id, m.id, COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), m.student_name) AS name
+            FROM class_members m
+            JOIN account_profile p ON p.user_id = m.student_id
+            JOIN classes c ON c.id = m.class_id
+            WHERE c.teacher_id = ? ORDER BY m.rowid DESC
+            """,
+            (user_id,),
+        )
+        for row in members:
+            classes[row["class_id"]]["students"].append({"id": row["id"], "name": row["name"]})
+        return list(classes.values())
+
+
+def new_invite_code(conn: Connection) -> str:
+    while True:
+        code = "".join(choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+        if not conn.execute("SELECT 1 FROM classes WHERE invite_code = ?", (code,)).fetchone():
+            return code
+
+
+def create_class(user_id: str, request: ClassRequest) -> dict:
+    name = " ".join(request.name.split())
+    class_id = str(uuid4())
+    with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        code = new_invite_code(conn)
+        conn.execute(
+            "INSERT INTO classes (id, teacher_id, teacher_name, name, name_key, grade, invite_code) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (class_id, user_id, request.teacher_name, name, name.casefold(), request.grade, code),
+        )
+        return {**request.model_dump(), "name": name, "id": class_id, "invite_code": code, "students": []}
+
+
+def rotate_invite(user_id: str, class_id: str) -> str | None:
+    with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        code = new_invite_code(conn)
+        changed = conn.execute(
+            "UPDATE classes SET invite_code = ? WHERE id = ? AND teacher_id = ?", (code, class_id, user_id)
+        )
+        return code if changed.rowcount else None
+
+
+def invited_class(user_id: str, code: str, student_name: str | None = None) -> dict | None:
+    with get_connection() as conn:
+        if student_name is not None:
+            conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(CLASS_SQL + " WHERE c.invite_code = ?", (code.upper(),)).fetchone()
+        if not row:
+            return None
+        if student_name is None:
+            joined = conn.execute(
+                "SELECT 1 FROM class_members WHERE class_id = ? AND student_id = ?", (row["id"], user_id)
+            ).fetchone()
+            return {**row, "joined": bool(joined)}
+
+        student = conn.execute(
+            """
+            INSERT INTO account_profile (user_id, data) VALUES (?, '{"role":"student"}')
+            ON CONFLICT(user_id) DO UPDATE SET data = json_set(data, '$.role', 'student')
+            WHERE COALESCE(json_extract(data, '$.role'), 'student') = 'student'
+            """,
+            (user_id,),
+        )
+        if not student.rowcount:
+            return None
+        conn.execute(
+            """
+            INSERT INTO class_members (id, class_id, student_id, student_name) VALUES (?, ?, ?, ?)
+            ON CONFLICT(class_id, student_id) DO NOTHING
+            """,
+            (str(uuid4()), row["id"], user_id, student_name),
+        )
+        return dict(row)
+
+
+def remove_class_member(user_id: str, class_id: str, member_id: str) -> bool:
+    with get_connection() as conn:
+        if member_id == "me":
+            removed = conn.execute("DELETE FROM class_members WHERE class_id = ? AND student_id = ?", (class_id, user_id))
+        else:
+            removed = conn.execute(
+                """
+                DELETE FROM class_members WHERE id = ? AND class_id = ?
+                AND class_id IN (SELECT id FROM classes WHERE teacher_id = ?)
+                """,
+                (member_id, class_id, user_id),
+            )
+        return bool(removed.rowcount)

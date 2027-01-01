@@ -147,6 +147,93 @@
 .teacher summary:hover, .teacher[open] summary { background: var(--light); color: var(--ink); }
 .teacher summary > svg { margin-left: auto; color: var(--muted); }
 .teacher[open] summary > svg { transform: rotate(180deg); }
+.tools .classPicker { display: none; }
+.classPicker { position: relative; gap: 6px; margin-bottom: 15px; }
+.classPicker details { flex: 1; font-size: 13px; }
+.classPicker summary {
+	padding: 9px 10px;
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	font-weight: 700;
+	gap: 8px;
+}
+.classPicker summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classPicker summary .ic:last-child, .classMenu small { margin-left: auto; }
+.classPicker summary:hover { background: #fafafa; border-color: #d8d8d8; color: var(--ink); }
+.classPicker .iconbtn { flex: none; }
+.classMenu {
+	position: absolute;
+	inset: calc(100% + 5px) 0 auto;
+	padding: 5px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: white;
+	box-shadow: 0 4px 18px #131c2c18;
+	z-index: 2;
+	max-height: min(360px, 60dvh);
+	overflow: auto;
+}
+.classMenu > small { display: block; margin: 7px 9px; }
+.classMenu button { width: 100%; padding: 9px; gap: 5px; border-radius: 8px; flex-wrap: wrap; }
+.classMenu button:hover { background: var(--light); }
+.classMenu button[aria-pressed="true"] { color: #076fc3; background: #f0f7fe; }
+.classMenu span, .studentTable .rowname { overflow-wrap: anywhere; white-space: normal; }
+.classMenu small { white-space: nowrap; font-size: 11px; }
+.classMenu button:last-child { border-top: 1px solid var(--line); margin-top: 5px; }
+.classEmpty {
+	padding: clamp(40px, 9vh, 110px) 12px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 11px;
+}
+.classEmpty svg:first-child:not(.ic) { margin-bottom: 12px; }
+.classEmpty h2 { font-size: 20px; }
+.classEmpty p { color: var(--muted); max-width: 330px; line-height: 1.7; }
+.classEmpty .btn { margin-top: 10px; }
+.tableCard .inputs { margin-bottom: 10px; }
+.studentTable .fwd svg { stroke-width: 3.6; }
+.classForm p { font-size: 13px; line-height: 1.65; color: var(--muted); }
+.classForm input, .classForm select {
+	width: 100%;
+	min-width: 0;
+	height: 42px;
+	border: 1px solid #dedede;
+	background: #fff;
+	border-radius: 8px;
+	padding: 9px 12px;
+	font-size: 14px;
+	font-weight: 500;
+}
+.classForm .iconbtn { flex: none; }
+.classForm .editActions { justify-content: flex-end; }
+.classForm .danger, .classForm .err { color: #b82e2e; }
+.classForm .deleteMember, .classForm .deleteMember:hover:not(:disabled) { color: white; background: #c33131; }
+.classForm .inviteCode {
+	padding: 16px;
+	flex-wrap: wrap;
+	background: #f0f7ff;
+	border: 1px solid #deecfc;
+	border-radius: 12px;
+	font-size: 12px;
+	color: #37658e;
+}
+.inviteCode strong {
+	display: block;
+	font: 500 28px/1.2 var(--mono);
+	color: #115eaa;
+	letter-spacing: 0.13em;
+	margin-top: 5px;
+	user-select: all;
+}
+.inviteCode .btn { color: #146db6; background: white; border: 1px solid #d5e5f5; }
+.classForm .link { justify-self: start; }
+@media (max-width: 940px) {
+	.tools .classPicker { display: flex; margin: 0; max-width: min(68vw, 270px); }
+	.shell .classPicker { display: none; }
+	.classMenu { min-width: min(240px, 88vw); left: auto; }
+}
 .teacher strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .teacher .face { width: 32px; height: 32px; font-size: 12px; }
 .accountMenu {

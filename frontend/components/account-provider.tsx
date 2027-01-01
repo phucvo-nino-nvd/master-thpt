@@ -81,7 +81,14 @@ export function AccountProvider({ children }: Readonly<{ children: React.ReactNo
 
 	if (section === 'teacher' || section === '(common)') {
 		if (loading) return <CamelLoading title="Đang tải hồ sơ…" />;
-		if (!MOCK_ACCOUNT && !isSignedIn && !path.startsWith('/exams/')) redirect('/onboarding');
+		if (!MOCK_ACCOUNT && !isSignedIn && !path.startsWith('/exams/')) {
+			if (path === '/classes') {
+				const code = new URLSearchParams(window.location.search).get('code') ?? '';
+				const target = /^[A-Za-z0-9]{6}$/.test(code) ? `/classes?code=${code}` : '/classes';
+				redirect(`/sign-in?redirect_url=${encodeURIComponent(target)}`);
+			}
+			redirect('/onboarding');
+		}
 		if (error && account === NEW_ACCOUNT) return <CamelLoading title="Không tải được hồ sơ."><button onClick={value.reload}>Thử lại</button></CamelLoading>;
 		if (!MOCK_ACCOUNT && section === 'teacher' && account.role !== 'teacher') redirect('/today');
 		if (!MOCK_ACCOUNT && section === '(common)' && account.role === 'teacher') redirect('/teacher');

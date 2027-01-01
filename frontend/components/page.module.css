@@ -130,3 +130,75 @@
 		display: none;
 	}
 }
+
+.mobileClassLink { display: none; }
+.classes { padding-bottom: 124px; }
+.classes .head { align-items: center; flex-wrap: wrap; }
+.classes .head h2 { flex: 1; }
+.classes h2 { font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.classes p { color: var(--muted); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.classes p.error { color: var(--coral-2); margin-top: 12px; }
+.classes p[role="status"] { color: var(--green-2); font-weight: 700; }
+.classes button:disabled { opacity: .55; }
+.classes .join, .classes .danger {
+	justify-content: center;
+	flex-shrink: 0;
+	background: var(--indigo);
+	border: 0;
+	box-shadow: 0 4px 0 var(--indigo-2);
+	color: #fff;
+	font-size: 14px;
+	height: 46px;
+}
+.classes .danger { background: var(--coral-2); box-shadow: 0 4px 0 #942d13; }
+.classPanel, .classDialog {
+	background: #fff;
+	border: 2px solid var(--line);
+	border-radius: 22px;
+	box-shadow: 0 4px 0 var(--line);
+	padding: 22px;
+	color: var(--ink);
+}
+.classPanel, .classInfo { display: flex; align-items: center; gap: 14px; }
+.classInfo { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.classInfo h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.classInfo p { font-size: 13px; margin-top: 5px; font-weight: 600; }
+.classInfo svg { background: #ececff; color: var(--indigo); border-radius: 16px; width: 50px; height: 50px; padding: 12px; flex: none; }
+.leave { padding: 10px 4px; font-size: 13px; font-weight: 700; border: 0; background: none; color: var(--muted); }
+.leave:hover { color: var(--coral-2); }
+.firstClass { flex-direction: column; text-align: center; padding-block: clamp(32px, 6vh, 60px); gap: 8px; }
+.firstClass > svg { max-width: 100%; height: auto; margin-bottom: 12px; }
+.classForm { display: grid; gap: 9px; width: 100%; max-width: 478px; text-align: left; font-size: 13px; font-weight: 800; }
+.firstClass .classForm, .classDialog form > :is(p, label) { margin-top: 18px; }
+.classForm > div, .classActions { display: flex; gap: 10px; }
+.classForm input {
+	width: 100%;
+	min-width: 0;
+	border: 2px solid var(--line);
+	border-radius: 14px;
+	box-shadow: 0 3px 0 var(--line);
+	padding: 0 14px;
+	height: 46px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.classForm input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 3px 0 var(--indigo-soft); }
+.classDialog { width: min(510px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding-bottom: 28px; }
+.classDialog::backdrop { background: #17183a80; backdrop-filter: blur(4px); }
+.classDialog .head { margin-bottom: 22px; }
+.classDialog .head button { height: 36px; padding: 0 10px; }
+.classActions { justify-content: flex-end; flex-wrap: wrap; margin-top: 24px; }
+
+@media (max-width: 768px) {
+	.mobileClassLink { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; min-height: 40px; width: fit-content; }
+	.classes { padding: 16px 18px 124px; }
+	.classes .title { font-size: 27px; }
+	.classes .head .join { font-size: 13px; padding-inline: 11px; height: 40px; }
+	.classPanel { padding-inline: 16px; }
+	.classForm input { font-size: 16px; }
+}
+
+@media (max-width: 520px) {
+	.classForm > div { flex-direction: column; gap: 14px; }
+	.classActions .chip { flex: 1; justify-content: center; white-space: nowrap; padding-inline: 8px; }
+}

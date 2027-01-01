@@ -36,6 +36,28 @@ def init_db() -> None:
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS classes (
+                id TEXT PRIMARY KEY,
+                teacher_id TEXT NOT NULL REFERENCES account_profile(user_id) ON DELETE CASCADE,
+                teacher_name TEXT NOT NULL,
+                name TEXT NOT NULL,
+                name_key TEXT NOT NULL,
+                grade INTEGER NOT NULL CHECK (grade IN (10, 11, 12)),
+                invite_code TEXT NOT NULL UNIQUE,
+                UNIQUE (teacher_id, grade, name_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS class_members (
+                id TEXT PRIMARY KEY,
+                class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+                student_id TEXT NOT NULL REFERENCES account_profile(user_id) ON DELETE CASCADE,
+                student_name TEXT NOT NULL,
+                joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (class_id, student_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS class_members_student ON class_members(student_id);
+
             CREATE TABLE IF NOT EXISTS history (
                 id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL DEFAULT '',

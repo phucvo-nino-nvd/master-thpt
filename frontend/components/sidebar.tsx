@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MOCK_ACCOUNT } from '@/shared/api/client';
 import { avatarBg, initialsOf, useAccount } from './account-provider';
-import { BookIcon, ChecklistIcon, ChevronUpIcon, GearIcon, HistoryIcon, LogoutIcon, RouteIcon, SunIcon, UserIcon } from './icons';
+import { BookIcon, ChecklistIcon, ChevronUpIcon, GearIcon, HistoryIcon, LogoutIcon, RouteIcon, SunIcon, UserIcon, UsersIcon } from './icons';
 import s from './sidebar.module.css';
 
 const NAV = [
@@ -13,6 +13,7 @@ const NAV = [
 	{ href: '/learning_path', label: 'Lộ trình', icon: <RouteIcon /> },
 	{ href: '/documents', label: 'Kho đề thi', icon: <BookIcon /> },
 	{ href: '/practice', label: 'Nhiệm vụ', icon: <ChecklistIcon /> },
+	{ href: '/classes', label: 'Lớp học', icon: <UsersIcon /> },
 	{ href: '/history', label: 'Lịch sử', icon: <HistoryIcon /> },
 ];
 

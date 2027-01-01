@@ -70,7 +70,8 @@ in parallel and checks practice stock in the background after saving the results
 | `/practice` | The day's spaced-repetition review. |
 | `/exams/[id]` | Sitting an exam or practice set, with hints and the tutor chat. |
 | `/history`, `/history/[id]` | Attempt timeline; one graded attempt with per-option marking and solutions. |
-| `/teacher` | Teacher dashboard and worksheet editor with shared questions and file uploads. |
+| `/classes` | Students preview invitations, join classes by code or link, and leave classes. |
+| `/teacher` | Teachers create and switch classes, invite or remove students, and prepare worksheets from shared questions and file uploads. |
 | `/profile` | Profile, study settings, plan, learning-path reset. |
 
 ## How one attempt travels through the system
@@ -168,6 +169,12 @@ Use a Clerk bearer token for the routes below, except for the signed Clerk webho
 | --- | --- |
 | `GET /api/me` | Read the profile, role, settings, plan, XP and streak. |
 | `PATCH /api/me` | Update profile fields, settings or saved exams. Choose a role during onboarding. |
+| `GET /api/classes` | List classes you teach or have joined. Only the teacher receives the roster and invite code. |
+| `POST /api/classes` | **Teacher** · Create a class with `name`, `grade` and `teacher_name`. Each class gets its own six-character code. |
+| `POST /api/classes/preview` | **Student** · Check a `code` and see the class and teacher before joining. |
+| `POST /api/classes/join` | **Student** · Confirm membership with `code` and `student_name`. |
+| `POST /api/classes/{class_id}/invite` | **Teacher** · Replace this class's code and invalidate its previous link. Members stay enrolled. |
+| `DELETE /api/classes/{class_id}/members/{member_id}` | **Teacher** · Remove one membership. Students use `me` as the member ID to leave. |
 | `GET /api/documents` | List exam papers and the student's completion status. |
 | `GET /api/documents/{document_id}` | Load an exam or practice set. Pass `history_id` to revisit a previous set. |
 | `GET /api/teacher/questions` | **Teacher** · List topics and question counts, or pass `knowledge_id` to browse shared questions for a topic. |

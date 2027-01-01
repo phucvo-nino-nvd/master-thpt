@@ -56,7 +56,7 @@ function startDraft(selection?: Selection) {
 	};
 }
 
-export function Assignments({ request, onDirty }: { request?: { selection?: Selection }; onDirty: (dirty: boolean) => void }) {
+export function Assignments({ request, onDirty, roomName }: { request?: { selection?: Selection }; onDirty: (dirty: boolean) => void; roomName?: string }) {
 	const [worksheets, setWorksheets] = useState<Worksheet[]>([]);
 	const [retry, setRetry] = useState(0);
 	const { data: documents, loading, error } = useLoad(getDocuments, [], [retry]);
@@ -151,7 +151,8 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 		<main className={`${s.page} ${s.assign}`}>
 			<div className={s.heading}>
 				<div><h1>Giao bài</h1><p className={s.subtitle}>
-					{className ? `Toán ${className} · ${roster.length} học sinh` : 'Chưa có lớp để giao bài. Đề bạn soạn chỉ được giữ trong phiên này.'}
+					{roomName ? `Lớp ${roomName} · Bạn có thể soạn đề trong phiên này. Chưa hỗ trợ gửi đề cho lớp.` :
+						className ? `Toán ${className} · ${roster.length} học sinh` : 'Chưa có lớp để giao bài. Đề bạn soạn chỉ được giữ trong phiên này.'}
 				</p></div>
 			</div>
 			<div className={s.tabline}>
@@ -185,7 +186,7 @@ export function Assignments({ request, onDirty }: { request?: { selection?: Sele
 							<div className={s.sheetPicker}>
 								<div className={`${s.select} ${s.withIcon}`}>
 									<Icon name="book" className={s.lead} />
-									<select id="worksheet" value={worksheet} onChange={e => setDraft({ ...draft, worksheet: Number(e.target.value) })}>
+									<select id="worksheet" className={s.assignGroup} value={worksheet} onChange={e => setDraft({ ...draft, worksheet: Number(e.target.value) })}>
 										<option value={-1} disabled>{request.selection ? `Chọn đề · ${topics[request.selection.topic]}` : 'Chọn đề bài'}</option>
 										{!!worksheets.length && <optgroup label="Đề đã soạn">{worksheets.map((item, i) => <option key={i} value={i}>{item.title}</option>)}</optgroup>}
 										{!!shared.length && <optgroup label="Kho đề chung">{shared.map((item, i) => <option key={item.documentId} value={worksheets.length + i}>{item.title}</option>)}</optgroup>}

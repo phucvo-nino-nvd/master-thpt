@@ -46,8 +46,8 @@ from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRe
 from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
-from .account import account_of, profile_of, save_account, settings_of
-from .schema import Account, AccountUpdate, CheckRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
+from .account import account_of, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, settings_of
+from .schema import Account, AccountUpdate, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 IMAGES_DIR = ROOT_DIR / "artifacts" / "data"
@@ -426,6 +426,68 @@ def patch_me(
     except PermissionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return get_me(creds)
+
+
+def class_user(creds: HTTPAuthorizationCredentials, role: str | None = None) -> tuple[str, AccountUpdate]:
+    user_id = credential_user_id(creds)
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(401, "Cần đăng nhập để sử dụng lớp học.")
+    profile = profile_of(user_id)
+    if role and profile.role != role:
+        raise HTTPException(403, "Tài khoản không có quyền thực hiện thao tác này.")
+    return user_id, profile
+
+
+@app.get("/api/classes")
+def get_classes(creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> list[dict]:
+    user_id, profile = class_user(creds)
+    return classes_of(user_id, profile)
+
+
+@app.post("/api/classes")
+def post_class(request: ClassRequest, creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> dict:
+    user_id, profile = class_user(creds, "teacher")
+    request.teacher_name = profile.name or request.teacher_name
+    try:
+        return create_class(user_id, request)
+    except IntegrityError:
+        raise HTTPException(409, "Tên lớp này đã có trong khối. Vui lòng chọn tên khác.") from None
+
+
+@app.post("/api/classes/preview")
+def preview_class(request: ClassInvite, creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> dict:
+    user_id, _ = class_user(creds, "student")
+    classroom = invited_class(user_id, request.code)
+    if not classroom:
+        raise HTTPException(404, "Không tìm thấy lớp. Em kiểm tra lại mã hoặc xin thầy cô lời mời mới nhé.")
+    return classroom
+
+
+@app.post("/api/classes/join")
+def join_class(request: ClassJoin, creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> dict:
+    user_id, profile = class_user(creds, "student")
+    classroom = invited_class(user_id, request.code, profile.name or request.student_name)
+    if not classroom:
+        raise HTTPException(404, "Lời mời không còn hiệu lực. Em xin thầy cô mã lớp mới nhé.")
+    return classroom
+
+
+@app.post("/api/classes/{class_id}/invite")
+def renew_class_invite(class_id: str, creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> dict:
+    user_id, _ = class_user(creds, "teacher")
+    code = rotate_invite(user_id, class_id)
+    if not code:
+        raise HTTPException(404, "Không tìm thấy lớp.")
+    return {"invite_code": code}
+
+
+@app.delete("/api/classes/{class_id}/members/{member_id}", status_code=204)
+def delete_class_member(
+    class_id: str, member_id: str, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> None:
+    user_id, _ = class_user(creds, "student" if member_id == "me" else "teacher")
+    if not remove_class_member(user_id, class_id, member_id):
+        raise HTTPException(404, "Không tìm thấy thành viên trong lớp.")
 
 
 @app.get("/api/documents")
