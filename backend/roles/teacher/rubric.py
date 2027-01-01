@@ -127,7 +127,8 @@ def settled(item: Item) -> bool:
 
 
 def normalize_answer(text: str, *, grouped: bool = False) -> str | Decimal:
-    value = text.strip().replace("−", "-").replace("{,}", ",")
+    # JavaScript treats a pasted BOM as whitespace, including between digit groups.
+    value = text.replace("\ufeff", " ").strip().replace("−", "-").replace("{,}", ",")
     if value.startswith("$") and value.endswith("$"):
         value = value[1:-1].strip()
     # A single dot can mean either decimal or thousands, but 0.043 never means 43.
