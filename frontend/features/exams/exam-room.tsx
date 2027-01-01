@@ -436,7 +436,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 											<div>
 												<strong>{part.label})</strong> <MathText text={part.content} />
 											</div>
-											<div className={s.truth}>
+											<div className={s.truth} role="group" aria-label={`Mệnh đề ${part.label}${evaluation ? (evaluation.part_correct[i] ? ', em trả lời đúng' : ', em trả lời chưa đúng') : ''}`}>
 												<button type="button" disabled={locked} aria-pressed={value === true} className={value === true ? (graded ? s.yes : s.picked) : ''} onClick={() => setPart(i, true)}>
 													Đúng
 												</button>
