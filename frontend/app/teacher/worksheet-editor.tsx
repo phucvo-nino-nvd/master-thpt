@@ -36,7 +36,7 @@ type Props = {
 };
 const formats = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
-const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
+export const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
 	const text = item.text.replace(/\]\(hinh-(\d+)\)/g, (match, n) => {
 		const url = item.figures?.[Number(n) - 1];
 		return url ? `](${url})` : match;

@@ -149,11 +149,11 @@ def batch_grade(items: Sequence[Item]) -> int | None:
     return max(grade for grade in grades if grade is not None)
 
 
-def build_prompt(items: Sequence[Item]) -> str:
+def build_prompt(items: Sequence[Item], *, allow_empty: bool = False) -> str:
+    rule = "Return an empty list if no node fits." if allow_empty else "Choose at least one node per question."
     sections = [
         TAGGING_CONTEXT.format(max_tags=MAX_TAGS),
-        f"Knowledge nodes. Choose 1 to {MAX_TAGS} per question, any node below"
-        f" is allowed.\n{format_catalog(catalog_ids(batch_grade(items)))}",
+        f"{rule}\nKnowledge nodes:\n{format_catalog(catalog_ids(batch_grade(items)))}",
     ]
 
     for position, item in enumerate(items, start=1):
@@ -179,10 +179,10 @@ def build_prompt(items: Sequence[Item]) -> str:
 
 
 @traceable(name="[TAGGER]: Tag item batch with LLM")
-def tag_with_llm(items: Sequence[Item]) -> list[list[str]]:
+def tag_with_llm(items: Sequence[Item], *, allow_empty: bool = False) -> list[list[str]]:
     require_online(f"LLM tag for {len(items)} items")
 
-    prompt = build_prompt(items)
+    prompt = build_prompt(items, allow_empty=allow_empty)
     names = node_names()
 
     knowledge_ids: list[list[str]] = []
@@ -199,7 +199,7 @@ def tag_with_llm(items: Sequence[Item]) -> list[list[str]]:
             for question in decision.questions
         ]
 
-        if len(knowledge_ids) == len(items) and all(knowledge_ids):
+        if len(knowledge_ids) == len(items) and (allow_empty or all(knowledge_ids)):
             return knowledge_ids
 
     raise ValueError(

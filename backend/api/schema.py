@@ -150,10 +150,11 @@ class AssignmentRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1)
     duration: int | None = Field(default=None, ge=1)
     questions: list[AssignmentQuestion] | None = Field(default=None, min_length=1)
+    tags: list[list[str]] | None = None
 
     @model_validator(mode="after")
     def validate_source(self):
-        if self.document_id and self.model_fields_set == {"document_id"}:
+        if self.document_id and self.model_fields_set - {"tags"} == {"document_id"}:
             return self
         if "document_id" not in self.model_fields_set and self.title and self.duration and self.questions:
             return self

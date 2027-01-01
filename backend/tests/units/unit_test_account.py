@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 from api import account
 from api.schema import AccountUpdate
 from history import db
+from roles.learner import db as learner_db
+from roles.learner.service import knowledge_of
 
 
 class FixedClock(datetime):
@@ -27,6 +29,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "history.db")
+    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
+    learner_db.init_db()
     db.feedback_key.cache_clear()
     monkeypatch.setattr(account, "datetime", FixedClock)
 
@@ -203,10 +207,11 @@ def test_classes_follow_profile_deletion_without_touching_other_users(client):
     assert http.get("/api/classes").json() == []
 
 
-def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, tmp_path, monkeypatch):
-    from roles.learner import db as learner_db
+def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, monkeypatch):
+    import main
 
-    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
+    tag = Mock(return_value=[["DAO_HAM"], ["LOGARIT"], ["XAC_SUAT"]])
+    monkeypatch.setattr(main, "tag_with_llm", tag)
     http, creds = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
@@ -217,17 +222,21 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, t
     sheet = {"title": "Phiếu ôn tập", "duration": 15, "questions": [
         {"type": "choice", "text": "Chọn chữ B.", "options": ["A", "B", "C", "D"], "answer": "B"},
         {"type": "short", "text": "Ký hiệu số hạng đầu của dãy là gì?", "answer": "u_1"},
-        {"type": "binary", "text": "2 là số chẵn.", "answer": "Đúng"},
+        {"type": "binary", "text": "2 là số chẵn. ![Hình](hinh-1)", "answer": "Đúng",
+         "figures": ["data:image/png;base64,iVBORw0KGgo="]},
     ]}
     assert http.post(path, json=sheet).status_code == 403
     creds.decoded = {"sub": "user-b"}
     account.save_account("user-b", AccountUpdate(role="teacher"))
     assert http.post(path, json=sheet).status_code in (403, 404)
+    tag.assert_not_called()
     creds.decoded = {"sub": "user-a"}
     response = http.post(path, json=sheet)
     assert response.status_code == 200
     assignment = response.json()
     exam_id = assignment["id"]
+    tag.assert_called_once()
+    assert "base64" not in tag.call_args.args[0][-1].model_dump_json()
     assert exam_id.startswith("assignment:")
     assert (assignment["title"], assignment["count"], assignment["duration"]) == (sheet["title"], 3, 15)
     assert http.get("/api/classes").json()[0]["assignments"] == [assignment]
@@ -236,6 +245,7 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, t
     assert http.get("/api/classes").json()[0]["assignments"] == [assignment]
     url = f"/api/documents/{exam_id}"
     questions = http.get(url).json()["questions"]
+    assert sheet["questions"][-1]["figures"][0] in questions[-1]["parts"][0]["content"]
     keys = {"multiple_choice": "B", "short_answer": "u_1", "true_false": [True]}
     assert {q["type"] for q in questions} == set(keys)
     assert not any(q.get("answer") or q.get("solution") or any(p.get("solution") for p in q["parts"]) for q in questions)
@@ -249,6 +259,11 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, t
     assert http.post("/api/exams/submit", json={**body, "answers": answers[:-1]}).status_code in (400, 422)
     result = http.post("/api/exams/submit", json=body).json()["result"]
     assert result["total_score"] == 10 and result["correct_count"] == 3
+    with learner_db.get_connection() as conn:
+        mastery = conn.execute("SELECT class_id, knowledge_id FROM mastery_history WHERE user_id = 'student'").fetchall()
+        assert {tuple(row) for row in mastery} == {
+            (scope, topic) for scope in ("", room["id"]) for topic in ("DAO_HAM", "LOGARIT", "XAC_SUAT")
+        }
     history = http.get(f"/api/history/{result['history_id']}").json()
     assert history["exam_id"] == exam_id and history["total_score"] == 10
     review = http.get(url, params={"history_id": result["history_id"]}).json()
@@ -264,9 +279,13 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, t
 
 
 def test_teacher_can_assign_shared_document_without_sending_questions(client, tmp_path, monkeypatch):
+    import main
     from knowledge.bank import main as bank
 
     http, creds = client
+    main.save_tags({"q1": ["DAO_HAM", "LOGARIT"]})
+    tag = Mock(return_value=[["TICH_PHAN"]])
+    monkeypatch.setattr(main, "tag_with_llm", tag)
     monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "items.jsonl")
     item = bank.Item(id="q1", source_url="https://example.org/12", source_title="Đề chung", grade=12,
                      type="short_answer", number="1", content="5 - 2 bằng bao nhiêu?", solution="Kết quả: 3")
@@ -282,9 +301,92 @@ def test_teacher_can_assign_shared_document_without_sending_questions(client, tm
     assert response.status_code == 200
     assignment = response.json()
     assert assignment["title"] == item.source_title and assignment["count"] == 1
+    tag.assert_not_called()
+    copied = {"type": "short", "text": item.content, "answer": "3"}
+    edited = {**copied, "text": "Tính tích phân từ 0 đến 3 của hàm 1."}
+    work = http.post(path, json={"title": "Đề sửa", "duration": 15, "questions": [copied, edited]}).json()
+    first, second = (f"{work['id']}:{i}" for i in (1, 2))
+    tag.assert_called_once()
+    assert [q.id for q in tag.call_args.args[0]] == [second]
+    assert knowledge_of([first, second]) == {first: ["DAO_HAM", "LOGARIT"], second: ["TICH_PHAN"]}
+    assert bank.load_items() == [item.model_dump()]
     creds.decoded = {"sub": "student"}
     question, = http.get(f"/api/documents/{assignment['id']}").json()["questions"]
     assert question["content"] == item.content and not question.get("answer")
+
+
+def test_teacher_completes_missing_tags_before_publishing(client, monkeypatch):
+    import main
+
+    tag = Mock(return_value=[["DAO_HAM"], []])
+    monkeypatch.setattr(main, "tag_with_llm", tag)
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
+    path = f"/api/classes/{room['id']}/assignments"
+    sheet = {"title": "Phiếu", "duration": 15, "questions": [
+        {"type": "short", "text": "Đạo hàm của hàm hằng?", "answer": "0"},
+        {"type": "short", "text": "Tính log cơ số 2 của 8.", "answer": "3"},
+    ]}
+    response = http.post(path, json=sheet)
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "missing_tags" and detail["tags"] == [["DAO_HAM"], []]
+    assert [q["index"] for q in detail["questions"]] == [1]
+    assert "LOGARIT" in {t["id"] for t in detail["topics"]}
+    for invalid in ([["DAO_HAM"]], detail["tags"], [["DAO_HAM"], ["unknown"]]):
+        assert http.post(path, json={**sheet, "tags": invalid}).status_code == 422
+    assert not http.get("/api/classes").json()[0].get("assignments")
+    with learner_db.get_connection() as conn:
+        assert not conn.execute("SELECT 1 FROM question_knowledge").fetchone()
+
+    detail["tags"][1] = ["LOGARIT", "LOGARIT", "TICH_PHAN"]
+    with monkeypatch.context() as failing:
+        failing.setattr(account, "save_tags", Mock(side_effect=RuntimeError("Tag storage failed")))
+        with pytest.raises(RuntimeError, match="Tag storage failed"):
+            http.post(path, json={**sheet, "tags": detail["tags"]})
+    assert not http.get("/api/classes").json()[0].get("assignments")
+    response = http.post(path, json={**sheet, "tags": detail["tags"]})
+    tag.assert_called_once()
+    assert response.status_code == 200
+    work = response.json()
+    assert http.get("/api/classes").json()[0]["assignments"] == [work]
+    first, second = (f"{work['id']}:{i}" for i in (1, 2))
+    assert knowledge_of([first, second]) == {first: ["DAO_HAM"], second: ["LOGARIT", "TICH_PHAN"]}
+
+
+def test_tagger_outage_allows_manual_tags_without_changing_shared_bank(client, tmp_path, monkeypatch):
+    import main
+    from knowledge.bank import main as bank
+
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "items.jsonl")
+    item = bank.Item(id="q2", source_url="https://example.org/12", source_title="Đề chung", grade=12,
+                     type="short_answer", number="2", content="Tính đạo hàm của x.", solution="Kết quả: 1")
+    bank.ITEM_BANK_PATH.write_text(item.model_dump_json(), encoding="utf-8")
+    tag = Mock(side_effect=TimeoutError())
+    with learner_db.get_connection() as conn:
+        conn.execute("INSERT INTO question_knowledge VALUES (?, ?)", (item.id, "OLD_TOPIC"))
+    monkeypatch.setattr(main, "tag_with_llm", tag)
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
+    path = f"/api/classes/{room['id']}/assignments"
+    body = {"document_id": http.get("/api/documents").json()[0]["id"]}
+    response = http.post(path, json=body)
+    assert response.status_code == 422 and response.json()["detail"]["tags"] == [[]]
+    creds.decoded = {"sub": "student"}
+    assert http.post("/api/classes/join", json={"code": room["invite_code"], "student_name": "Mai"}).status_code == 200
+    assert not http.get("/api/classes").json()[0].get("assignments")
+    creds.decoded = {"sub": "user-a"}
+    work = http.post(path, json={**body, "tags": [["DAO_HAM"]]}).json()
+    tag.assert_called_once()
+    creds.decoded = {"sub": "student"}
+    question, = http.get(f"/api/documents/{work['id']}").json()["questions"]
+    assert knowledge_of([item.id, question["id"]]) == {item.id: ["OLD_TOPIC"], question["id"]: ["DAO_HAM"]}
+    result = http.post("/api/exams/submit", json={"exam_id": work["id"], "answers": [
+        {"question_id": question["id"], "student_answer": "1"}
+    ]}).json()["result"]
+    assert result["total_score"] == 10
 
 
 def test_ingest_approve_keeps_url_flow_and_guards_uploads(client, monkeypatch):
@@ -626,13 +728,10 @@ def test_teacher_questions_require_stored_teacher_role(client):
 def test_teacher_questions_use_shared_tags_and_ignore_solved_history(client, tmp_path, monkeypatch):
     from api import router
     from knowledge.bank import main as bank
-    from roles.learner import db as learner_db
 
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     answer("user-a", "a1", "q1", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
-    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
-    learner_db.init_db()
     with learner_db.get_connection() as conn:
         conn.executemany("INSERT INTO question_knowledge VALUES (?, ?)", [
             ("q1", "k"), ("q2", "k"), ("generated", "k"), ("generated", "empty"),

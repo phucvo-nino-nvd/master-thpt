@@ -1,14 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { isAxiosError } from 'axios';
+import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
 import { dayKey } from '@/lib/format';
 import { assignWorksheet, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { classroom, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
-import { WorksheetEditor, type Worksheet } from './worksheet-editor';
+import { QuestionText, WorksheetEditor, type Worksheet } from './worksheet-editor';
 import s from './teacher.module.css';
 
 export type Selection = { topic: number; ids: number[] };
+type MissingTags = {
+	code: 'missing_tags';
+	tags: string[][];
+	questions: { index: number; number: string; section: string | null; content: string }[];
+	topics: { id: string; name: string }[];
+};
 type Assignment = {
 	title: string;
 	audience: string;
@@ -74,6 +82,8 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 	const [notice, setNotice] = useState('');
 	const [sending, setSending] = useState(false);
 	const [sendError, setSendError] = useState('');
+	const [missing, setMissing] = useState<MissingTags>();
+	const pending = useRef<symbol>();
 
 	useEffect(() => {
 		setEditing(null);
@@ -83,7 +93,12 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 		setStatus(null);
 		setNotice('');
 	}, [request]);
-	useEffect(() => { setSendError(''); }, [request, room?.id, draft.worksheet]);
+	useEffect(() => {
+		pending.current = undefined;
+		setSending(false);
+		setSendError('');
+		setMissing(undefined);
+	}, [request, room?.id, draft.worksheet]);
 	useEffect(() => { setSent(false); }, [room?.id]);
 
 	useEffect(() => {
@@ -106,24 +121,46 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 	const matches = audience === 'Chọn học sinh' ? findStudents(search) : [];
 
 	const sentCount = room ? room.assignments?.length ?? 0 : assignments.length;
+	const incomplete = missing?.tags.some(tags => !tags.length);
+
+	function toggleTopic(index: number, id: string) {
+		if (!missing || !id) return;
+		const tags = [...missing.tags];
+		const selected = tags[index];
+		tags[index] = selected.includes(id) ? selected.filter(t => t !== id) : [...selected, id];
+		setMissing({ ...missing, tags });
+	}
 
 	async function assign(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (!sheet || sending) return;
+		if (!sheet || pending.current || incomplete) return;
 		if (room) {
+			const token = Symbol();
+			pending.current = token;
 			setSending(true);
 			setSendError('');
 			try {
-				const work = await assignWorksheet(room.id, sheet.documentId ? { document_id: sheet.documentId } :
-					{ title: sheet.title, duration: sheet.duration, questions: sheet.questions ?? [] });
+				const body = sheet.documentId ? { document_id: sheet.documentId } :
+					{ title: sheet.title, duration: sheet.duration, questions: sheet.questions ?? [] };
+				const work = await assignWorksheet(room.id, missing ? { ...body, tags: missing.tags } : body);
+				if (pending.current !== token) return;
+				setMissing(undefined);
 				onAssigned(room.id, work);
 				setNotice(`Đã giao “${work.title}” cho lớp ${room.name}.`);
 				setSent(true);
 				setDraft(startDraft());
 			} catch (err) {
+				if (pending.current !== token) return;
+				if (isAxiosError<{ detail: MissingTags }>(err) && err.response?.status === 422 && err.response.data?.detail?.code === 'missing_tags') {
+					setMissing(err.response.data.detail);
+					return;
+				}
 				setSendError(getApiErrorMessage(err, 'Chưa giao được đề. Hãy kiểm tra lại các câu và đáp án.'));
 			} finally {
-				setSending(false);
+				if (pending.current === token) {
+					pending.current = undefined;
+					setSending(false);
+				}
 			}
 			return;
 		}
@@ -177,7 +214,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 	));
 
 	return (
-		<main className={`${s.page} ${s.assign}`}>
+		<main className={`${s.page} ${s.assign}`} onKeyDown={e => { if (missing && sending && e.key === 'Escape') e.preventDefault(); }}>
 			<div className={s.heading}>
 				<div><h1>Giao bài</h1><p className={s.subtitle}>
 					{room ? `Lớp ${room.name} · ${room.students.length} học sinh` :
@@ -220,22 +257,22 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 							<div className={s.sheetPicker}>
 								<div className={`${s.select} ${s.withIcon}`}>
 									<Icon name="book" className={s.lead} />
-									<select id="worksheet" className={s.assignGroup} value={worksheet} onChange={e => setDraft({ ...draft, worksheet: Number(e.target.value) })}>
+									<select id="worksheet" disabled={sending} className={s.assignGroup} value={worksheet} onChange={e => setDraft({ ...draft, worksheet: Number(e.target.value) })}>
 										<option value={-1} disabled>{request.selection ? `Chọn đề · ${topics[request.selection.topic]}` : 'Chọn đề bài'}</option>
 										{!!worksheets.length && <optgroup label="Đề đã soạn">{worksheets.map((item, i) => <option key={i} value={i}>{item.title}</option>)}</optgroup>}
 										{!!shared.length && <optgroup label="Kho đề chung">{shared.map((item, i) => <option key={item.documentId} value={worksheets.length + i}>{item.title}</option>)}</optgroup>}
 									</select>
 									<Icon name="down" />
 								</div>
-								<button type="button" className={s.btn} onClick={() => setEditing('new')}><Icon name="plus" /> Soạn đề mới</button>
-								<button type="button" className={s.btn} onClick={() => setEditing('upload')}><Icon name="upload" /> Tải đề lên</button>
+								<button type="button" disabled={sending} className={s.btn} onClick={() => setEditing('new')}><Icon name="plus" /> Soạn đề mới</button>
+								<button type="button" disabled={sending} className={s.btn} onClick={() => setEditing('upload')}><Icon name="upload" /> Tải đề lên</button>
 							</div>
 							{loading && <small role="status">Đang tải kho đề…</small>}
 							{error && <button type="button" className={s.link} onClick={() => setRetry(v => v + 1)}>Không tải được kho đề. Thử lại</button>}
 							{!loading && !error && !shared.length && <small>Kho đề chung chưa có đề.</small>}
 							{sheet && <div className={s.between}>
 								<small>{sheet.count} câu · {sheet.duration} phút</small>
-								<button type="button" className={`${s.link} ${s.reviseSheet}`} onClick={() => setEditing(worksheet)}>{sheet.documentId ? 'Sửa bản sao' : 'Sửa đề'}</button>
+								<button type="button" disabled={sending} className={`${s.link} ${s.reviseSheet}`} onClick={() => setEditing(worksheet)}>{sheet.documentId ? 'Sửa bản sao' : 'Sửa đề'}</button>
 							</div>}
 						</div>
 					</div>
@@ -250,7 +287,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 								<Icon name="down" />
 							</div>
 						</div>
-						{sendError && <p className={s.err} role="alert">{sendError}</p>}
+						{!missing && sendError && <p className={s.err} role="alert">{sendError}</p>}
 						<div className={`${s.between} ${s.assignFoot}`}>
 							<small>{room.students.length ? 'Học sinh sẽ thấy đề trong mục Lớp học.' : 'Lớp chưa có học sinh. Các em sẽ thấy đề khi tham gia.'}</small>
 							<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!sheet || sending}>
@@ -325,6 +362,34 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 				</form>
 			)}
 			{status && <WorkStatus work={status} close={() => setStatus(null)} />}
+			{room && sheet && missing && <Dialog title="Bổ sung chuyên đề" onClose={() => { if (!pending.current) setMissing(undefined); }}>
+				<form className={s.classForm} onSubmit={assign}>
+					<p>Chọn ít nhất một chuyên đề cho mỗi câu dưới đây trước khi giao cho lớp {room.name}.</p>
+					{missing.questions.map(({ index, section, number, content }) => {
+						const label = (section ? `Phần ${section} · ` : '') + `Câu ${number}`;
+						const selected = missing.tags[index];
+						const question = sheet.questions?.[index];
+						return <section className={s.paperQ} key={index}>
+							<strong>{label}.</strong> {question ? <QuestionText item={question} /> : <MathText text={content} />}
+							<div className={`${s.flex} ${s.wrap}`}>
+								{missing.topics.filter(t => selected.includes(t.id)).map(({ id, name }) => (
+									<button type="button" key={id} className={s.tag} aria-label={`Bỏ ${name}`} disabled={sending}
+										onClick={() => toggleTopic(index, id)}>{name}<Icon name="close" /></button>
+								))}
+							</div>
+							<select aria-label={`Chuyên đề ${label}`} value="" disabled={sending} onChange={e => toggleTopic(index, e.target.value)}>
+								<option value="" disabled>{selected.length ? 'Thêm chuyên đề' : 'Chọn chuyên đề'}</option>
+								{missing.topics.map(t => <option key={t.id} value={t.id} disabled={selected.includes(t.id)}>{t.name}</option>)}
+							</select>
+						</section>;
+					})}
+					{sendError && <p className={s.err} role="alert">{sendError}</p>}
+					<div className={s.editActions}>
+						<button type="button" className={s.btn} disabled={sending} onClick={() => setMissing(undefined)}>Hủy</button>
+						<button type="submit" className={`${s.btn} ${s.primary}`} disabled={sending || incomplete}>{sending ? 'Đang giao…' : 'Giao bài'}</button>
+					</div>
+				</form>
+			</Dialog>}
 			{toast}
 		</main>
 	);

@@ -2,7 +2,7 @@ TAGGING_CONTEXT = """\
 You map Vietnamese high school math exam questions to knowledge nodes.
 
 For each question, choose the knowledge nodes that the question directly
-assesses: at least 1 and at most {max_tags}, most central first.
+assesses, up to {max_tags}, most central first.
 
 Do NOT return every prerequisite or every related concept.
 Add a second or third node only when answering the question genuinely
