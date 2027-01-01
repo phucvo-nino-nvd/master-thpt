@@ -36,7 +36,7 @@ def write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def chat_model(model: str, **kwargs) -> ChatOpenRouter:
+def chat_model(model: str, *, ignore_providers: tuple[str, ...] = (), **kwargs) -> ChatOpenRouter:
     """Build an OpenRouter chat model. Call lazily, never at import time."""
     if not OPENROUTER_API_KEY or not OPENROUTER_BASE_URL:
         raise RuntimeError("OPENROUTER_API_KEY and OPENROUTER_BASE_URL are required")
@@ -47,6 +47,6 @@ def chat_model(model: str, **kwargs) -> ChatOpenRouter:
         base_url=OPENROUTER_BASE_URL,
         temperature=0,
         max_retries=0,
-        openrouter_provider={"require_parameters": True, "ignore": ["SiliconFlow", "CoreWeave"]},
+        openrouter_provider={"require_parameters": True, "ignore": ["SiliconFlow", "CoreWeave", *ignore_providers]},
         **kwargs,
     )

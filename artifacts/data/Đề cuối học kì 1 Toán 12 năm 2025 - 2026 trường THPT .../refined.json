@@ -7,7 +7,7 @@
       "section": "I",
       "number": "1",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = f(x)$ liên tục và có bảng biến thiên trên đoạn $[-1;3]$ như hình vẽ bên. Khẳng định nào sau đây đúng?\n\n<table>\n<tr><td>$x$</td><td>-1</td><td>0</td><td>2</td><td>3</td></tr>\n<tr><td>$y'$</td><td>+</td><td>0</td><td>-</td><td>0</td><td>+</td></tr>\n<tr><td>$y$</td><td colspan=\"4\"></td></tr>\n</table>",
+      "content": "Cho hàm số $y = f(x)$ liên tục và có bảng biến thiên trên đoạn $[-1;3]$ như hình vẽ bên. Khẳng định nào sau đây đúng?\n\n<table>\n<tr><td>$x$</td><td>$-1$</td><td></td><td>$0$</td><td></td><td>$2$</td><td></td><td>$3$</td></tr>\n<tr><td>$y'$</td><td></td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td><td></td></tr>\n<tr><td>$y$</td><td>$0$</td><td>$\\nearrow$</td><td>$5$</td><td>$\\searrow$</td><td>$1$</td><td>$\\nearrow$</td><td>$4$</td></tr>\n</table>",
       "options": [
         {
           "label": "A",
@@ -28,7 +28,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Chọn C.",
       "source_blocks": [
         {
           "id": "/page/0/Text/6",

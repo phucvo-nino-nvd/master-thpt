@@ -114,20 +114,44 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     from roles.teacher import main as teacher
 
     http, _ = client
-    question = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa")
+    question = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa", solution="Kết quả: 42")
     monkeypatch.setattr(router, "find_item", lambda _: question)
     model = Mock()
-    model.stream.return_value = [{"hint": "Bước"}, {"hint": "Bước tiếp."}]
+    model.stream.side_effect = lambda _: iter([{"hint": "Bước"}, {"hint": "Bước tiếp."}])
+    model.invoke.return_value = {"hint": "Em kiểm tra tổng bằng phép tính nào?"}
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
-    for level in (1, 3):
+    for level in (1, 2, 3):
         body = {"question_id": "q", "level": level, "previous_hint": previous}
         response = http.post("/api/hints", json=body)
         assert response.status_code == 200
-        assert "".join(json.loads(line[6:])["content"] for line in response.text.splitlines() if line) == "Bước tiếp."
-        prompt = model.stream.call_args.args[0]
-        assert (previous in prompt) == (level == 3)
+        chunks = [json.loads(line[6:])["content"] for line in response.text.splitlines() if line]
+        assert chunks == (["Bước", " tiếp."] if level < 3 else ["Em kiểm tra tổng bằng phép tính nào?"])
+        prompt = (model.stream if level < 3 else model.invoke).call_args.args[0]
+        assert (previous in prompt) == (level > 1)
+        assert (question.solution in prompt) == (level < 3)
         assert prompt.endswith(teacher.HINT_LEVELS[level - 1])
+
+
+@pytest.mark.parametrize("leak", [
+    "Ta được $f'(x)+g'(x)=x+x^2$. Vì vậy, nhận dạng biểu thức $x+x^2$.",
+    "Em được x + x²?",
+    "Chọn C?",
+    "Kết quả là 42?",
+])
+def test_final_hint_never_streams_a_rejected_answer(monkeypatch, leak):
+    from knowledge.bank.main import Item
+    from roles.teacher import main as teacher
+
+    item = Item(id="q", number="2", type="multiple_choice", content="Tính tổng.", source_title="QA", source_url="qa")
+    model = Mock()
+    model.invoke.return_value = {"hint": leak}
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    messages = list(teacher.give_hint(item, 3))
+    assert len(messages) == 1
+    assert messages[0]["content"].endswith("?")
+    assert leak not in messages[0]["content"]
+    model.stream.assert_not_called()
 
 
 def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch):

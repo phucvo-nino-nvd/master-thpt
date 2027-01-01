@@ -17,12 +17,13 @@ from .tools import SYMPY_MAX_LENGTH, TOOLS, calculate, tool_messages
 
 
 VERIFIER_MODEL = os.getenv("OPENROUTER_VERIFIER_MODEL")
+VERIFIER_OPTIONS = {"max_tokens": 4096, "ignore_providers": ("river",)}
 TOOL_TURNS = int(os.getenv("VERIFIER_TOOL_TURNS", "2"))
 
 
 @lru_cache(maxsize=1)
 def verifier():
-    return chat_model(VERIFIER_MODEL).bind_tools(TOOLS).with_structured_output(
+    return chat_model(VERIFIER_MODEL, **VERIFIER_OPTIONS).bind_tools(TOOLS).with_structured_output(
         Evaluation,
         method="json_schema",
         strict=True,
@@ -32,7 +33,7 @@ def verifier():
 
 @lru_cache(maxsize=1)
 def calculator():
-    return chat_model(VERIFIER_MODEL).bind_tools(TOOLS, tool_choice="any")
+    return chat_model(VERIFIER_MODEL, **VERIFIER_OPTIONS).bind_tools(TOOLS, tool_choice="any")
 
 
 def answered(messages: list[BaseMessage], reply: BaseMessage) -> bool:

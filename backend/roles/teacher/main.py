@@ -129,7 +129,7 @@ def build_hint_prompt(item: Item, level: int, student_answer: str | list[bool | 
     sections = [
         HINT_CONTEXT,
         question_block(item),
-        reference_solution(item),
+        reference_solution(item) if level < MAX_HINT_LEVEL else "",
     ]
 
     attempt = answer_text(item, student_answer)
@@ -196,8 +196,22 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
 
 @traceable(name="[TEACHER]: Give hint")
 def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None] = "", previous_hint: str = "") -> Iterator[dict]:
+    level = min(max(level, 1), MAX_HINT_LEVEL)
+    prompt = build_hint_prompt(item, level, student_answer, previous_hint)
+    if level == MAX_HINT_LEVEL:
+        hint = (hinter().invoke(prompt) or {}).get("hint", "").strip()
+        words = hint.removesuffix("?").replace(",", " ").split()
+        if (
+            not hint.endswith("?") or len(words) < 3
+            or not all(word.isalpha() for word in words)
+            or re.search(r"\b(?:[A-D]|đáp án|phương án)\b", hint, re.I)
+            or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
+        ):
+            hint = "Sau bước vừa rồi, em có thể dùng dữ kiện nào trong đề để kiểm tra kết quả của mình?"
+        yield {"type": "content", "content": hint}
+        return
+
     sent = ""
-    prompt = build_hint_prompt(item, min(max(level, 1), MAX_HINT_LEVEL), student_answer, previous_hint)
     for partial in hinter().stream(prompt):
         hint = restore_latex(partial.get("hint", ""))
         if len(hint) > len(sent):

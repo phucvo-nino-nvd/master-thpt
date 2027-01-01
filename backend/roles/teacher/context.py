@@ -60,9 +60,10 @@ HINT_LEVELS = (
     "or formula, without using the numbers of this question.",
     "Give only this much: the first concrete step on this question's own numbers, "
     "what to set up, substitute, or transform first. Stop after that step.",
-    "Continue from the last hint using this question's numbers or expressions. "
-    "Show the next calculation or transformation and its intermediate result, then state the precise "
-    "last step the student should perform. Do not repeat general advice, give the final answer or name an option.",
+    "Ask one short, open-ended question in Vietnamese that helps the student check a specific "
+    "pitfall in the step they are about to take. Go beyond the previous hint without doing the work. "
+    "Ask what to compare or how to check it, never whether an answer is correct. "
+    "Use only words, spaces, commas and a final question mark. Omit numbers, symbols, options and verdicts.",
 )
 
 
