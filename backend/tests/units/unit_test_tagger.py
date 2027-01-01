@@ -40,7 +40,7 @@ def item(item_id: str) -> Item:
 def replies(monkeypatch):
     queue: list = []
     monkeypatch.setattr(tagger, "node_names", lambda: {"TICH_PHAN": "Tích phân", "PARABOL": "Parabol", "XAC_SUAT": "Xác suất"})
-    monkeypatch.setattr(tagger, "build_prompt", lambda items: "prompt")
+    monkeypatch.setattr(tagger, "build_prompt", lambda items, **kwargs: "prompt")
     monkeypatch.setattr(tagger, "tagger", lambda: SimpleNamespace(invoke=lambda prompt: queue.pop(0)))
     return queue
 
@@ -62,3 +62,8 @@ def test_fails_when_a_question_never_gets_a_known_id(replies):
 
     with pytest.raises(ValueError):
         tagger.tag_with_llm([item("a")])
+
+
+def test_worksheet_preview_preserves_matches_and_leaves_unknown_questions_empty(replies):
+    replies.append(decision(["TICH_PHAN"], ["UNKNOWN"], []))
+    assert tagger.tag_with_llm([item("a"), item("b"), item("c")], allow_empty=True) == [["TICH_PHAN"], [], []]

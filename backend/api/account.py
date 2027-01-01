@@ -11,6 +11,7 @@ import json
 from history.db import get_connection, init_db
 from history.main import runs_of
 from roles.learner.service import knowledge_of, passed, quest_groups
+from roles.tagger.main import save_tags
 from .schema import Account, AccountSettings, AccountUpdate, ActivityDay, ClassRequest, DailyTask
 
 
@@ -225,8 +226,15 @@ def with_assignments(conn: Connection, classes: dict[str, dict]) -> list[dict]:
     return list(classes.values())
 
 
+def class_grade(user_id: str, class_id: str) -> int | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT grade FROM classes WHERE id = ? AND teacher_id = ?", (class_id, user_id)).fetchone()
+    return row["grade"] if row else None
+
+
 def save_assignment(
     user_id: str, class_id: str, assignment_id: str, title: str, duration: int, items: list[dict],
+    tags: dict[str, list[str]],
 ) -> dict | None:
     with get_connection() as conn:
         inserted = conn.execute(
@@ -238,6 +246,7 @@ def save_assignment(
         )
         if not inserted.rowcount:
             return None
+        save_tags(tags)
         return {"id": assignment_id, "title": title, "duration": duration, "count": len(items)}
 
 
@@ -246,7 +255,7 @@ def assignment_of(user_id: str, assignment_id: str, *, review: bool = False) -> 
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT a.id, a.title, a.duration, c.grade, a.items
+            SELECT a.id, a.class_id, a.title, a.duration, c.grade, a.items
             FROM class_assignments a JOIN classes c ON c.id = a.class_id
             WHERE a.id = ? AND (
                 EXISTS (SELECT 1 FROM class_members WHERE class_id = a.class_id AND student_id = ?)

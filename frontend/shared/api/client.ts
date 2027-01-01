@@ -194,7 +194,7 @@ export type TeacherClass = Classroom & { invite_code: string; students: ClassMem
 
 export const getClasses = () => get<Classroom[]>('/classes');
 export const getTeacherClasses = () => get<TeacherClass[]>('/classes');
-export const assignWorksheet = (id: string, sheet: { document_id: string } | { title: string; duration: number; questions: object[] }) =>
+export const assignWorksheet = (id: string, sheet: ({ document_id: string } | { title: string; duration: number; questions: object[] }) & { tags?: string[][] }) =>
 	post<ClassAssignment>(`/classes/${encodeURIComponent(id)}/assignments`, sheet);
 export const createClass = (name: string, grade: number, teacher_name: string) =>
 	post<TeacherClass>('/classes', { name, grade, teacher_name });

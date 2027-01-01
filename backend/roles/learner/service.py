@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from fsrs import Card, Rating, Scheduler
 from itertools import groupby
@@ -47,6 +47,7 @@ STATION_PASS_RATE = float(os.getenv("STATION_PASS_RATE", "0.8"))
 OBSTACLE_QUESTIONS = int(os.getenv("OBSTACLE_QUESTIONS", "6"))
 SKIP_QUESTIONS = int(os.getenv("SKIP_QUESTIONS", "15"))
 GRADE = 12
+VIETNAM = timezone(timedelta(hours=7))
 SCHEDULER = Scheduler(
     desired_retention=float(os.getenv("REVIEW_RETENTION", "0.9")),
     learning_steps=(),
@@ -144,6 +145,7 @@ def process_attempt(
     correct: bool,
     question_type: str = "overall",
     user_id: str,
+    class_id: str | None = None,
 ) -> list[dict]:
     with get_connection() as conn:
         mappings = conn.execute(
@@ -158,6 +160,7 @@ def process_attempt(
         if not mappings:
             return []
 
+        week = datetime.now(VIETNAM).strftime("%G-W%V")
         updated_states = []
 
         state_types = ("overall",) if question_type == "overall" else ("overall", question_type)
@@ -212,6 +215,28 @@ def process_attempt(
                         incorrect_count,
                     ),
                 )
+
+                if state_type == "overall":
+                    snapshots = [(user_id, "", knowledge_id, week, mastery)]
+                    if class_id:
+                        last = conn.execute(
+                            """
+                            SELECT mastery FROM mastery_history
+                            WHERE user_id = ? AND class_id = ? AND knowledge_id = ?
+                            ORDER BY week DESC LIMIT 1
+                            """,
+                            (user_id, class_id, knowledge_id),
+                        ).fetchone()
+                        value = update_mastery(last["mastery"] if last else None, correct=correct)
+                        snapshots.append((user_id, class_id, knowledge_id, week, value))
+                    conn.executemany(
+                        """
+                        INSERT INTO mastery_history (user_id, class_id, knowledge_id, week, mastery)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(user_id, class_id, knowledge_id, week) DO UPDATE SET mastery = excluded.mastery
+                        """,
+                        snapshots,
+                    )
 
                 updated_states.append(
                     {
@@ -974,7 +999,7 @@ def questions_of(knowledge_ids: Sequence[str]) -> dict[str, list[str]]:
             f"""
             SELECT knowledge_id, question_id
             FROM question_knowledge
-            WHERE knowledge_id IN ({placeholders})
+            WHERE knowledge_id IN ({placeholders}) AND question_id NOT LIKE 'assignment:%'
             ORDER BY question_id
             """,
             tuple(knowledge_ids),
@@ -1234,6 +1259,7 @@ def run_learner(
                 correct=attempt["correct"],
                 question_type=attempt.get("type", "overall"),
                 user_id=user_id,
+                class_id=attempt.get("class_id"),
             )
         )
 
@@ -1258,4 +1284,5 @@ def delete_user_knowledge(user_id: str) -> None:
 
     with get_connection() as conn:
         conn.execute("DELETE FROM knowledge_state WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM mastery_history WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM error_state WHERE user_id = ?", (user_id,))

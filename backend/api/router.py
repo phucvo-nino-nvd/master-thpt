@@ -38,6 +38,7 @@ from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 from roles.teacher.schema import CHAT_RESPONSE_LIMIT, ChatFeedback, ChatRequest, HintRequest, SolutionRequest, TTSRequest
 from roles.teacher.voice import synthesize
+from roles.tagger.main import node_names
 from common.schema import Evaluation
 from common.utils import normalized
 from history.db import feedback_key
@@ -46,7 +47,7 @@ from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRe
 from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
-from .account import account_of, assignment_of, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
+from .account import account_of, assignment_of, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
 from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -499,11 +500,79 @@ def renew_class_invite(class_id: str, creds: HTTPAuthorizationCredentials = Depe
     return {"invite_code": code}
 
 
+def assignment_question_key(item: dict) -> tuple:
+    text = inline_image_urls(item)
+    for image in item["images"]:
+        url = image_url(item, image)
+        if f"]({url})" not in text:
+            text += f"\n\n![{image.get('alt') or ''}]({url})"
+    return (
+        item["type"], text.strip(),
+        tuple(sorted((o["label"], o["content"].strip()) for o in item["options"])),
+        tuple((p["label"], p["content"].strip()) for p in item["parts"]),
+    )
+
+
+def tag_worksheet(items: list[dict], request: AssignmentRequest, exam_id: str, grade: int) -> dict[str, list[str]]:
+    if request.document_id:
+        originals = [q["id"] for q in items]
+    else:
+        sources = {
+            assignment_question_key(item): item["id"] for item in load_items()
+            if not item["source_url"].startswith(GENERATED_PREFIX)
+        }
+        originals = [sources.get(assignment_question_key(q), "") for q in items]
+
+    known = knowledge_of([qid for qid in originals if qid])
+    names = node_names()
+    tags = [[k for k in known.get(qid, []) if k in names] for qid in originals]
+    if request.tags is not None:
+        if len(request.tags) != len(items) or any(k not in names for row in request.tags for k in row):
+            raise HTTPException(422, "Chuyên đề không hợp lệ hoặc không khớp với đề bài.")
+        tags = [existing or list(dict.fromkeys(row)) for existing, row in zip(tags, request.tags)]
+    else:
+        pending = []
+        for i, q in enumerate(items):
+            if tags[i]:
+                continue
+            item = Item.model_validate({**q, "grade": grade})
+            if request.questions:
+                source = request.questions[i]
+                item.content = source.text
+                if not source.parts:
+                    item.parts = []
+            pending.append(item)
+        if pending:
+            suggested = main.tagger(pending, preview=True)
+            tags = [row or suggested.get(q["id"], []) for q, row in zip(items, tags)]
+
+    missing = [
+        {"index": i, "number": q["number"], "section": q["section"],
+         "content": request.questions[i].text if request.questions else inline_image_urls(q)}
+        for i, q in enumerate(items) if not tags[i]
+    ]
+    if missing:
+        raise HTTPException(422, {
+            "code": "missing_tags", "questions": missing, "tags": tags,
+            "topics": [{"id": k, "name": names[k]} for k in sorted(names, key=names.get)],
+        })
+
+    private = {}
+    for i, q in enumerate(items):
+        if known.get(q["id"]) != tags[i]:
+            q["id"] = f"{exam_id}:{i + 1}"
+            private[q["id"]] = tags[i]
+    return private
+
+
 @app.post("/api/classes/{class_id}/assignments")
 def post_assignment(
     class_id: str, request: AssignmentRequest, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id, _ = class_user(creds, "teacher")
+    grade = class_grade(user_id, class_id)
+    if grade is None:
+        raise HTTPException(404, "Không tìm thấy lớp của bạn.")
     exam_id = f"assignment:{uuid4()}"
     if request.document_id:
         items = [
@@ -517,7 +586,8 @@ def post_assignment(
     else:
         items = request.items_of(exam_id)
         title, duration = request.title, request.duration
-    work = save_assignment(user_id, class_id, exam_id, title, duration, items)
+    tags = tag_worksheet(items, request, exam_id, grade)
+    work = save_assignment(user_id, class_id, exam_id, title, duration, items, tags)
     if not work:
         raise HTTPException(404, "Không tìm thấy lớp của bạn.")
     return work
@@ -1055,7 +1125,7 @@ def post_exam_submit(
                     or {a.question_id for a in request.answers} != items.keys()):
                 raise HTTPException(422, "Bài nộp không khớp với đề được giao.")
             submissions = [
-                {"item": Item.model_validate(items[a.question_id]), "student_answer": a.student_answer}
+                {"item": Item.model_validate(items[a.question_id]), "student_answer": a.student_answer, "class_id": work["class_id"]}
                 for a in request.answers
             ]
         else:

@@ -129,6 +129,51 @@ def test_question_without_mapping_updates_nothing(learner_db):
     assert process_attempt("Q_UNKNOWN", correct=False, user_id=USER_ID) == []
 
 
+def test_weekly_mastery_keeps_classes_separate_at_vietnam_midnight(learner_db, monkeypatch):
+    from datetime import datetime, timezone
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr(service, "datetime", Clock)
+    instant = datetime(2027, 1, 3, 16, 59, tzinfo=timezone.utc)
+    add_mapping("Q001", "DAO_HAM")
+    run_learner(
+        user_id=USER_ID,
+        attempts=[
+            {"question_id": "Q001", "correct": ok, "type": "short_answer", "class_id": "A"}
+            for ok in (False, True)
+        ],
+    )
+    process_attempt("Q001", correct=False, user_id=USER_ID)
+    process_attempt("Q001", correct=True, user_id=USER_ID, class_id="B")
+    instant = instant.replace(hour=17, minute=0)
+    process_attempt("Q001", correct=False, user_id=USER_ID, class_id="B")
+
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT class_id, week, mastery FROM mastery_history").fetchall()
+        assert {(r["class_id"], r["week"]): r["mastery"] for r in rows} == pytest.approx({
+            ("", "2026-W53"): 0.5,
+            ("A", "2026-W53"): 0.5,
+            ("B", "2026-W53"): 0.6,
+            ("", "2027-W01"): 0.375,
+            ("B", "2027-W01"): 0.45,
+        })
+        assert service.get_mastery("DAO_HAM", user_id=USER_ID) == pytest.approx(0.375)
+        service.delete_user_knowledge(USER_ID)
+        assert conn.execute("SELECT COUNT(*) FROM mastery_history").fetchone()[0] == 0
+
+
+def test_private_assignment_can_update_mastery_without_entering_practice(learner_db):
+    private = "assignment:abc:1"
+    add_mapping(private, "DAO_HAM")
+    add_mapping("Q001", "DAO_HAM")
+    assert service.knowledge_of([private]) == {private: ["DAO_HAM"]}
+    assert service.questions_of(["DAO_HAM"]) == {"DAO_HAM": ["Q001"]}
+
+
 def test_first_wrong_attempt_creates_state(learner_db):
     add_mapping("Q001", "DAO_HAM")
 

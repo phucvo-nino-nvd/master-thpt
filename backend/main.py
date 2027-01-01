@@ -118,7 +118,7 @@ def author_agent(state: State) -> State:
 
 
 @traceable(name="Tagger", run_type="chain")
-def tagger(items: list[Item]) -> dict[str, list[str]]:
+def tagger(items: list[Item], *, preview: bool = False) -> dict[str, list[str]]:
     tags: dict[str, list[str]] = {}
     failures: list[str] = []
     seen_ids: set[str] = set()
@@ -136,14 +136,20 @@ def tagger(items: list[Item]) -> dict[str, list[str]]:
 
     for batch in tqdm(batches, unit="batch"):
         try:
-            knowledge_ids = tag_with_llm(batch)
+            knowledge_ids = tag_with_llm(batch, allow_empty=preview)
         except ValueError as error:
             failures.extend(f"{item.id}: {error}" for item in batch)
             continue
+        except Exception:
+            if not preview:
+                raise
+            break
 
         for item, item_knowledge_ids in zip(batch, knowledge_ids):
             tags[item.id] = item_knowledge_ids
 
+    if preview:
+        return tags
     save_tags(tags)
 
     if failures:
@@ -189,6 +195,7 @@ def graded_attempts(state: State) -> list[dict]:
     return [
         {
             "question_id": submission["item"].id,
+            "class_id": submission.get("class_id"),
             "type": submission["item"].type,
             "correct": evaluation.correct,
             "diagnosis": diagnosis.model_dump() if diagnosis else None,

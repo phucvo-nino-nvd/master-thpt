@@ -47,6 +47,15 @@ def init_db() -> None:
                 )
             );
 
+            CREATE TABLE IF NOT EXISTS mastery_history (
+                user_id TEXT NOT NULL,
+                class_id TEXT NOT NULL,
+                knowledge_id TEXT NOT NULL,
+                week TEXT NOT NULL,
+                mastery REAL NOT NULL CHECK (mastery BETWEEN 0.0 AND 1.0),
+                PRIMARY KEY (user_id, class_id, knowledge_id, week)
+            );
+
             CREATE TABLE IF NOT EXISTS error_state (
                 user_id TEXT NOT NULL,
                 knowledge_id TEXT NOT NULL,
