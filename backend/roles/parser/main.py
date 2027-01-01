@@ -122,32 +122,29 @@ def file_format(data: bytes) -> str | None:
     return None
 
 
-def upload_page_count(data: bytes) -> int:
+def upload_page_count(data: bytes) -> tuple[int, bool]:
+    """Count the pages of a PDF, and say whether every place they can be stored was read."""
     count = page_count(data)
-    if b"/ObjStm" not in data:
-        return count
+    unread = len(re.findall(rb"/Type\s*/ObjStm\b", data))
 
     # PDF page objects may be stored alongside other objects in a compressed stream.
     # Bound the work across the whole upload, including malformed overlapping streams.
     remaining = MAX_PDF_BYTES
     for stream in re.finditer(rb"<<([^<>]{0,1024}/Type\s*/ObjStm\b[^<>]{0,1024})>>\s*stream(?:\r\n?|\n)", data):
-        length = re.search(rb"/Length\s+(\d{1,8})\b", stream[1])
-        if not length or b"/FlateDecode" not in stream[1]:
+        if b"/FlateDecode" not in stream[1] or remaining <= 0:
             continue
-        size = int(length[1])
-        remaining -= size
-        if remaining <= 0:
-            break
+        # The compressed data ends itself. /Length can be a reference to another object.
         decoder = zlib.decompressobj()
+        body = memoryview(data)[stream.end():stream.end() + remaining]
         try:
-            objects = decoder.decompress(memoryview(data)[stream.end():stream.end() + size], remaining)
+            objects = decoder.decompress(body, remaining)
         except zlib.error:
             continue
-        if not decoder.eof:
-            break
-        count += page_count(objects)
-        remaining -= len(objects)
-    return count
+        remaining -= len(objects) + len(body) - len(decoder.unused_data)
+        if decoder.eof:
+            count += page_count(objects)
+            unread -= 1
+    return count, unread <= 0
 
 
 def parse_question(
@@ -193,11 +190,11 @@ def parse_question(
             elif isinstance(ocr, str):
                 ocr = json.loads(ocr)
             pages = [page for page in ocr["children"] if page.get("block_type") == "Page"]
-            expected = upload_page_count(upload) if upload.startswith(b"%PDF-") else 1
+            expected, complete = upload_page_count(upload) if upload.startswith(b"%PDF-") else (1, True)
             if len(pages) < expected:
                 notices.append(f"OCR chỉ đọc được {len(pages)}/{expected} trang. Hãy kiểm tra các trang còn thiếu.")
-            elif not expected and b"/ObjStm" in upload:
-                notices.append("Không xác định được số trang trong PDF gốc. Hãy kiểm tra lại số trang.")
+            elif not complete:
+                notices.append("Không xác định được hết số trang trong PDF gốc. Hãy kiểm tra lại số trang.")
             for index, page in enumerate(pages, 1):
                 if not any(
                     parse_html(block.get("html"))[0] for block in page.get("children") or []

@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 import json
+import re
 import socket
 import zlib
 
@@ -517,6 +518,10 @@ def test_upload_counts_compressed_pages_without_flagging_other_object_streams(mo
     assert not preview(compressed)
     assert "1/2 trang" in preview(stream(visible * 2))[0]
     assert "1/2 trang" in preview(visible + compressed)[0]
+    length = re.search(rb"/Length (\d+)", compressed)[1]
+    referenced = compressed.replace(b"/Length " + length, b"/Length 7 0 R") + b"7 0 obj\n" + length + b"\nendobj\n"
+    assert "1/2 trang" in preview(compressed + referenced)[0]
+    assert "Không xác định" in preview(visible + compressed.replace(b"/FlateDecode", b"/LZWDecode"))[0]
     monkeypatch.setattr(parser, "MAX_PDF_BYTES", 1024)
     assert "Không xác định" in preview(stream(visible * 1000))[0]
 
