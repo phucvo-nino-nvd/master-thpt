@@ -122,7 +122,8 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     step = "Hãy nhóm các số hạng có cùng dấu trong $x+y$."
     check = "Em kiểm tra tổng bằng phép tính nào?"
     concept = "Hãy chọn một quy tắc phù hợp với biểu thức $x+y$."
-    model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, {}, RuntimeError("offline")]
+    invalid = [{}, None, {"hint": None}, {"hint": 42}, {"hint": " \t "}, {"hint": "..."}, RuntimeError("offline")]
+    model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, *invalid]
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
     expected_chunks = ([concept], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
@@ -137,7 +138,7 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
         assert (previous in prompt) == (level > 1)
         assert question.solution not in prompt
         assert prompt.endswith(teacher.HINT_LEVELS[level - 1])
-    for _ in range(2):
+    for _ in invalid:
         response = http.post("/api/hints", json=body)
         assert [json.loads(line[6:])["type"] for line in response.text.splitlines() if line] == ["error"]
     monkeypatch.setattr(router, "give_hint", lambda *_: iter([{"type": "content", "content": "dở"}, {"type": "error", "content": "offline"}]))

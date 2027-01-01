@@ -1,4 +1,4 @@
-import axios, { AxiosAdapter } from 'axios';
+import axios, { type AxiosAdapter } from 'axios';
 
 export const MOCK_ACCOUNT = process.env.MOCK_ACCOUNT?.toLowerCase() === 'true';
 
@@ -307,12 +307,18 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 		let buffer = '';
 		let replyId = '';
 		let complete = false;
+		let hasHint = false;
 		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
 			const events = (buffer + chunk.value).split('\n\n');
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
 				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? data.content : 'Trợ lý chưa trả lời được.');
+				if (path === '/hints') {
+					const valid = data.type === 'done' ? hasHint : data.type === 'content' && typeof data.content === 'string';
+					if (complete || !valid) throw new Error('Gợi ý bị gián đoạn. Em hãy thử lại.');
+					if (data.type === 'content' && data.content.trim()) hasHint = true;
+				}
 				if (data.type === 'done') {
 					complete = true;
 					replyId = data.reply_id ?? '';

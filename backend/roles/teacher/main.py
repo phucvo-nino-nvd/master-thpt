@@ -201,9 +201,11 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
 def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None] = "", previous_hint: str = "") -> Iterator[dict]:
     level = min(max(level, 1), MAX_HINT_LEVEL)
     prompt = build_hint_prompt(item, level, student_answer, previous_hint)
-    hint = restore_latex((hinter().invoke(prompt) or {}).get("hint", "")).strip()
-    if not hint:
+    reply = hinter().invoke(prompt)
+    hint = reply.get("hint") if isinstance(reply, dict) else None
+    if not isinstance(hint, str) or not any(char.isalnum() for char in hint):
         raise RuntimeError("Chưa nhận được gợi ý. Em thử lại nhé.")
+    hint = restore_latex(hint.strip())
     unsafe = HINT_CHOICE.search(hint) or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
     if level == 1:
         fallback = "Em hãy xác định đại lượng đề yêu cầu và quy tắc liên hệ nó với dữ kiện đã cho."
