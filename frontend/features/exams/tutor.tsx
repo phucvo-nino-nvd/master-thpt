@@ -6,6 +6,7 @@ import { CheckIcon, ChevronLeftIcon } from '@/components/icons';
 import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, saveChatFeedback, streamChat } from '@/shared/api/client';
 import { getApiErrorMessage, PROMPT_TOO_LONG, RESPONSE_TOO_LONG } from '@/shared/api/error-message';
 import { MathText } from './components/math-text';
+import { feedbackDetails } from './lib/helpers';
 import s from './tutor.module.css';
 
 const PRESETS = [
@@ -18,13 +19,14 @@ const PRESETS = [
 type Reply = { id: string; content: string; at: number; followUps?: Turn[] };
 type Turn = { prompt: string; replies: Reply[]; selected: number };
 type Feedback = { reasons: string[]; details: string };
+type FeedbackState = { draft?: Feedback; saving?: boolean; error?: string };
 type Rating = 'up' | Feedback | undefined;
 export type TutorThread = {
 	chats: Turn[][];
 	active: number;
 	ratings: Record<string, Rating>;
 	drafts?: Record<number, string>;
-	feedbackDrafts?: Record<string, Feedback | undefined>;
+	feedback?: Record<string, FeedbackState | undefined>;
 };
 
 function chatHistory(turns: Turn[]): ChatMessage[] {
@@ -79,6 +81,11 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	useLayoutEffect(() => {
 		const sheet = dialog.current!;
 		sheet.showModal();
+		const failed = body.current?.querySelector('[role="alert"]');
+		if (failed) {
+			stick.current = false;
+			failed.scrollIntoView({ block: 'center' });
+		}
 		return () => {
 			request.current?.abort();
 			sheet.close();
@@ -155,7 +162,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		}
 		onThread(current => ({
 			...current, ratings: { ...current.ratings, [reply.id]: rating },
-			feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: undefined },
+			feedback: { ...current.feedback, [reply.id]: undefined },
 		}));
 	};
 
@@ -213,9 +220,9 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 									turn={turn}
 									disabled={!!pending}
 									rating={ratings[reply.id]}
-									draft={thread.feedbackDrafts?.[reply.id]}
-									onDraft={draft => onThread(current => ({
-										...current, feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: draft },
+									state={thread.feedback?.[reply.id]}
+									onFeedback={state => onThread(current => ({
+										...current, feedback: { ...current.feedback, [reply.id]: state },
 									}))}
 									onRate={(rating) => rate(turn.prompt, reply, rating)}
 									voice={voice?.at === reply.at ? voice : null}
@@ -361,8 +368,8 @@ type ActionProps = {
 	turn: Turn;
 	disabled: boolean;
 	rating: Rating;
-	draft?: Feedback;
-	onDraft: (draft: Feedback) => void;
+	state?: FeedbackState;
+	onFeedback: (state: FeedbackState) => void;
 	onRate: (rating: Rating) => Promise<void>;
 	voice: Voice | null;
 	onSpeak: () => void;
@@ -371,13 +378,12 @@ type ActionProps = {
 	onVersion: (version: number) => void;
 };
 
-function TutorActions({ turn, disabled, rating, draft, onDraft, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
+function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
 	const { replies, selected } = turn;
 	const { id, content, at } = replies[selected];
+	const { draft, saving = false, error = '' } = state ?? {};
 	const [notice, setNotice] = useState('');
 	const [feedback, setFeedback] = useState(false);
-	const [saving, setSaving] = useState(false);
-	const [error, setError] = useState('');
 	const menu = useRef<HTMLDialogElement>(null);
 	const [expanded, setExpanded] = useState(false);
 	const speaking = voice && !voice.error;
@@ -403,17 +409,14 @@ function TutorActions({ turn, disabled, rating, draft, onDraft, onRate, voice, o
 
 	const save = async (value?: Rating) => {
 		if (saving) return;
-		setSaving(true);
-		setError('');
+		onFeedback({ draft, saving: true });
 		setNotice('');
 		try {
 			await onRate(value);
 			setFeedback(false);
 			setNotice(value ? (MOCK_ACCOUNT ? 'Đã lưu tạm' : 'Đã gửi góp ý') : 'Đã xóa góp ý');
 		} catch (failure) {
-			setError(getApiErrorMessage(failure, 'Chưa lưu được góp ý. Em kiểm tra kết nối rồi thử lại nhé.'));
-		} finally {
-			setSaving(false);
+			onFeedback({ draft, error: getApiErrorMessage(failure, 'Chưa lưu được góp ý. Em kiểm tra kết nối rồi thử lại nhé.') });
 		}
 	};
 
@@ -465,7 +468,11 @@ function TutorActions({ turn, disabled, rating, draft, onDraft, onRate, voice, o
 					</button>
 				)}
 				{rating !== 'up' && (
-					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={!canOpen} onClick={() => { setError(''); setFeedback(true); }}>
+					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={!canOpen}
+						onClick={() => {
+							if (error) onFeedback({ draft });
+							setFeedback(true);
+						}}>
 						<ActionIcon name="thumb" className={s.inverted} />
 					</button>
 				)}
@@ -498,7 +505,7 @@ function TutorActions({ turn, disabled, rating, draft, onDraft, onRate, voice, o
 					editing={typeof rating === 'object'}
 					saving={saving}
 					error={error}
-					onClose={value => { onDraft(value); setError(''); setFeedback(false); }}
+					onClose={draft => { onFeedback({ draft }); setFeedback(false); }}
 					onSave={save}
 				/>
 			)}
@@ -517,7 +524,8 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 	const modal = useRef<HTMLDialogElement>(null);
 	const [reasons, setReasons] = useState(initial?.reasons ?? []);
 	const [details, setDetails] = useState(initial?.details ?? '');
-	const empty = !reasons.length && !details.trim();
+	const { count, tooLong, details: trimmed } = feedbackDetails(details);
+	const invalid = tooLong || (!reasons.length && !trimmed);
 	const close = () => { if (!saving) onClose({ reasons, details }); };
 
 	useLayoutEffect(() => {
@@ -534,7 +542,7 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); close(); }}
 			onClick={(event) => { if (event.target === event.currentTarget) close(); }}
 		>
-			<form onSubmit={(event) => { event.preventDefault(); if (!empty) onSave({ reasons, details: details.trim() }); }}>
+			<form onSubmit={(event) => { event.preventDefault(); if (!invalid) onSave({ reasons, details: trimmed }); }}>
 				<header>
 					<h3>Chia sẻ góp ý</h3>
 					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={close}>✕</button>
@@ -550,11 +558,15 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 						);
 					})}
 				</div>
-				<textarea aria-label="Chi tiết góp ý" placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} maxLength={2000} disabled={saving} value={details} onChange={(event) => setDetails(event.target.value)} />
+				<textarea aria-label="Chi tiết góp ý" aria-invalid={tooLong} aria-describedby="feedback-limit"
+					placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} disabled={saving} value={details} onChange={(event) => setDetails(event.target.value)} />
+				<p id="feedback-limit">{count.toLocaleString('vi-VN')}/2.000 ký tự</p>
 				<p>{MOCK_ACCOUNT ? 'Góp ý chỉ được giữ trong lần xem bài này.' : 'Em đừng ghi tên, số điện thoại hay thông tin riêng tư vào góp ý nhé.'}</p>
-				{error && <div role="alert" className={s.error}>{error}</div>}
+				{(tooLong || error) && <div role="alert" className={s.error}>
+					{tooLong ? 'Góp ý dài quá 2.000 ký tự. Em hãy viết ngắn hơn trước khi gửi nhé.' : error}
+				</div>}
 				<footer>
-					<button type="submit" disabled={saving} aria-disabled={empty}>
+					<button type="submit" disabled={saving} aria-disabled={invalid}>
 						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : editing ? 'Cập nhật' : 'Gửi góp ý'}
 					</button>
 					{editing && <button type="button" disabled={saving} onClick={() => {
