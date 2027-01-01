@@ -676,11 +676,12 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
     path, groups = quest_groups()
     stations = [station for stage in path for station in stage["stations"]]
     guest_station = stations[0]["id"] if stations else None
-    tested = {**groups, guest_station: keyed_only(groups[guest_station], keyed_questions())} if guest_station else groups
+    keyed = keyed_questions()
+    tested = {station["id"]: keyed_only(groups[station["id"]], keyed) for station in stations}
     knowledge_by_question = knowledge_of(sorted({
         answer["question_id"] for run in runs for answer in run["answers"]
     }))
-    placement = placement_of(stations, groups, runs, knowledge_by_question)
+    placement = placement_of(stations, tested, runs, knowledge_by_question)
     won = {
         run["exam_id"]
         for run in runs
@@ -718,10 +719,11 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
         stage_stations = []
 
         for station in stage["stations"]:
+            pool = tested if station["id"] == guest_station else groups
             stage_stations.append({
                 "id": station["id"],
                 "name": station["name"],
-                "total_questions": min(STATION_QUESTIONS, question_count(tested[station["id"]])),
+                "total_questions": min(STATION_QUESTIONS, question_count(pool[station["id"]])),
                 "status": status_of(station["id"], order[station["id"]] < start),
             })
 

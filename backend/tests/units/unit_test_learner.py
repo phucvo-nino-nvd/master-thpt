@@ -459,6 +459,15 @@ def test_quest_test_skips_questions_without_an_answer_key(quest_book, monkeypatc
     assert service.quest_test("placement:12", [])["question_ids"] == ["A2", "B1", "D1"]
 
 
+def test_placement_skips_stations_it_cannot_test(quest_book, monkeypatch):
+    monkeypatch.setattr(service, "keyed_questions", lambda: {"A1", "D1"})
+    assert service.quest_test("placement:12", [])["question_ids"] == ["A1", "D1"]
+    perfect = service.quest([placement_run(12, A=1, D=1)])
+    assert perfect["placement"]["start"] is None and perfect["current"] is None
+    assert service.quest([placement_run(12, A=1, D=0)])["current"] == "s-D"
+    assert perfect["stages"][0]["stations"][1]["total_questions"] == 2
+
+
 def test_placement_starts_at_first_failed_station(quest_book):
     state = service.quest([placement_run(12, A=1, B=1, C=1, D=0, E=1)])
     statuses = {
