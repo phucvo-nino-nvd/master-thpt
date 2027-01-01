@@ -32,7 +32,7 @@ from roles.learner.main import diagnose_transcripts
 from roles.learner.schema import DiagnosisRequest
 from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
-from roles.parser.main import MAX_PDF_BYTES, file_format, parse_question
+from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
 from roles.teacher.main import chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 from roles.teacher.schema import ChatRequest, HintRequest, SolutionRequest, TTSRequest
@@ -511,6 +511,8 @@ def post_ingest_approve(
     try:
         title = Path(file.filename or "Đề tải lên").stem
         document = parse_question(data, provider=provider, title=title, grade=GRADE)
+    except SmartReaderNotConfigured as error:
+        raise HTTPException(503, f"{error} Hãy chọn Datalab để đọc đề.") from None
     except (DatalabError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         raise HTTPException(502, "Không đọc được đề. Hãy thử lại hoặc chọn công cụ OCR khác.") from None
     for question in document.questions:
@@ -643,7 +645,7 @@ def post_hint(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> StreamingResponse:
     return StreamingResponse(
-        sse(give_hint(find_item(request.question_id), request.level, request.student_answer)),
+        sse(give_hint(find_item(request.question_id), request.level, request.student_answer, request.previous_hint)),
         media_type="text/event-stream",
     )
 

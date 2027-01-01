@@ -6,6 +6,7 @@ import { CSSProperties, useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { TrophyIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
+import { useProcessing } from '@/components/processing-provider';
 import { ProcessingCard } from '@/components/processing-widget';
 import { DailyQuests, Rail, StatPills, StreakCard } from '@/components/rail';
 import { Rive } from '@/components/rive';
@@ -29,8 +30,9 @@ type QuestPageProps = { searchParams: { from?: string; correct?: string; total?:
 export default function QuestPage({ searchParams }: QuestPageProps) {
 	const router = useRouter();
 	const { account } = useAccount();
+	const { result, snapshot } = useProcessing();
 	const from = searchParams.from ?? '';
-	const { data: quest, error } = useLoad<Quest | null>(getQuest, null, [from]);
+	const { data: quest, error } = useLoad<Quest | null>(getQuest, null, [from, result?.history_id ?? snapshot?.grading.result?.history_id]);
 	const [view, setView] = useState(0);
 	const [pop, setPop] = useState<string | null>(null);
 	const [shake, setShake] = useState({ id: '', count: 0 });
@@ -109,8 +111,8 @@ export default function QuestPage({ searchParams }: QuestPageProps) {
 	const passed = items.filter((item) => item.status === 'passed').length;
 	const stageDone = stage?.status === 'passed';
 	const stageLive = items.some((item) => item.status === 'current' || item.status === 'blocked');
-	const nextShort = quest?.obstacle ? 'Bom ôn tập' : nextSpot ? shortName(nextSpot) : null;
-	const nextId = quest?.obstacle ? 'bomb' : nextSpot?.item.id ?? null;
+	const nextShort = nextSpot ? shortName(nextSpot) : null;
+	const nextId = nextSpot?.item.id ?? null;
 
 	return (
 		<div className={page.withRail}>

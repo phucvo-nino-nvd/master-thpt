@@ -47,7 +47,7 @@ const curve = (points: Point[]) =>
 export function StageMap({ stage, order, obstacle, bombPhase, pop, shake, nextShort, nextId, goal, skip, wave, onTap, onPop }: StageMapProps) {
 	const items = [...stage.stations, stage];
 	const last = items.length - 1;
-	const skipAt: Point | null = skip && items.every((item) => item.status === 'locked') ? [CENTER, TOP] : null;
+	const skipAt: Point | null = skip && !obstacle && items.every((item) => item.status === 'locked') ? [CENTER, TOP] : null;
 	const top = skipAt ? TOP + ROW : TOP;
 	const points = items.map((_, i): Point => [CENTER + (i === last ? 0 : i % 2 ? SWING : -SWING), top + i * ROW]);
 	const head = items.findIndex((item) => item.status !== 'passed');
@@ -84,6 +84,15 @@ export function StageMap({ stage, order, obstacle, bombPhase, pop, shake, nextSh
 	const popOf = (item: QuestStation, i: number) => {
 		const finish = i === last;
 
+		if (obstacle) {
+			return {
+				copy: 'Gỡ bom ôn tập trước khi luyện lại hoặc học vượt nhé.',
+				cta: 'Gỡ bom ngay →',
+				tone: s.coral,
+				href: examHref(obstacle.id, 'obstacle'),
+			};
+		}
+
 		if (item.status === 'passed') {
 			return {
 				copy: finish ? 'Rương thưởng chặng này đã mở.' : `Qua rồi nè. Muốn ôn lại thì làm thêm một lượt ${item.total_questions} câu.`,
@@ -102,15 +111,10 @@ export function StageMap({ stage, order, obstacle, bombPhase, pop, shake, nextSh
 			};
 		}
 
-		if (item.status === 'blocked') {
-			return { copy: 'Chưa đủ điểm để qua. Gỡ bom ôn tập bên cạnh rồi đi tiếp nha.', cta: 'Tới bom ngay →', tone: s.coral, href: obstacle ? examHref(obstacle.id, 'obstacle') : undefined, action: () => onPop(null) };
-		}
-
 		return {
 			copy: finish ? `Còn ${stationsLeft} trạm nữa là tới.` : `Khoá rồi nha. Qua ${nextShort ?? 'trạm trước'} trước đã.`,
 			cta: nextShort ? `Đến ${nextShort} ngay →` : '',
 			tone: '',
-			href: nextId === 'bomb' && obstacle ? examHref(obstacle.id, 'obstacle') : undefined,
 			action: () => onPop(nextId),
 		};
 	};

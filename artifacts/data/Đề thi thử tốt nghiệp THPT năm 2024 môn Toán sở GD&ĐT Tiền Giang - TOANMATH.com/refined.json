@@ -2563,7 +2563,7 @@
       "section": null,
       "number": "46",
       "type": "multiple_choice",
-      "content": "Có bao nhiêu số nguyên $a$ sao cho ứng với mỗi $a$ tồn tại số thực $b > a$ thỏa mãn $a = \\log_6 1 + 2^b + 3^b$ và đoạn $[a; b]$ chứa không quá 6 số nguyên?",
+      "content": "Có bao nhiêu số nguyên $a$ sao cho ứng với mỗi $a$ tồn tại số thực $b > a$ thỏa mãn $a = \\log_6(1 + 2^b + 3^b)$ và đoạn $[a; b]$ chứa không quá 6 số nguyên?",
       "options": [
         {
           "label": "A",

@@ -8,6 +8,7 @@ class HintRequest(BaseModel):
     question_id: str
     level: int = 1
     student_answer: str | list[bool | None] = ""
+    previous_hint: str = Field(default="", max_length=4000)
 
 
 class SolutionRequest(BaseModel):

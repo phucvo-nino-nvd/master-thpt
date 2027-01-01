@@ -18,6 +18,20 @@ from roles.teacher.rubric import answer_of
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def test_log_parentheses_require_agreement_with_both_repeated_stem_and_solution():
+    stem = r"Tìm $a = \log_6 1 + 2^b + 3^b$."
+    formula = r"\log_6(1 + 2^b + 3^b)"
+    corrected = f"Tìm $a = {formula}$."
+    for repeated, working, expected in (
+        (corrected, formula, corrected),
+        (corrected, "6^a", stem),
+        ("Tìm b.", formula, stem),
+    ):
+        lines = ["PHẦN I", f"Câu 46: {stem}", "HƯỚNG DẪN GIẢI", "PHẦN I", f"Câu 46: {repeated}", working]
+        ocr = {"children": [{"block_type": "Page", "children": [{"html": line} for line in lines]}]}
+        assert refine(ocr, "qa", "QA").questions[0].content == expected
+
+
 def test_two_exams_with_repeated_numbers_keep_separate_solutions(tmp_path, monkeypatch):
     monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
     pages = []
@@ -91,6 +105,7 @@ def test_smartreader_is_opt_in_and_does_not_replace_datalab_output(tmp_path, mon
     preview, = parser.parse_question(crawled, provider="smartreader")
     convert.assert_called_once_with(file_url=doc.url, options=question_options)
     assert post.call_args_list[0].kwargs["files"]["file"][1] == b"%PDF-test"
+    assert post.call_args_list[0].kwargs["data"]["title"] == "exam.pdf"
     assert post.call_args_list[1].kwargs["json"]["file_hash"] == "hash-1"
     assert preview == tmp_path / "artifacts/smartreader/exam/refined.json"
     assert json.loads(original.read_text())["questions"] == []

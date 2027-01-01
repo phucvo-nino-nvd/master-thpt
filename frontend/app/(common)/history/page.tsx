@@ -6,6 +6,7 @@ import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
 import card from '@/components/exam-card.module.css';
+import { useProcessing } from '@/components/processing-provider';
 import { ProcessingCard } from '@/components/processing-widget';
 import { Rail } from '@/components/rail';
 import { useLoad, useMounted } from '@/lib/api';
@@ -101,8 +102,9 @@ function Month({ learned, today }: { learned: Set<string>; today: Date }) {
 
 export default function HistoryPage() {
 	const { account } = useAccount();
+	const { result, snapshot } = useProcessing();
 	const mounted = useMounted();
-	const { data: history, loading, error } = useLoad(getHistoryList, []);
+	const { data: history, loading, error } = useLoad(getHistoryList, [], [result?.history_id ?? snapshot?.grading.result?.history_id]);
 	const { data: documents } = useLoad(getDocuments, []);
 	const { data: quest } = useLoad<Quest | null>(getQuest, null);
 	const { data: graph } = useLoad<KnowledgeGraph | null>(getKnowledgeGraph, null);

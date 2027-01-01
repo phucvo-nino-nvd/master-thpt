@@ -1,7 +1,7 @@
 'use client';
 
 import { useClerk, useUser } from '@clerk/nextjs';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AVATARS, MINUTE_OPTIONS, avatarBg, initialsOf, useAccount } from '@/components/account-provider';
 import { BoltIcon, FlameIcon, PencilIcon } from '@/components/icons';
@@ -103,7 +103,7 @@ function Heatmap({ account }: { account: Account }) {
 	);
 }
 
-export default function ProfilePage({ searchParams }: { searchParams: { tab?: string } }) {
+export default function ProfilePage() {
 	const { account, name, save } = useAccount();
 	const { user } = useUser();
 	const { signOut } = useClerk();
@@ -112,8 +112,9 @@ export default function ProfilePage({ searchParams }: { searchParams: { tab?: st
 		if (window.confirm('Làm lại lộ trình từ đầu? Em sẽ làm lại bài xác định trình độ, lịch sử làm bài vẫn được giữ.')) void resetQuest().then(() => router.push('/learning_path'));
 	};
 	const mounted = useMounted();
-	const requested = TABS.find(([key]) => key === searchParams.tab)?.[0];
-	const [tab, setTab] = useState<Tab>(requested ?? 'profile');
+	const requested = useSearchParams().get('tab');
+	const tab = TABS.find(([key]) => key === requested)?.[0] ?? 'profile';
+	const setTab = (key: Tab) => router.replace(`/profile?tab=${key}`, { scroll: false });
 	const [draft, setDraft] = useState<{ name: string; avatar: number } | null>(null);
 	const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
 	const [passwordOpen, setPasswordOpen] = useState(false);
@@ -122,10 +123,6 @@ export default function ProfilePage({ searchParams }: { searchParams: { tab?: st
 	const form = draft ?? { name: account.name || name, avatar: account.avatar };
 	const pro = account.plan === 'pro';
 	const joined = account.joined_at ? new Date(account.joined_at) : null;
-
-	useEffect(() => {
-		if (requested) setTab(requested);
-	}, [requested]);
 
 	useEffect(() => {
 		if (!saved) return;

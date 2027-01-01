@@ -1191,6 +1191,12 @@ def refine_exams(
         for section, question in records:
             rescued(question)
             question.solution = solutions.get((section, question.number), question.solution)
+            if question.solution and r"\log_" in question.content:
+                stem, _, working = question.solution.partition("\n")
+                for match in re.finditer(r"(\\log_(?:\d|\{\d+\}))\(([^()$]+)\)", stem):
+                    if match[0] in working and stem.replace(match[0], f"{match[1]} {match[2]}", 1) == question.content:
+                        question.content = stem
+                        break
             for part in question.parts:
                 part.solution = parts.get((section, question.number, part.label), part.solution)
 

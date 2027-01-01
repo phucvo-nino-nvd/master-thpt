@@ -247,8 +247,8 @@ export const checkQuestion = (history_id: string, question_id: string, student_a
 export const getHistoryList = () => get<HistoryItem[]>('/history');
 export const getHistory = (id: string) => get<HistoryDetail>(`/history/${encodeURIComponent(id)}`);
 
-export const askHint = (question_id: string, level: number, student_answer: AnswerPayload | undefined, onChunk: (text: string) => void) =>
-	stream('/hints', { question_id, level, student_answer }, onChunk);
+export const askHint = (question_id: string, level: number, student_answer: AnswerPayload | undefined, onChunk: (text: string) => void, previous_hint?: string) =>
+	stream('/hints', { question_id, level, student_answer, previous_hint: previous_hint?.slice(0, 4000) }, onChunk);
 export const askSolution = (history_id: string, question_id: string, onChunk: (text: string) => void) =>
 	stream('/solutions', { history_id, question_id }, onChunk);
 

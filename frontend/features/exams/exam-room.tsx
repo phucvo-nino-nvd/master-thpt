@@ -182,7 +182,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 		let text = '';
 		setPendingHint({ id, text });
 		try {
-			await askHint(id, hintLevel + 1, answer, (chunk) => setPendingHint({ id, text: (text += chunk) }));
+			await askHint(id, hintLevel + 1, answer, (chunk) => setPendingHint({ id, text: (text += chunk) }), hints[id]?.at(-1));
 			if (!text.trim()) throw new Error(HINT_ERROR);
 			setHints((prev) => ({ ...prev, [id]: [...(prev[id] ?? []), text] }));
 			setPendingHint(null);

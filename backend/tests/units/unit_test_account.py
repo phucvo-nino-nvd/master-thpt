@@ -108,6 +108,38 @@ def test_ingest_approve_keeps_url_flow_and_guards_uploads(client, monkeypatch):
     approve.assert_called_once_with(url, "user-a")
 
 
+def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch):
+    from api import router
+    from knowledge.bank.main import Item
+    from roles.teacher import main as teacher
+
+    http, _ = client
+    question = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa")
+    monkeypatch.setattr(router, "find_item", lambda _: question)
+    model = Mock()
+    model.stream.return_value = [{"hint": "Bước"}, {"hint": "Bước tiếp."}]
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    previous = "Thay số vào biểu thức."
+    for level in (1, 3):
+        body = {"question_id": "q", "level": level, "previous_hint": previous}
+        response = http.post("/api/hints", json=body)
+        assert response.status_code == 200
+        assert "".join(json.loads(line[6:])["content"] for line in response.text.splitlines() if line) == "Bước tiếp."
+        prompt = model.stream.call_args.args[0]
+        assert (previous in prompt) == (level == 3)
+        assert prompt.endswith(teacher.HINT_LEVELS[level - 1])
+
+
+def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch):
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    monkeypatch.delenv("VNPT_SMARTREADER_TOKEN_ID", raising=False)
+    response = http.post("/api/ingest/approve?provider=smartreader", files={"file": ("qa.pdf", b"%PDF-test")})
+    assert response.status_code == 503
+    assert "Chưa cấu hình VNPT SmartReader" in response.json()["detail"]
+    assert "Datalab" in response.json()["detail"]
+
+
 def test_teacher_upload_previews_both_ocr_providers_without_publishing(client, tmp_path, monkeypatch):
     from knowledge.bank import main as bank
     from roles.parser import main as parser

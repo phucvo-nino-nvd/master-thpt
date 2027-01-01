@@ -60,7 +60,9 @@ HINT_LEVELS = (
     "or formula, without using the numbers of this question.",
     "Give only this much: the first concrete step on this question's own numbers, "
     "what to set up, substitute, or transform first. Stop after that step.",
-    "Give only this much: the full method step by step, stopping before the final value.",
+    "Continue from the last hint using this question's numbers or expressions. "
+    "Show the next calculation or transformation and its intermediate result, then state the precise "
+    "last step the student should perform. Do not repeat general advice, give the final answer or name an option.",
 )
 
 

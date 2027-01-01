@@ -39,12 +39,16 @@ textbook_options = ConvertOptions(
 )
 
 
+class SmartReaderNotConfigured(RuntimeError):
+    pass
+
+
 def scan_smartreader(url: str | bytes) -> dict:
     token_id = os.getenv("VNPT_SMARTREADER_TOKEN_ID", "").strip()
     token_key = os.getenv("VNPT_SMARTREADER_TOKEN_KEY", "").strip()
     token = os.getenv("VNPT_SMARTREADER_ACCESS_TOKEN", "").strip().removeprefix("Bearer ").strip()
     if not (token_id and token_key and token):
-        raise RuntimeError("Chưa cấu hình VNPT SmartReader.")
+        raise SmartReaderNotConfigured("Chưa cấu hình VNPT SmartReader.")
 
     headers = {"Token-id": token_id, "Token-key": token_key, "Authorization": f"Bearer {token}"}
 
@@ -77,7 +81,11 @@ def scan_smartreader(url: str | bytes) -> dict:
         if not data.startswith(b"%PDF-"):
             raise ValueError("Nhánh SmartReader cần đề định dạng PDF.")
 
-        uploaded = post("/file-service/v1/addFile", files={"file": ("exam.pdf", data, "application/pdf")})
+        uploaded = post(
+            "/file-service/v1/addFile",
+            files={"file": ("exam.pdf", data, "application/pdf")},
+            data={"title": "exam.pdf", "description": "Đề thi Toán"},
+        )
         file_hash = uploaded["hash"]
         if not isinstance(file_hash, str) or not file_hash.strip():
             raise RuntimeError("SmartReader không trả mã tệp.")
