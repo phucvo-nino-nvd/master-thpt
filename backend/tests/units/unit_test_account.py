@@ -248,10 +248,10 @@ def test_chat_limits_match_feedback_before_issuing_reply_ids(client, monkeypatch
     monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid))
     for delta in (-1, 0, 1):
         prompt = "🎓" * (16000 + delta)
-        text = "x" * (64000 + delta)
+        text = "🎓e\u0301" + "x" * (63997 + delta)
         chat = Mock(return_value=[{"type": "content", "content": piece} for piece in (text[:-1], text[-1])])
         monkeypatch.setattr(router, "chat", chat)
-        body = {"message": prompt, "question_id": "q"}
+        body = {"message": f"  {prompt}\n", "question_id": "q"}
         if delta == 1:
             assert http.post("/api/teacher/chat", json=body).status_code == 422
             chat.assert_not_called()
@@ -262,8 +262,24 @@ def test_chat_limits_match_feedback_before_issuing_reply_ids(client, monkeypatch
             assert events[-1]["code"] == "response_too_long"
             assert not any("reply_id" in event for event in events)
         else:
-            feedback = {"prompt": prompt, "response": text, "question_id": "q", "rating": "up", "reply_id": events[-1]["reply_id"]}
+            assert chat.call_args.args[0] == prompt
+            feedback = {"prompt": body["message"], "response": text, "question_id": "q", "rating": "up", "reply_id": events[-1]["reply_id"]}
             assert http.post("/api/teacher/feedback", json=feedback).status_code == 200
+
+
+@pytest.mark.parametrize("role,limit", [("user", 16000), ("assistant", 64000)])
+def test_chat_history_uses_each_roles_limit(client, monkeypatch, role, limit):
+    from api import router
+
+    http, creds = client
+    creds.decoded["pla"] = "u:pro"
+    chat = Mock(return_value=[])
+    monkeypatch.setattr(router, "chat", chat)
+    for delta, status in [(-1, 200), (0, 200), (1, 422)]:
+        history = [{"role": role, "content": "🎓" * (limit + delta)}]
+        response = http.post("/api/teacher/chat", json={"message": "Tiếp tục", "history": history})
+        assert response.status_code == status
+    assert chat.call_count == 2
 
 
 def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch):

@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CheckIcon, ChevronLeftIcon } from '@/components/icons';
 import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, saveChatFeedback, streamChat } from '@/shared/api/client';
-import { getApiErrorMessage } from '@/shared/api/error-message';
+import { getApiErrorMessage, PROMPT_TOO_LONG, RESPONSE_TOO_LONG } from '@/shared/api/error-message';
 import { MathText } from './components/math-text';
 import s from './tutor.module.css';
 
@@ -87,9 +87,13 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 
 	useEffect(() => {
 		if (stick.current) body.current?.scrollTo({ top: body.current.scrollHeight });
-	}, [turns, pending]);
+	}, [turns, pending, error]);
 
-	const update = (next: Turn[]) => onThread(current => ({ ...current, chats: current.chats.map((chat, i) => i === active ? next : chat) }));
+	const update = (next: Turn[], sent?: string) => onThread(current => ({
+		...current,
+		chats: current.chats.map((chat, i) => i === active ? next : chat),
+		drafts: sent && current.drafts?.[active] === sent ? { ...current.drafts, [active]: '' } : current.drafts,
+	}));
 
 	const openChat = (index: number, branches = chats) => {
 		stop();
@@ -100,21 +104,21 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	};
 
 	const send = async (raw: string, index = turns.length) => {
-		const prompt = raw.trim();
+		const prompt = raw.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
 		if (!prompt || request.current) return;
+		stick.current = true;
 		if (Array.from(prompt).length > 16000) {
-			setError('Câu hỏi dài quá 16.000 ký tự. Em hãy chia thành nhiều câu ngắn hơn nhé.');
+			setError(PROMPT_TOO_LONG);
 			return;
 		}
 		const retry = index < turns.length;
 		const controller = new AbortController();
 		request.current = controller;
 		let text = '';
-		stick.current = true;
 		if (retry) {
 			stop();
 			input.current?.focus({ preventScroll: true });
-		} else setDraft('');
+		}
 		setError('');
 		setPending({ index, prompt, text });
 		try {
@@ -124,13 +128,15 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 				setPending({ index, prompt, text });
 			}, undefined, controller.signal);
 			if (controller.signal.aborted) return;
-			if (!text.trim()) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
+			if (!/\P{White_Space}/u.test(text)) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
+			if (Array.from(text).length > 64000) throw new Error(RESPONSE_TOO_LONG);
 			const reply = { id, content: text, at: Date.now() };
-			update(retry ? selectReply(turns, index, reply) : [...turns, { prompt, replies: [reply], selected: 0 }]);
+			if (retry) update(selectReply(turns, index, reply));
+			else update([...turns, { prompt, replies: [reply], selected: 0 }], raw);
 		} catch (failure) {
 			if (controller.signal.aborted) return;
-			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được.'));
-			if (!retry) onThread(current => current.drafts?.[active] ? current : {
+			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được. Em thử lại nhé.'));
+			if (!retry && !draft) onThread(current => current.drafts?.[active] ? current : {
 				...current, drafts: { ...current.drafts, [active]: raw },
 			});
 		} finally {
@@ -145,11 +151,6 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 				reply_id: reply.id, question_id: question.id, prompt, response: reply.content,
 				rating: rating === 'up' ? 'up' : rating ? 'down' : null,
 				...(typeof rating === 'object' ? rating : {}),
-			}).catch(failure => {
-				if (typeof rating === 'object') onThread(current => ({
-					...current, feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: rating },
-				}));
-				throw failure;
 			});
 		}
 		onThread(current => ({
@@ -213,6 +214,9 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 									disabled={!!pending}
 									rating={ratings[reply.id]}
 									draft={thread.feedbackDrafts?.[reply.id]}
+									onDraft={draft => onThread(current => ({
+										...current, feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: draft },
+									}))}
 									onRate={(rating) => rate(turn.prompt, reply, rating)}
 									voice={voice?.at === reply.at ? voice : null}
 									onSpeak={() => void toggle(reply)}
@@ -264,7 +268,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 								if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
 							}}
 						/>
-						<button type="submit" className={s.send} disabled={!draft.trim() || !!pending}>
+						<button type="submit" className={s.send} disabled={!/\P{White_Space}/u.test(draft) || !!pending}>
 							GỬI
 						</button>
 					</div>
@@ -358,6 +362,7 @@ type ActionProps = {
 	disabled: boolean;
 	rating: Rating;
 	draft?: Feedback;
+	onDraft: (draft: Feedback) => void;
 	onRate: (rating: Rating) => Promise<void>;
 	voice: Voice | null;
 	onSpeak: () => void;
@@ -366,7 +371,7 @@ type ActionProps = {
 	onVersion: (version: number) => void;
 };
 
-function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
+function TutorActions({ turn, disabled, rating, draft, onDraft, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
 	const { replies, selected } = turn;
 	const { id, content, at } = replies[selected];
 	const [notice, setNotice] = useState('');
@@ -378,6 +383,8 @@ function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, o
 	const speaking = voice && !voice.error;
 	const readLabel = voice?.loading ? 'Hủy tạo giọng đọc' : speaking ? 'Dừng đọc' : 'Đọc to';
 	const disliked = feedback || (rating && rating !== 'up');
+	// The modal keeps its opener inert and needs it enabled to restore focus on close.
+	const canOpen = !disabled && (!saving || feedback) && !!id;
 	const previous = selected > 0 && !disabled;
 	const next = selected < replies.length - 1 && !disabled;
 
@@ -458,7 +465,7 @@ function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, o
 					</button>
 				)}
 				{rating !== 'up' && (
-					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={disabled || saving || !id} onClick={() => { setError(''); setFeedback(true); }}>
+					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={!canOpen} onClick={() => { setError(''); setFeedback(true); }}>
 						<ActionIcon name="thumb" className={s.inverted} />
 					</button>
 				)}
@@ -491,7 +498,7 @@ function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, o
 					editing={typeof rating === 'object'}
 					saving={saving}
 					error={error}
-					onClose={() => { setError(''); setFeedback(false); }}
+					onClose={value => { onDraft(value); setError(''); setFeedback(false); }}
 					onSave={save}
 				/>
 			)}
@@ -504,12 +511,14 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 	editing: boolean;
 	saving: boolean;
 	error: string;
-	onClose: () => void;
+	onClose: (draft: Feedback) => void;
 	onSave: (value?: Feedback) => void;
 }) {
 	const modal = useRef<HTMLDialogElement>(null);
 	const [reasons, setReasons] = useState(initial?.reasons ?? []);
 	const [details, setDetails] = useState(initial?.details ?? '');
+	const empty = !reasons.length && !details.trim();
+	const close = () => { if (!saving) onClose({ reasons, details }); };
 
 	useLayoutEffect(() => {
 		const dialog = modal.current!;
@@ -522,13 +531,13 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 			ref={modal}
 			className={s.feedback}
 			aria-label="Chia sẻ góp ý"
-			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); if (!saving) onClose(); }}
-			onClick={(event) => { if (!saving && event.target === event.currentTarget) onClose(); }}
+			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); close(); }}
+			onClick={(event) => { if (event.target === event.currentTarget) close(); }}
 		>
-			<form onSubmit={(event) => { event.preventDefault(); onSave({ reasons, details: details.trim() }); }}>
+			<form onSubmit={(event) => { event.preventDefault(); if (!empty) onSave({ reasons, details: details.trim() }); }}>
 				<header>
 					<h3>Chia sẻ góp ý</h3>
-					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={onClose}>✕</button>
+					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={close}>✕</button>
 				</header>
 				<div className={s.reasons} role="group" aria-label="Lý do góp ý">
 					{REASONS.map((reason) => {
@@ -545,7 +554,7 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 				<p>{MOCK_ACCOUNT ? 'Góp ý chỉ được giữ trong lần xem bài này.' : 'Em đừng ghi tên, số điện thoại hay thông tin riêng tư vào góp ý nhé.'}</p>
 				{error && <div role="alert" className={s.error}>{error}</div>}
 				<footer>
-					<button type="submit" disabled={saving || (!reasons.length && !details.trim())}>
+					<button type="submit" disabled={saving} aria-disabled={empty}>
 						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : editing ? 'Cập nhật' : 'Gửi góp ý'}
 					</button>
 					{editing && <button type="button" disabled={saving} onClick={() => {

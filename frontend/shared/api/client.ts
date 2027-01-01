@@ -1,4 +1,5 @@
 import axios, { AxiosAdapter } from 'axios';
+import { getApiErrorMessage, RESPONSE_TOO_LONG } from './error-message';
 
 export const MOCK_ACCOUNT = process.env.MOCK_ACCOUNT?.toLowerCase() === 'true';
 
@@ -284,6 +285,8 @@ export const saveChatFeedback = (feedback: {
 	rating: 'up' | 'down' | null; reasons?: string[]; details?: string;
 }) => api.post('/teacher/feedback', feedback, { timeout: 10000 });
 
+const INTERRUPTED = 'Phản hồi bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.';
+
 async function stream(path: string, body: object, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) {
 	if (MOCK_ACCOUNT) {
 		const reply = await post<{ model: string; content: string }>(path, body);
@@ -301,7 +304,10 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 			body: JSON.stringify(body),
 			signal: cancel ? AbortSignal.any([signal, cancel]) : signal,
 		});
-		if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.detail ?? 'Trợ lý chưa trả lời được.');
+		if (!response.ok || !response.body) {
+			const data = await response.json().catch(() => null);
+			throw new Error(getApiErrorMessage({ response: { data, status: response.status } }, 'Trợ lý chưa trả lời được. Em thử lại nhé.'));
+		}
 
 		const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 		let buffer = '';
@@ -312,17 +318,24 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
-				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? data.content : 'Trợ lý chưa trả lời được.');
+				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? RESPONSE_TOO_LONG : 'Trợ lý chưa trả lời được. Em thử lại nhé.');
 				if (data.type === 'done') {
 					complete = true;
 					replyId = data.reply_id ?? '';
 				} else if (data.type === 'model') onModel?.(data.content);
-				else onChunk(data.content);
+				else if (data.type === 'content') onChunk(data.content);
 			}
 		}
-		if (path === '/hints' && !complete) throw new Error('Gợi ý bị gián đoạn. Em hãy thử lại.');
+		if (path === '/hints' && !complete) throw new Error('Gợi ý bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.');
+		// Solutions end at EOF. Only question-specific chat has a signed final event.
+		if (buffer.trim() || (path === '/teacher/chat' && 'question_id' in body && body.question_id && !replyId)) throw new Error(INTERRUPTED);
 		return replyId;
 	} catch (error) {
-		throw signal.aborted ? new Error('Trợ lý chưa trả lời được.') : error;
+		if (cancel?.aborted) throw error;
+		if (signal.aborted) throw signal.reason;
+		if (error instanceof SyntaxError || error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) {
+			throw new Error(INTERRUPTED);
+		}
+		throw error;
 	}
 }
