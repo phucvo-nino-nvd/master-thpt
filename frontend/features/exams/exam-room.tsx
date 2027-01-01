@@ -26,7 +26,7 @@ import {
 	transcribe,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
-import { MathInline, MathText } from './components/math-text';
+import { MathInline, MathText, SolutionText } from './components/math-text';
 import { AnswerValue, VoiceMeter, isAnswered, isCorrect, recordAnswer, voiceWav } from './lib/helpers';
 import { Tutor, type TutorThread } from './tutor';
 import { PlanSheet } from '@/components/plans';
@@ -463,7 +463,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 						{solutions[question.id] !== undefined && (
 							<div className={s.solution}>
-								{solutions[question.id] ? <MathText text={solutions[question.id]} /> : <strong role="status">Đang viết lời giải…</strong>}
+								{solutions[question.id] ? <SolutionText text={solutions[question.id]} /> : <strong role="status">Đang viết lời giải…</strong>}
 							</div>
 						)}
 

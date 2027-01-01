@@ -4,7 +4,32 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Latex from 'react-latex-next';
 
-import { normalizeMath } from './math-normalize.ts';
+import { normalizeMath, solutionBlocks } from './math-normalize.ts';
+
+test('separates worked solution headings and rules without blank lines around display math', () => {
+	const formula = '\\[\n\\begin{aligned}\nQ(t)&=t^4-24t^3+144t^2+C\\\\\n&=400+C\n\\end{aligned}\n\\]';
+	const text = 'Tích phân\n\n' + formula + '\n\n---\n\n### a) Xét $Q(t)$\n\nMệnh đề **đúng**.';
+	assert.deepEqual(solutionBlocks(text), [
+		{ type: 'text', text: 'Tích phân' },
+		{ type: 'formula', text: formula },
+		{ type: 'divider', text: '' },
+		{ type: 'heading', text: 'a) Xét $Q(t)$' },
+		{ type: 'text', text: 'Mệnh đề **đúng**.' },
+	]);
+	const html = renderToStaticMarkup(createElement(Latex, { strict: true }, normalizeMath(formula)));
+	assert.match(html, /class="katex-display"/);
+	assert.match(html, /<mtable/);
+});
+
+test('keeps pipe tables, formulas and inline punctuation intact in solutions', () => {
+	const table = '| x | y |\n| --- | --- |\n| 1 | 2 |';
+	const formula = '$$\n|x| = 2\n$$';
+	assert.deepEqual(solutionBlocks(table + '\n\n' + formula + '\n\nXét a---b và #1.'), [
+		{ type: 'text', text: table },
+		{ type: 'formula', text: formula },
+		{ type: 'text', text: 'Xét a---b và #1.' },
+	]);
+});
 
 test('keeps edited text literal while rendering inequalities as math', () => {
 	const normalized = normalizeMath('<b>Chọn</b> $x<y$');

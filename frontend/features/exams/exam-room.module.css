@@ -420,6 +420,9 @@
 }
 
 .solution {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
 	margin-top: 10px;
 	padding: 12px 16px;
 	border: 2px solid var(--gold-soft);
@@ -429,6 +432,21 @@
 	color: var(--ink-2);
 	font-size: 14px;
 	line-height: 1.6;
+}
+
+.solution h3 {
+	font-size: 15px;
+	font-weight: 800;
+}
+
+.solution hr {
+	margin: 4px 0;
+	border: 0;
+	border-top: 1px solid var(--gold-soft);
+}
+
+.solution :global(.katex-display) {
+	margin: 0;
 }
 
 .foot {
