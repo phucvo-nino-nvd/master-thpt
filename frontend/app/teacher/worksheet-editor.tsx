@@ -225,6 +225,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 
 	useEffect(() => {
 		window.scrollTo(0, 0);
+		notify('');
 	}, []);
 
 	useEffect(() => {
@@ -244,6 +245,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	// Shown beside the question being edited: a toast would cover its buttons on a phone.
 	function remind(text = DRAFT_REMINDER) {
 		pane(false);
+		notify('');
 		setReminder(({ shown }) => ({ text, shown: shown + 1 }));
 	}
 
@@ -262,6 +264,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	function select(index: number, copy?: Question) {
 		answers.current = {};
 		clearReminder();
+		notify('');
 		setDraft(copy ? { original: copy, item: copy } : null);
 		setActive(index);
 		pane(false);
@@ -289,7 +292,10 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 		const count = next.length - questions.length;
 		if (!count) return fromDraft ? remind('Câu hỏi đã có trong đề.') : notify('Câu hỏi đã có trong đề.');
 		if (fromDraft) select(questions.length);
-		else if (draft) setDraft(null);
+		else if (draft) {
+			setDraft(null);
+			clearReminder();
+		}
 		setQuestions(next);
 		notify(`Đã thêm ${count} câu vào đề.`);
 	}
