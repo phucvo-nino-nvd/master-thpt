@@ -126,7 +126,7 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, *invalid]
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
-    expected_chunks = ([concept], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
+    expected_chunks = ([concept], [step], [check])
     for level, expected in enumerate(expected_chunks, 1):
         body = {"question_id": "q", "level": level, "previous_hint": previous}
         response = http.post("/api/hints", json=body)
@@ -150,6 +150,9 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     (1, "Em hãy chọn **B**."),
     (1, "Hãy chọn câu thứ ba."),
     (1, "Khoanh C."),
+    (1, "C là đáp án."),
+    (2, "B mới là phương án phù hợp."),
+    (3, r"Em có chọn $\textbf{C}$ không?"),
     (2, "Em hãy khoanh ô thứ ba."),
     (3, "Em có khoanh ô thứ ba?"),
     (2, "Hãy chọn ý cuối cùng."),
@@ -175,10 +178,40 @@ def test_hint_never_streams_a_rejected_answer(monkeypatch, level, leak):
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     messages = list(teacher.give_hint(item, level))
     assert len(messages) == 1
-    assert messages[0]["content"].endswith("?" if level == 3 else ".")
+    assert messages[0]["content"] == teacher.HINT_QUESTIONS[level - 1]
+    assert messages[0]["content"].endswith("?")
     assert leak not in messages[0]["content"]
     assert not any(char in messages[0]["content"] for char in "$=^+²")
     model.stream.assert_not_called()
+
+
+def test_hint_distinguishes_the_key_from_other_numbers():
+    from knowledge.bank.main import Item
+    from roles.teacher.main import reveals_answer
+
+    item = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa", solution="Kết quả: 1990")
+    assert reveals_answer(item, "Em điền 1.990 nhé.")
+    assert not reveals_answer(item, "Em hãy so sánh với 19901.")
+    item.solution = "Kết quả: 4"
+    assert not reveals_answer(item, "Em hãy tính tích 4 số liên tiếp.")
+    assert not reveals_answer(item, "Em thử xét dấu của $x^4$.")
+
+
+@pytest.mark.parametrize("level", [1, 2, 3])
+def test_hints_against_bank_options_parts_and_keys(monkeypatch, level):
+    from knowledge.bank.main import Item, load_items
+    from roles.teacher import main as teacher
+
+    cases = json.loads(Path(__file__).with_name("hints.json").read_text())
+    items = {row["id"]: Item.model_validate(row) for row in load_items() if row["id"] in cases}
+    model = Mock()
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    for question, labels in cases.items():
+        for label, hints in labels.items():
+            for hint in hints:
+                model.invoke.return_value = {"hint": hint}
+                expected = hint if label == "good" else teacher.HINT_QUESTIONS[level - 1]
+                assert list(teacher.give_hint(items[question], level)) == [{"type": "content", "content": expected}], hint
 
 
 def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch):

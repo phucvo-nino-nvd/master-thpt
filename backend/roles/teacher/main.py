@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from decimal import Decimal
 from functools import lru_cache
 from langsmith import traceable
 
@@ -8,21 +9,29 @@ import os
 import re
 
 from common.schema import Evaluation
-from common.utils import chat_model
+from common.utils import chat_model, normalized
 from knowledge.bank.main import Item
 from .context import CHAT_CONTEXT, EVALUATE_CONTEXT, HINT_CONTEXT, HINT_LEVELS, SOLUTION_CONTEXT
-from .rubric import answer_of, apply_rubric, settled
+from .rubric import answer_of, apply_rubric, matches_key, normalize_answer, settled
 from .schema import ChatMessage
 
 
 TEACHER_MODEL = os.getenv("OPENROUTER_TEACHER_MODEL")
 MAX_HINT_LEVEL = len(HINT_LEVELS)
+HINT_QUESTIONS = (
+    "Dữ kiện nào trong đề giúp em nhận ra quy tắc cần dùng?",
+    "Em có thể viết mối liên hệ giữa điều đã biết và điều cần tìm như thế nào?",
+    "Em có thể dùng điều kiện nào trong đề để kiểm tra lại bước vừa làm?",
+)
 HINT_CHOICE = re.compile(
-    r"\b(?:đáp án|đáp số|phương án|kết quả là|"
-    r"(?:chọn|khoanh|tích|đánh dấu|câu|ý|mục|ô|lựa chọn)\W+"
-    r"(?:(?:vào|là)\W+)?(?:thứ|đầu|cuối|[a-d]|\d+)|"
-    r"(?:câu|ý|mục|ô|lựa chọn)\W+(?:số|nhất|một|hai|ba|bốn|tư)|"
-    r"[a-d]\W+(?:là\s+)?(?:đúng|sai))\b", re.IGNORECASE,
+    r"\b(?:(?:dap an|dap so|ket qua) (?:la|bang|[a-d]|\d+)|se la|"
+    r"(?:ta|em|se|thu) (?:co )?duoc(?! (?:yeu cau|gi|bao nhieu))|"
+    r"(?:chon|khoanh|danh dau|loai|chot|nghieng ve|khong phai|chi con|la|thu|chu cai) (?:vao |luon )?[a-d]|"
+    r"(?:phuong an|menh de|y|o|muc|(?<!o )(?<!tu )cau) [a-d]|"
+    r"(?:chon|khoanh|cau|y|o|muc|phuong an|menh de|chu cai) "
+    r"(?:(?:thu |so )(?:mot|nhat|hai|ba|bon|tu|[1-4])|dau|cuoi|[1-4]|hai|ba|bon|(?<!chon )mot)|"
+    r"[a-d] (?:(?:moi |chinh )?la )?(?:dung|sai|chinh xac|hop ly|lua chon|dap an|phuong an)|"
+    r"(?:^|hay |em )tich (?:vao )?[a-d1-4](?= nhe| di|$))\b"
 )
 CONTROL_ESCAPES = {"\b": "\\b", "\f": "\\f", "\t": "\\t", "\r": "\\r", "\n": "\\n"}
 CONTROL_PATTERN = re.compile(r"[\b\f\t]|\r(?!\n)|\n(?=(?:eq|e|abla|otin|exists|u|leq|geq|ot|mid|parallel)\b)")
@@ -197,6 +206,42 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
     )
 
 
+def hint_text(text: str) -> str:
+    text = normalized(text).replace("−", "-").replace("²", "^2").replace("³", "^3")
+    return re.sub(r"\\(?:text|textbf|boxed|mathbf|mathrm|mathit|left|right)\b|[$*{}]", "", text)
+
+
+def reveals_answer(item: Item, hint: str) -> bool:
+    text = hint_text(hint)
+    words = " ".join(re.findall(r"[a-z0-9]+|=", text))
+    if HINT_CHOICE.search(words) or re.fullmatch(r"(?:[a-d]|\d+|thu (?:nhat|hai|ba|tu))(?: nhe)?", words):
+        return True
+    # Keep the accents here: "dùng đúng" is an instruction, not two verdicts.
+    if item.parts and (
+        re.search(r"\b(?:(?:chon|khoanh|deu|la) (?:dung|sai)|[a-d] [ds]|[ds]{2,}|^(?:dung|sai)$)\b", words)
+        or re.search(r"(?:\b(?:đúng|dung|sai)\b\W*){2}", hint, re.I)
+    ):
+        return True
+
+    # Compare whole tokens so a short option cannot match inside another word or number.
+    def tokens(value: str) -> str:
+        return " " + " ".join(re.findall(r"[a-z]+|[0-9]+|\S", value)) + " "
+
+    content = tokens(text)
+    numbers = re.findall(r"(?<![\w^_])[+-]?\d+(?:[.,]\d+| +\d{3})*(?!\d| so\b)", text)
+    targets = [entry.content for entry in item.options + item.parts]
+    if item.type == "short_answer" and (key := answer_of(item)):
+        targets.append(key)
+    for target in targets:
+        value = hint_text(target).strip().rstrip(".")
+        if isinstance(normalize_answer(value), Decimal):
+            if any(matches_key(value, n) for n in numbers):
+                return True
+        elif len(value) > 1 and tokens(value) in content:
+            return True
+    return False
+
+
 @traceable(name="[TEACHER]: Give hint")
 def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None] = "", previous_hint: str = "") -> Iterator[dict]:
     level = min(max(level, 1), MAX_HINT_LEVEL)
@@ -206,27 +251,9 @@ def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None
     if not isinstance(hint, str) or not any(char.isalnum() for char in hint):
         raise RuntimeError("Chưa nhận được gợi ý. Em thử lại nhé.")
     hint = restore_latex(hint.strip())
-    unsafe = HINT_CHOICE.search(hint) or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
-    if level == 1:
-        fallback = "Em hãy xác định đại lượng đề yêu cầu và quy tắc liên hệ nó với dữ kiện đã cho."
-    else:
-        if level == 2:
-            hint = re.sub(r"\$[^$]+\$", "___", hint)
-            text = hint.replace("___", " ")
-            ending = "."
-            fallback = "Hãy đối chiếu từng dữ kiện trong đề với quy tắc ở gợi ý trước rồi tự thực hiện bước đầu tiên."
-        else:
-            text = hint
-            ending = "?"
-            fallback = "Sau bước vừa rồi, em có thể dùng dữ kiện nào trong đề để kiểm tra kết quả của mình?"
-
-        words = text.removesuffix(ending).replace(",", " ").split()
-        unsafe = unsafe or (
-            not hint.endswith(ending) or len(words) < 3
-            or not all(word.isalpha() for word in words)
-            or re.search(r"\b[A-D]\b", hint, re.I)
-        )
-    yield {"type": "content", "content": fallback if unsafe else hint}
+    if reveals_answer(item, hint):
+        hint = HINT_QUESTIONS[level - 1]
+    yield {"type": "content", "content": hint}
 
 
 @traceable(name="[TEACHER]: Chat")
