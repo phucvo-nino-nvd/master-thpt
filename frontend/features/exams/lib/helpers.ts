@@ -31,6 +31,13 @@ export function isAnswered(value?: AnswerValue, parts?: number) {
 	return !parts && !!value?.split(',').some(token => token.trim().length > 0);
 }
 
+export function feedbackDetails(text: string) {
+	const details = text.trim();
+	// The API counts Unicode code points. A textarea's maxLength counts UTF-16 units.
+	const count = Array.from(details).length;
+	return { details, count, tooLong: count > 2000 };
+}
+
 const VOICE_SECONDS = 5 * 60;
 export type VoiceMeter = { seconds: number; levels: number[] };
 export type Recording = VoiceMeter & { audio: Blob };

@@ -6,6 +6,7 @@ import { CheckIcon, ChevronLeftIcon } from '@/components/icons';
 import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, saveChatFeedback, streamChat } from '@/shared/api/client';
 import { getApiErrorMessage, PROMPT_TOO_LONG, RESPONSE_TOO_LONG } from '@/shared/api/error-message';
 import { MathText } from './components/math-text';
+import { feedbackDetails } from './lib/helpers';
 import s from './tutor.module.css';
 
 const PRESETS = [
@@ -523,7 +524,8 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 	const modal = useRef<HTMLDialogElement>(null);
 	const [reasons, setReasons] = useState(initial?.reasons ?? []);
 	const [details, setDetails] = useState(initial?.details ?? '');
-	const empty = !reasons.length && !details.trim();
+	const { count, tooLong, details: trimmed } = feedbackDetails(details);
+	const invalid = tooLong || (!reasons.length && !trimmed);
 	const close = () => { if (!saving) onClose({ reasons, details }); };
 
 	useLayoutEffect(() => {
@@ -540,7 +542,7 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); close(); }}
 			onClick={(event) => { if (event.target === event.currentTarget) close(); }}
 		>
-			<form onSubmit={(event) => { event.preventDefault(); if (!empty) onSave({ reasons, details: details.trim() }); }}>
+			<form onSubmit={(event) => { event.preventDefault(); if (!invalid) onSave({ reasons, details: trimmed }); }}>
 				<header>
 					<h3>Chia sẻ góp ý</h3>
 					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={close}>✕</button>
@@ -556,11 +558,15 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 						);
 					})}
 				</div>
-				<textarea aria-label="Chi tiết góp ý" placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} maxLength={2000} disabled={saving} value={details} onChange={(event) => setDetails(event.target.value)} />
+				<textarea aria-label="Chi tiết góp ý" aria-invalid={tooLong} aria-describedby="feedback-limit"
+					placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} disabled={saving} value={details} onChange={(event) => setDetails(event.target.value)} />
+				<p id="feedback-limit">{count.toLocaleString('vi-VN')}/2.000 ký tự</p>
 				<p>{MOCK_ACCOUNT ? 'Góp ý chỉ được giữ trong lần xem bài này.' : 'Em đừng ghi tên, số điện thoại hay thông tin riêng tư vào góp ý nhé.'}</p>
-				{error && <div role="alert" className={s.error}>{error}</div>}
+				{(tooLong || error) && <div role="alert" className={s.error}>
+					{tooLong ? 'Góp ý dài quá 2.000 ký tự. Em hãy viết ngắn hơn trước khi gửi nhé.' : error}
+				</div>}
 				<footer>
-					<button type="submit" disabled={saving} aria-disabled={empty}>
+					<button type="submit" disabled={saving} aria-disabled={invalid}>
 						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : editing ? 'Cập nhật' : 'Gửi góp ý'}
 					</button>
 					{editing && <button type="button" disabled={saving} onClick={() => {
