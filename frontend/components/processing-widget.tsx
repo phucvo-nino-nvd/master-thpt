@@ -45,6 +45,7 @@ export function ProcessingCard() {
 
 	useEffect(() => { if (all.current) all.current.indeterminate = urls.length > 0 && urls.length < sources.length; }, [urls.length, sources.length, open]);
 	useEffect(() => { setSelected([]); setOpen(false); }, [enabled]);
+	useEffect(() => { if (retry) setOpen(true); }, [!!retry]);
 
 	if (!enabled) return null;
 
@@ -92,7 +93,7 @@ export function ProcessingCard() {
 }
 
 export function AuthorDock() {
-	const { snapshot, submitting, error, busy, enabled, request } = useProcessing();
+	const { snapshot, submitting, error, busy, enabled, request, retry } = useProcessing();
 	const pathname = usePathname();
 	const [composing, setComposing] = useState(false);
 	const [query, setQuery] = useState('');
@@ -151,6 +152,9 @@ export function AuthorDock() {
 
 	return (
 		<div ref={root} className={s.widget}>
+			{retry && !composing && <div className={s.fallback}>
+				<div role="alert" className={s.error}>{error}<button onClick={retry}>Nộp lại</button></div>
+			</div>}
 			{pending && !pro && <PlanSheet title="Tạo đề thi dành cho gói Pro" onClose={() => setPending('')} run={(task) => task().catch(() => {})} />}
 			{composing && <section id="author-panel" className={s.panel} aria-labelledby="author-title">
 				<div className={s.head}>

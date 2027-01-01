@@ -133,3 +133,53 @@ test('reloading during a hint preserves the draft and offers the same level agai
 	assert.ok(await option('A').isDisabled());
 	await page.getByText('2 / 22 câu', { exact: true }).waitFor();
 });
+
+const submit = '**/api/exams/submit';
+
+test('retries preserve the same submission whether the request or receipt was lost', async t => {
+	const { page, button, option } = await room(t, 'exam');
+	const bodies = [];
+	page.on('request', request => {
+		if (request.url().endsWith('/api/exams/submit')) bodies.push(request.postDataJSON());
+	});
+	await option('A').click();
+	await page.route(submit, route => route.abort(), { times: 1 });
+	await button('NỘP BÀI & CHẤM NGAY').click();
+	await button('Nộp bài').click();
+	await button('Nộp lại').waitFor();
+	const timer = page.locator('aside [class*="timerValue"]');
+	const remaining = await timer.innerText();
+	await page.reload();
+	await button('Nộp lại').waitFor();
+	assert.equal(await option('A').getAttribute('aria-pressed'), 'true');
+	assert.equal(await timer.innerText(), remaining);
+	await page.route(submit, async route => {
+		await route.fetch();
+		await route.abort();
+	}, { times: 1 });
+	await button('Nộp lại').click();
+	await button('Nộp lại').click();
+	await page.waitForURL('**/history');
+	assert.ok(bodies[0].attempt_id);
+	assert.deepEqual(bodies, Array(3).fill(bodies[0]));
+	await page.getByText('Đã chấm bài', { exact: true }).first().waitFor({ state: 'attached' });
+	await page.goBack();
+	await page.getByText('0 / 22 câu', { exact: true }).waitFor();
+});
+
+test('reloading an accepted attempt resumes grading without posting again', async t => {
+	const { page, button, option } = await room(t, 'exam');
+	let posts = 0;
+	await page.route(submit, route => { posts++; return route.continue(); });
+	await option('A').click();
+	await button('NỘP BÀI & CHẤM NGAY').click();
+	await button('Nộp bài').click();
+	await page.waitForURL('**/history');
+	await page.goBack();
+	await button('01').waitFor();
+	await page.reload();
+	await page.getByText('Bài của em đã được chấm.', { exact: false }).first().waitFor();
+	assert.equal(posts, 1);
+	assert.equal(await option('A').getAttribute('aria-pressed'), 'true');
+	assert.equal(await button('Nộp lại').count(), 0);
+});

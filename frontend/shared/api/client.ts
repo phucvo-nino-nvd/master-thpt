@@ -204,10 +204,14 @@ export const startPath = () => post<Quest>('/quest/start');
 export const resetQuest = () => post<Quest>('/quest/reset');
 
 export async function submitExam(body: SubmitExamBody, onAccepted?: () => void) {
-	let status = (await api.post<GradingStatus>('/exams/submit', body)).data;
+	const status = (await api.post<GradingStatus>('/exams/submit', body)).data;
 	if (status.exam_id || status.result) onAccepted?.();
-	while (status.exam_id) {
-		await new Promise((resolve) => setTimeout(resolve, 2000));
+	return pollGrading(body, status);
+}
+
+export async function pollGrading(body: SubmitExamBody, status?: GradingStatus) {
+	while (!status || status.exam_id) {
+		if (status) await new Promise((resolve) => setTimeout(resolve, 2000));
 		status = (await api.get<GradingStatus>('/exams/grading-status', {
 			params: { attempt_id: body.attempt_id }, timeout: 10000,
 		})).data;
