@@ -22,7 +22,6 @@ const QUESTIONS = ['role', 'source', 'goal', 'time', 'start'] as const;
 const STEPS = ['welcome', ...QUESTIONS, 'loading', 'streak', 'save', 'done'] as const;
 const LOADING_MS = 2400;
 const DEFAULTS = { goal: '8', time: '20' };
-const STATION_PASS_RATE = 0.8;
 
 type Step = (typeof STEPS)[number];
 type Question = (typeof QUESTIONS)[number];
@@ -158,7 +157,6 @@ export default function OnboardingPage() {
 	const correct = Number(searchParams.correct) || 0;
 	const total = Number(searchParams.total) || 0;
 	const [scored, setScored] = useState(total === 0);
-	const pathPassed = correct >= STATION_PASS_RATE * total;
 	const go = (delta: number) => setIndex((i) => Math.max(0, Math.min(STEPS.length - 1, i + delta)));
 
 	useEffect(() => {
@@ -309,14 +307,10 @@ export default function OnboardingPage() {
 								<Rive src="warrior" fireseq={starSeq(correct, total)} />
 							</div>
 						</div>
-						<div className={q.modalKicker}>{plan.start === 'path' ? `TRẠM 1 · ${pathPassed ? 'XONG' : 'CHƯA QUA'}` : 'BÀI XÁC ĐỊNH TRÌNH ĐỘ'}</div>
-						<h2 className={q.modalTitle}>{plan.start === 'path' ? (pathPassed ? 'Qua trạm rồi nè!' : 'Suýt qua rồi!') : 'Làm bài xong rồi!'}</h2>
+						<div className={q.modalKicker}>{plan.start === 'path' ? 'TRẠM 1' : 'BÀI XÁC ĐỊNH TRÌNH ĐỘ'}</div>
+						<h2 className={q.modalTitle}>Làm bài xong rồi!</h2>
 						<p className={q.modalCopy}>
-							{plan.start === 'path'
-								? pathPassed
-									? 'Trạm 1: qua rồi. Trạm 2 mở khoá rồi.'
-									: `Cần đúng ${Math.ceil(STATION_PASS_RATE * total)}/${total} để qua Trạm 1. Làm lại sau nha.`
-								: 'Em tạo hồ sơ để mình xếp trạm bắt đầu nha.'}
+							{`Em tạo hồ sơ để ${plan.start === 'path' ? 'xem đã qua Trạm 1 chưa' : 'mình xếp trạm bắt đầu'} nha.`}
 						</p>
 						<div className={q.tiles}>
 							<div className={q.tile}>
