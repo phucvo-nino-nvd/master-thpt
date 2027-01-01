@@ -390,10 +390,12 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
     (["PHẦN III. Thí sinh trả lời từ câu 1 đến câu 2.", "Câu 1. Tính tổng."], "2 câu"),
     (["Đề thi gồm 2 câu hỏi.", "PHẦN III", "Câu 1. Tính tổng."], "2 câu"),
     (["Câu 1. Tính tổng. Câu 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính 11 cộng 13 Câu 2. Tính hiệu."], "gộp"),
     (["Câu 1. Tính tổng.", "Lời giải: 24", "C4u 2. Tính hiệu."], "gộp"),
     (["Câu 1. Tính tổng.", "Ca\u0302u 2. Tính hiệu."], "gộp"),
     (["Câu 1. Tính tổng.", "Câu 2. Dùng kết quả của câu 1 để tính hiệu."], None),
     (["Câu 1. Tính tổng.", "Câu 2. Sử dụng kết quả của Câu 1 để tính hiệu."], None),
+    (["Câu 1. Tính tổng.", "Câu 2. Làm tương tự Câu 1. Tính hiệu."], None),
     (["PHẦN I", "Câu 1. Chọn đáp án.", "PHẦN III", "Câu 1. Tính tổng."], None),
 ])
 def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, provider, lines, warning):

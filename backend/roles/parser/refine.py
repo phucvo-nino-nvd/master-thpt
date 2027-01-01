@@ -1114,7 +1114,8 @@ def numbering_warnings(texts: list[str], records: list[tuple[str | None, Questio
         previous[section] = number
         # A missed label can be absorbed into the preceding answer or worked solution.
         fields = [question.content, *(part.content for part in question.options + question.parts), question.solution or ""]
-        if MERGED_QUESTION_RE.search(unicodedata.normalize("NFC", "\n".join(fields))):
+        text = unicodedata.normalize("NFC", "\n".join(fields))
+        if MERGED_QUESTION_RE.search(text) or re.search(rf"\bC\wu\s*{number + 1}\s*[.:]\s", text):
             notices.append(f"Câu {number} ở trang {page} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
 
     # Only infer a missing final question from an explicit count in the instructions.
