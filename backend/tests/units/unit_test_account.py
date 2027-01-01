@@ -205,6 +205,90 @@ def test_classes_follow_profile_deletion_without_touching_other_users(client):
     assert http.get("/api/classes").json() == []
 
 
+def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, tmp_path, monkeypatch):
+    from roles.learner import db as learner_db
+
+    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
+    path = f"/api/classes/{room['id']}/assignments"
+    join = {"code": room["invite_code"], "student_name": "Mai"}
+    creds.decoded = {"sub": "student"}
+    assert http.post("/api/classes/join", json=join).status_code == 200
+    sheet = {"title": "Phiếu ôn tập", "duration": 15, "questions": [
+        {"type": "choice", "text": "Chọn chữ B.", "options": ["A", "B", "C", "D"], "answer": "B"},
+        {"type": "short", "text": "Ký hiệu số hạng đầu của dãy là gì?", "answer": "u_1"},
+        {"type": "binary", "text": "2 là số chẵn.", "answer": "Đúng"},
+    ]}
+    assert http.post(path, json=sheet).status_code == 403
+    creds.decoded = {"sub": "user-b"}
+    account.save_account("user-b", AccountUpdate(role="teacher"))
+    assert http.post(path, json=sheet).status_code in (403, 404)
+    creds.decoded = {"sub": "user-a"}
+    response = http.post(path, json=sheet)
+    assert response.status_code == 200
+    assignment = response.json()
+    exam_id = assignment["id"]
+    assert exam_id.startswith("assignment:")
+    assert (assignment["title"], assignment["count"], assignment["duration"]) == (sheet["title"], 3, 15)
+    assert http.get("/api/classes").json()[0]["assignments"] == [assignment]
+
+    creds.decoded = {"sub": "student"}
+    assert http.get("/api/classes").json()[0]["assignments"] == [assignment]
+    url = f"/api/documents/{exam_id}"
+    questions = http.get(url).json()["questions"]
+    keys = {"multiple_choice": "B", "short_answer": "u_1", "true_false": [True]}
+    assert {q["type"] for q in questions} == set(keys)
+    assert not any(q.get("answer") or q.get("solution") or any(p.get("solution") for p in q["parts"]) for q in questions)
+    answers = [{"question_id": q["id"], "student_answer": keys[q["type"]]} for q in questions]
+    body = {"exam_id": exam_id, "mode": "exam", "answers": answers}
+    creds.decoded = {"sub": "outsider"}
+    assert http.get(url).status_code in (403, 404)
+    assert http.post("/api/exams/submit", json=body).status_code in (403, 404)
+    assert http.get("/api/history").json() == []
+    creds.decoded = {"sub": "student"}
+    assert http.post("/api/exams/submit", json={**body, "answers": answers[:-1]}).status_code in (400, 422)
+    result = http.post("/api/exams/submit", json=body).json()["result"]
+    assert result["total_score"] == 10 and result["correct_count"] == 3
+    history = http.get(f"/api/history/{result['history_id']}").json()
+    assert history["exam_id"] == exam_id and history["total_score"] == 10
+    review = http.get(url, params={"history_id": result["history_id"]}).json()
+    assert {q["type"]: q["answer"] for q in review["questions"]} == keys
+    assert http.delete(f"/api/classes/{room['id']}/members/me").status_code == 204
+    assert http.get(url).status_code == 404
+    assert http.get(url, params={"history_id": result["history_id"]}).status_code == 200
+    assert http.post("/api/exams/submit", json=body).status_code == 404
+    creds.decoded = {"sub": "classmate"}
+    assert http.post("/api/classes/join", json={**join, "student_name": "Nam"}).status_code == 200
+    other = http.get(url, params={"history_id": result["history_id"]})
+    assert other.status_code in (403, 404) or not any(q.get("answer") for q in other.json()["questions"])
+
+
+def test_teacher_can_assign_shared_document_without_sending_questions(client, tmp_path, monkeypatch):
+    from knowledge.bank import main as bank
+
+    http, creds = client
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "items.jsonl")
+    item = bank.Item(id="q1", source_url="https://example.org/12", source_title="Đề chung", grade=12,
+                     type="short_answer", number="1", content="5 - 2 bằng bao nhiêu?", solution="Kết quả: 3")
+    bank.ITEM_BANK_PATH.write_text(item.model_dump_json(), encoding="utf-8")
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
+    creds.decoded = {"sub": "student"}
+    assert http.post("/api/classes/join", json={"code": room["invite_code"], "student_name": "Mai"}).status_code == 200
+    creds.decoded = {"sub": "user-a"}
+    document, = http.get("/api/documents").json()
+    path = f"/api/classes/{room['id']}/assignments"
+    response = http.post(path, json={"document_id": document["id"]})
+    assert response.status_code == 200
+    assignment = response.json()
+    assert assignment["title"] == item.source_title and assignment["count"] == 1
+    creds.decoded = {"sub": "student"}
+    question, = http.get(f"/api/documents/{assignment['id']}").json()["questions"]
+    assert question["content"] == item.content and not question.get("answer")
+
+
 def test_ingest_approve_keeps_url_flow_and_guards_uploads(client, monkeypatch):
     from api import router
 

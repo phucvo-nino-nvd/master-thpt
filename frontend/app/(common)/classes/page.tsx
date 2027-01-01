@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
-import { ChevronLeftIcon, SchoolIcon } from '@/components/icons';
+import { ChecklistIcon, ChevronLeftIcon, SchoolIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
 import { useLoad } from '@/lib/api';
+import { examHref } from '@/lib/format';
 import { Classroom, getClasses, joinClass, leaveClass, previewClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 
@@ -51,6 +52,15 @@ export default function ClassesPage() {
 	const [notice, setNotice] = useState('');
 	const dialog = useRef<HTMLDialogElement>(null);
 
+	useEffect(() => {
+		if (loading || action || invite || checking || requested !== null) return;
+		const refresh = () => {
+			if (!document.hidden) setRevision(v => v + 1);
+		};
+		document.addEventListener('visibilitychange', refresh);
+		return () => document.removeEventListener('visibilitychange', refresh);
+	}, [loading, action, invite, checking, requested]);
+
 	function preview(value: string) {
 		const code = inviteCode(value);
 		setNotice('');
@@ -71,7 +81,7 @@ export default function ClassesPage() {
 		previewClass(checking).then(room => {
 			if (!live) return;
 			setAction({ room, code: checking, joined: room.joined });
-			if (room.joined && !classes.some(c => c.id === room.id)) setData([room, ...classes]);
+			if (room.joined && !classes.some(c => c.id === room.id)) setRevision(v => v + 1);
 			setChecking('');
 		}, err => {
 			if (!live) return;
@@ -108,6 +118,7 @@ export default function ClassesPage() {
 				setData(classes.filter(c => c.id !== action.room.id));
 				setNotice(`Đã rời lớp ${action.room.name}.`);
 			}
+			setRevision(v => v + 1);
 			close();
 		} catch (err) {
 			setFailure(getApiErrorMessage(err, 'Chưa cập nhật được lớp học. Em thử lại nhé.'));
@@ -145,8 +156,17 @@ export default function ClassesPage() {
 					<button className={page.chip} onClick={() => setRevision(v => v + 1)}>Thử lại</button>
 				</> : classes.length ? classes.map(room => (
 					<article key={room.id} className={page.classPanel}>
-						<ClassInfo room={room} />
-						<button className={page.leave} aria-label={`Rời lớp ${room.name}`} onClick={() => { setNotice(''); setAction({ room }); }}>Rời lớp</button>
+						<div className={page.head}>
+							<ClassInfo room={room} />
+							<button className={page.leave} aria-label={`Rời lớp ${room.name}`} onClick={() => { setNotice(''); setAction({ room }); }}>Rời lớp</button>
+						</div>
+						{room.assignments?.length ? room.assignments.map(work => (
+							<Link key={work.id} className={page.assignment} href={examHref(work.id)}>
+								<ChecklistIcon size={18} />
+								<span>{work.title}<small>{work.count} câu · {work.duration} phút</small></span>
+								Làm bài →
+							</Link>
+						)) : <p className={page.assignment}><ChecklistIcon size={18} /> Chưa có bài tập được giao.</p>}
 					</article>
 				)) : (
 					<section className={`${page.classPanel} ${page.firstClass}`}>

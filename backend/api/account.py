@@ -183,14 +183,14 @@ def save_account(user_id: str, request: AccountUpdate) -> None:
 
 def classes_of(user_id: str, profile: AccountUpdate) -> list[dict]:
     with get_connection() as conn:
+        conn.execute("BEGIN")
         if profile.role == "student":
             rows = conn.execute(CLASS_SQL + """
                 JOIN class_members m ON m.class_id = c.id
                 WHERE m.student_id = ? ORDER BY m.rowid DESC
             """, (user_id,))
-            return [dict(row) for row in rows]
+            return with_assignments(conn, {row["id"]: dict(row) for row in rows})
 
-        conn.execute("BEGIN")
         rows = conn.execute(
             "SELECT id, name, grade, teacher_name, invite_code FROM classes WHERE teacher_id = ? ORDER BY rowid DESC",
             (user_id,),
@@ -208,7 +208,61 @@ def classes_of(user_id: str, profile: AccountUpdate) -> list[dict]:
         )
         for row in members:
             classes[row["class_id"]]["students"].append({"id": row["id"], "name": row["name"]})
-        return list(classes.values())
+        return with_assignments(conn, classes)
+
+
+def with_assignments(conn: Connection, classes: dict[str, dict]) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT class_id, id, title, duration, count FROM class_assignments
+        WHERE class_id IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC
+        """,
+        (json.dumps(list(classes)),),
+    )
+    for row in rows:
+        summary = dict(row)
+        classes[summary.pop("class_id")].setdefault("assignments", []).append(summary)
+    return list(classes.values())
+
+
+def save_assignment(
+    user_id: str, class_id: str, assignment_id: str, title: str, duration: int, items: list[dict],
+) -> dict | None:
+    with get_connection() as conn:
+        inserted = conn.execute(
+            """
+            INSERT INTO class_assignments (id, class_id, title, duration, count, items)
+            SELECT ?, id, ?, ?, ?, ? FROM classes WHERE id = ? AND teacher_id = ?
+            """,
+            (assignment_id, title, duration, len(items), json.dumps(items, ensure_ascii=False), class_id, user_id),
+        )
+        if not inserted.rowcount:
+            return None
+        return {"id": assignment_id, "title": title, "duration": duration, "count": len(items)}
+
+
+def assignment_of(user_id: str, assignment_id: str, *, review: bool = False) -> dict | None:
+    init_db()
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT a.id, a.title, a.duration, c.grade, a.items
+            FROM class_assignments a JOIN classes c ON c.id = a.class_id
+            WHERE a.id = ? AND (
+                EXISTS (SELECT 1 FROM class_members WHERE class_id = a.class_id AND student_id = ?)
+                OR (? AND EXISTS (
+                    SELECT 1 FROM history h
+                    WHERE h.exam_id = a.id AND h.user_id = ? AND h.mode = 'exam'
+                    AND a.count = (
+                        SELECT COUNT(*) FROM json_each(a.items) item
+                        JOIN history_question q ON q.history_id = h.id AND q.question_id = json_extract(item.value, '$.id')
+                    )
+                ))
+            )
+            """,
+            (assignment_id, user_id, review, user_id),
+        ).fetchone()
+        return {**row, "items": json.loads(row["items"])} if row else None
 
 
 def new_invite_code(conn: Connection) -> str:

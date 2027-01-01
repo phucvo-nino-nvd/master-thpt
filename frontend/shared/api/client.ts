@@ -187,12 +187,15 @@ const post = <T>(url: string, body?: object) => api.post<T>(url, body).then((res
 export const getAccount = () => get<Account>('/me');
 export const updateAccount = (body: AccountUpdate) => api.patch<Account>('/me', body).then((res) => res.data);
 
-export type Classroom = { id: string; name: string; grade: number; teacher_name: string };
+export type ClassAssignment = { id: string; title: string; duration: number; count: number };
+export type Classroom = { id: string; name: string; grade: number; teacher_name: string; assignments?: ClassAssignment[] };
 export type ClassMember = { id: string; name: string };
 export type TeacherClass = Classroom & { invite_code: string; students: ClassMember[] };
 
 export const getClasses = () => get<Classroom[]>('/classes');
 export const getTeacherClasses = () => get<TeacherClass[]>('/classes');
+export const assignWorksheet = (id: string, sheet: { document_id: string } | { title: string; duration: number; questions: object[] }) =>
+	post<ClassAssignment>(`/classes/${encodeURIComponent(id)}/assignments`, sheet);
 export const createClass = (name: string, grade: number, teacher_name: string) =>
 	post<TeacherClass>('/classes', { name, grade, teacher_name });
 export const renewInvite = (id: string) => post<{ invite_code: string }>(`/classes/${encodeURIComponent(id)}/invite`);

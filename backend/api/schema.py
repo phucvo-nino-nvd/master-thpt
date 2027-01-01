@@ -4,8 +4,12 @@ from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from common.schema import Evaluation
+import base64
+import re
+
+from common.schema import Evaluation, QuestionPart
 from history.schema import Mode
+from knowledge.bank.main import Item, SECTIONS
 
 
 class Submission(BaseModel):
@@ -84,6 +88,97 @@ class ClassInvite(BaseModel):
 
 class ClassJoin(ClassInvite):
     student_name: str = Field(min_length=1, max_length=100)
+
+
+class AssignmentPart(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    label: Literal["a", "b", "c", "d"]
+    content: str = Field(min_length=1)
+    answer: Literal["Đúng", "Sai"]
+
+
+class AssignmentQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    text: str = Field(min_length=1)
+    type: Literal["choice", "binary", "short"]
+    answer: str
+    options: list[str] = Field(default_factory=list, max_length=4)
+    parts: list[AssignmentPart] = Field(default_factory=list, max_length=4)
+    figures: list[str] = Field(default_factory=list)
+    sourceTitle: str | None = None
+    section: str | None = None
+    number: int | None = None
+    topic: int | None = None
+
+    @model_validator(mode="after")
+    def validate_question(self):
+        if self.type == "choice":
+            valid = len(self.options) == 4 and all(self.options) and self.answer in ("A", "B", "C", "D") and not self.parts
+        elif self.type == "binary":
+            valid = [p.label for p in self.parts] == list("abcd"[:len(self.parts)]) if self.parts else self.answer in ("Đúng", "Sai")
+            valid = valid and not self.options
+        else:
+            valid = self.answer.rstrip(".") and not self.parts and not self.options
+        if not valid:
+            raise ValueError("Kiểm tra nội dung và đáp án của câu hỏi.")
+        for text in (self.text, *self.options, *(p.content for p in self.parts)):
+            for url in re.findall(r"!\[[^\]\n]*\]\(([^)\n]+)\)", text):
+                if not url.startswith("/api/images/") and not re.fullmatch(r"hinh-[1-9]\d*", url):
+                    raise ValueError("Ảnh phải lấy từ kho đề hoặc tệp đã tải lên.")
+        if self.figures or "](hinh-" in self.text:
+            from roles.parser.main import MAX_PDF_BYTES, file_format
+
+            for url in self.figures:
+                header, _, encoded = url.partition(",")
+                kind = file_format(base64.b64decode(encoded, validate=True))
+                if kind not in ("png", "jpeg", "webp") or header != f"data:image/{kind};base64":
+                    raise ValueError("Dữ liệu ảnh không hợp lệ.")
+            indices = [int(n) - 1 for n in re.findall(r"\]\(hinh-(\d+)\)", self.text)]
+            if any(i < 0 or i >= len(self.figures) for i in indices):
+                raise ValueError("Thiếu ảnh trong câu hỏi.")
+            if sum(len(self.figures[i]) for i in indices) > MAX_PDF_BYTES:
+                raise ValueError("Ảnh trong câu hỏi vượt quá giới hạn.")
+        return self
+
+
+class AssignmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    document_id: str | None = Field(default=None, min_length=1)
+    title: str | None = Field(default=None, min_length=1)
+    duration: int | None = Field(default=None, ge=1)
+    questions: list[AssignmentQuestion] | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_source(self):
+        if self.document_id and self.model_fields_set == {"document_id"}:
+            return self
+        if "document_id" not in self.model_fields_set and self.title and self.duration and self.questions:
+            return self
+        raise ValueError("Chọn một đề trong kho hoặc gửi đề đã soạn.")
+
+    def items_of(self, assignment_id: str) -> list[dict]:
+        items = []
+        for i, q in enumerate(self.questions or [], 1):
+            kind = {"choice": "multiple_choice", "binary": "true_false", "short": "short_answer"}[q.type]
+            text = re.sub(r"\]\(hinh-(\d+)\)", lambda m: f"]({q.figures[int(m[1]) - 1]})", q.text)
+            item = Item(
+                id=f"{assignment_id}:{i}", number=str(i), type=kind, section=SECTIONS[kind], content=text,
+                source_url=assignment_id, source_title=self.title,
+                options=[{"label": label, "content": value} for label, value in zip("ABCD", q.options)],
+                parts=[{"label": p.label, "content": p.content, "solution": f"{p.answer}."} for p in q.parts],
+            )
+            if q.type == "choice":
+                item.solution = f"Chọn {q.answer}."
+            elif q.type == "short":
+                item.solution = f"Kết quả: {q.answer}"
+            elif not q.parts:
+                item.content = "Xác định tính đúng sai của mệnh đề sau."
+                item.parts = [QuestionPart(label="a", content=text, solution=f"{q.answer}.")]
+            items.append(item.model_dump())
+        return items
 
 
 class AccountSettings(BaseModel):

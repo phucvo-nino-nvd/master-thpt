@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlite3 import IntegrityError
 from threading import Lock
 from typing import Literal
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from datalab_sdk import DatalabError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -47,8 +47,8 @@ from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRe
 from knowledge.bank.main import GENERATED_PREFIX, Item, bank_rows, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
-from .account import account_of, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, settings_of
-from .schema import Account, AccountUpdate, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
+from .account import account_of, assignment_of, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
+from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 IMAGES_DIR = ROOT_DIR / "artifacts" / "data"
@@ -104,6 +104,23 @@ def submission_of(question_id: str, student_answer: str | list[bool | None]) -> 
     return {"item": find_item(question_id), "student_answer": student_answer}
 
 
+def class_work(user_id: str, exam_id: str, *, review: bool = False) -> dict:
+    work = assignment_of(user_id, exam_id, review=review) if user_id else None
+    if not work:
+        raise HTTPException(404, "Không tìm thấy bài tập trong lớp của em.")
+    return work
+
+
+def item_for_user(question_id: str, user_id: str) -> Item:
+    if not question_id.startswith("assignment:"):
+        return find_item(question_id)
+    work = class_work(user_id, question_id.rsplit(":", 1)[0], review=True)
+    for item in work["items"]:
+        if item["id"] == question_id:
+            return Item.model_validate(item)
+    raise HTTPException(404, "Không tìm thấy câu hỏi trong bài tập.")
+
+
 def sse(events: Iterator[dict]) -> Iterator[str]:
     try:
         for event in events:
@@ -146,7 +163,8 @@ def list_documents(user_id: str | None = None) -> list[DocumentItem]:
 
 
 def exam_of(exam_id: str, title: str, grade: int, duration_minutes: int, items: list[dict]) -> dict:
-    items.sort(key=lambda item: (SECTION_ORDER.get(item["type"], 9), int(item["number"])))
+    if not exam_id.startswith("assignment:"):
+        items.sort(key=lambda item: (SECTION_ORDER.get(item["type"], 9), int(item["number"])))
 
     return {
         "exam_id": exam_id,
@@ -488,6 +506,30 @@ def renew_class_invite(class_id: str, creds: HTTPAuthorizationCredentials = Depe
     return {"invite_code": code}
 
 
+@app.post("/api/classes/{class_id}/assignments")
+def post_assignment(
+    class_id: str, request: AssignmentRequest, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict:
+    user_id, _ = class_user(creds, "teacher")
+    exam_id = f"assignment:{uuid4()}"
+    if request.document_id:
+        items = [
+            item for item in load_items()
+            if not item["source_url"].startswith(GENERATED_PREFIX) and document_id_of(item["source_url"]) == request.document_id
+        ]
+        if not items:
+            raise HTTPException(404, "Không tìm thấy đề trong kho đề chung.")
+        items.sort(key=lambda item: (SECTION_ORDER.get(item["type"], 9), int(item["number"])))
+        title, duration = items[0]["source_title"], 90
+    else:
+        items = request.items_of(exam_id)
+        title, duration = request.title, request.duration
+    work = save_assignment(user_id, class_id, exam_id, title, duration, items)
+    if not work:
+        raise HTTPException(404, "Không tìm thấy lớp của bạn.")
+    return work
+
+
 @app.delete("/api/classes/{class_id}/members/{member_id}", status_code=204)
 def delete_class_member(
     class_id: str, member_id: str, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
@@ -509,6 +551,19 @@ def get_document(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id = credential_user_id(creds)
+    if document_id.startswith("assignment:"):
+        work = class_work(user_id, document_id, review=bool(history_id))
+        exam = exam_of(document_id, work["title"], work["grade"], work["duration"], work["items"])
+        if history_id:
+            reviewed = get_history(history_id, user_id=user_id)
+            if not reviewed or reviewed.exam_id != document_id or not reviewed.questions:
+                raise HTTPException(404, "Không tìm thấy bài đã nộp.")
+        else:
+            for question in exam["questions"]:
+                question["answer"] = ""
+                for part in question["parts"]:
+                    part.pop("solution", None)
+        return exam
     if history_id:
         reviewed = get_history_detail(history_id, creds)
         if reviewed.exam_id != document_id:
@@ -731,7 +786,7 @@ def post_hint(
     request: HintRequest,
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> StreamingResponse:
-    item = find_item(request.question_id)
+    item = item_for_user(request.question_id, credential_user_id(creds))
 
     def events() -> Iterator[dict]:
         complete = False
@@ -795,7 +850,7 @@ def post_teacher_chat(
     user_id = credential_user_id(creds)
     if not isinstance(user_id, str) or not user_id.strip():
         raise HTTPException(401, "Em cần đăng nhập lại.")
-    item = find_item(request.question_id) if request.question_id else None
+    item = item_for_user(request.question_id, user_id) if request.question_id else None
 
     def events() -> Iterator[dict]:
         chunks = []
@@ -875,7 +930,8 @@ def post_learner_diagnose(
         if answers[question_id].evaluation.correct:
             raise HTTPException(422, "Chỉ phân tích các câu trả lời sai.")
 
-    items = {item["id"]: Item.model_validate(item) for item in items_of(set(transcripts))}
+    source = class_work(user_id, history.exam_id, review=True)["items"] if history.exam_id.startswith("assignment:") else items_of(set(transcripts))
+    items = {item["id"]: Item.model_validate(item) for item in source if item["id"] in transcripts}
     if items.keys() != transcripts.keys():
         raise HTTPException(404, "Không tìm thấy câu hỏi trong kho đề.")
 
@@ -912,7 +968,7 @@ def post_solution(
         raise HTTPException(status_code=404, detail="Câu này chưa được chấm.")
 
     return StreamingResponse(
-        sse(explain(find_item(request.question_id), answered.student_answer, answered.evaluation)),
+        sse(explain(item_for_user(request.question_id, creds.decoded["sub"]), answered.student_answer, answered.evaluation)),
         media_type="text/event-stream",
     )
 
@@ -922,6 +978,8 @@ def post_history(
     request: HistoryRequest,
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> HistoryCreated:
+    if request.exam_id.startswith("assignment:"):
+        raise HTTPException(422, "Hãy nộp bài tập qua phòng thi.")
     user_id = creds.decoded["sub"]
     if request.attempt_id and request.mode not in ("practice", "review"):
         raise HTTPException(422, "Chỉ dùng mã lượt làm bài khi tự luyện hoặc ôn tập.")
@@ -1007,9 +1065,21 @@ def post_exam_submit(
         main.grading[user_id] = request.exam_id
 
     try:
-        submissions = [submission_of(a.question_id, a.student_answer) for a in request.answers]
+        assignment = request.exam_id.startswith("assignment:")
+        if assignment:
+            work = class_work(user_id, request.exam_id)
+            items = {item["id"]: item for item in work["items"]}
+            if (request.mode != "exam" or request.guest or len(request.answers) != len(items)
+                    or {a.question_id for a in request.answers} != items.keys()):
+                raise HTTPException(422, "Bài nộp không khớp với đề được giao.")
+            submissions = [
+                {"item": Item.model_validate(items[a.question_id]), "student_answer": a.student_answer}
+                for a in request.answers
+            ]
+        else:
+            submissions = [submission_of(a.question_id, a.student_answer) for a in request.answers]
         graded.pop(user_id, None)
-        if request.guest:
+        if request.guest or assignment:
             keyed = [key_evaluation(s["item"], s["student_answer"]) for s in submissions]
             if all(keyed):
                 state = grade_by_key(submissions, keyed, user_id=user_id)
