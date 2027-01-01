@@ -58,6 +58,17 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS class_members_student ON class_members(student_id);
 
+            CREATE TABLE IF NOT EXISTS class_assignments (
+                id TEXT PRIMARY KEY,
+                class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                duration INTEGER NOT NULL CHECK (duration > 0),
+                count INTEGER NOT NULL CHECK (count > 0),
+                items TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS class_assignments_class ON class_assignments(class_id);
+
             CREATE TABLE IF NOT EXISTS history (
                 id TEXT PRIMARY KEY,
                 user_id TEXT NOT NULL DEFAULT '',

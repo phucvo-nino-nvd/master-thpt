@@ -70,8 +70,8 @@ in parallel and checks practice stock in the background after saving the results
 | `/practice` | The day's spaced-repetition review. |
 | `/exams/[id]` | Sitting an exam or practice set, with hints and the tutor chat. |
 | `/history`, `/history/[id]` | Attempt timeline; one graded attempt with per-option marking and solutions. |
-| `/classes` | Students preview invitations, join classes by code or link, and leave classes. |
-| `/teacher` | Teachers create and switch classes, invite or remove students, and prepare worksheets from shared questions and file uploads. |
+| `/classes` | Students join by code or link, open assigned worksheets, and leave classes. |
+| `/teacher` | Teachers select a class to manage its roster and assign a shared exam or their own worksheet. |
 | `/profile` | Profile, study settings, plan, learning-path reset. |
 
 ## How one attempt travels through the system
@@ -169,8 +169,9 @@ Use a Clerk bearer token for the routes below, except for the signed Clerk webho
 | --- | --- |
 | `GET /api/me` | Read the profile, role, settings, plan, XP and streak. |
 | `PATCH /api/me` | Update profile fields, settings or saved exams. Choose a role during onboarding. |
-| `GET /api/classes` | List classes you teach or have joined. Only the teacher receives the roster and invite code. |
+| `GET /api/classes` | List classes you teach or have joined, with their assigned worksheets. Only the teacher receives the roster and invite code. |
 | `POST /api/classes` | **Teacher** · Create a class with `name`, `grade` and `teacher_name`. Each class gets its own six-character code. |
+| `POST /api/classes/{class_id}/assignments` | **Teacher** · Assign a shared `document_id` or a worksheet with `title`, `duration` and `questions` to the class. Students open it in the exam room. |
 | `POST /api/classes/preview` | **Student** · Check a `code` and see the class and teacher before joining. |
 | `POST /api/classes/join` | **Student** · Confirm membership with `code` and `student_name`. |
 | `POST /api/classes/{class_id}/invite` | **Teacher** · Replace this class's code and invalidate its previous link. Members stay enrolled. |

@@ -193,6 +193,15 @@
 .classEmpty p { color: var(--muted); max-width: 330px; line-height: 1.7; }
 .classEmpty .btn { margin-top: 10px; }
 .tableCard .inputs { margin-bottom: 10px; }
+.classBack { color: var(--muted); margin-bottom: 16px; }
+.classList { border-top: 1px solid var(--line); }
+.classList .workItem { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.classList .workItem span { color: var(--muted); font-size: 13px; }
+.classList .workItem:hover { background: #fafafa; }
+@media (max-width: 520px) {
+	.classList .workItem { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; }
+	.classList .workItem span:first-of-type { display: none; }
+}
 .studentTable .fwd svg { stroke-width: 3.6; }
 .classForm p { font-size: 13px; line-height: 1.65; color: var(--muted); }
 .classForm input, .classForm select {

@@ -14,7 +14,7 @@ import { useLoad, useMounted } from '@/lib/api';
 import { STREAK_MILESTONES, WEEKDAYS, dayKey, score, weekdayIndex } from '@/lib/format';
 import { historyTitle } from '@/lib/history';
 import { readPending, saveSession } from '@/lib/pending';
-import { HistoryMode, KnowledgeGraph, Quest, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
+import { HistoryMode, KnowledgeGraph, Quest, getClasses, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
 import s from './history.module.css';
 
 type Kind = 'quest' | 'exam' | 'self';
@@ -110,6 +110,8 @@ export default function HistoryPage() {
 	const [revision, setRevision] = useState(0);
 	const { data: history, loading, error } = useLoad(getHistoryList, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
 	const { data: documents } = useLoad(getDocuments, []);
+	const hasClassWork = history.some(attempt => attempt.exam_id.startsWith('assignment:'));
+	const { data: classes } = useLoad(() => hasClassWork ? getClasses() : Promise.resolve([]), [], [hasClassWork, result?.history_id]);
 	const { data: quest } = useLoad<Quest | null>(getQuest, null);
 	const { data: graph } = useLoad<KnowledgeGraph | null>(getKnowledgeGraph, null);
 	const filterKey = `history:${userId ?? 'guest'}`;
@@ -137,7 +139,8 @@ export default function HistoryPage() {
 
 	const titles = new Map([...(graph?.nodes ?? []).map((node): [string, string] => [node.id, node.label]), ...documents.map((doc): [string, string] => [doc.id, doc.title])]);
 
-	const titleOf = (examId: string) => historyTitle(examId, titles, quest);
+	for (const room of classes) for (const work of room.assignments ?? []) titles.set(work.id, work.title);
+	const titleOf = (examId: string) => historyTitle(examId, titles, quest, examId.startsWith('assignment:') ? 'Bài tập trên lớp' : examId);
 
 	const recent = history.filter((attempt) => attempt.total_questions > 0 && (!days || Date.now() - new Date(attempt.created_at).getTime() <= days * DAY_MS));
 	const list = recent.filter((attempt) => kind === 'all' || KIND_OF[attempt.mode] === kind);

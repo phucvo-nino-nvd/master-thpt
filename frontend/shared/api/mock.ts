@@ -264,6 +264,9 @@ function route(method: string, path: string[], params: Record<string, string>, b
 				room.invite_code = crypto.randomUUID().slice(0, 6).toUpperCase();
 				return { invite_code: room.invite_code };
 			}
+			if (path[2] === 'assignments') {
+				throw new MockError(403, 'Đăng nhập bằng tài khoản giáo viên để giao đề cho lớp thật.');
+			}
 			if (id === 'join') room.students = [{ id: 'me', name: body.student_name }];
 			return { ...room, joined: !!room.students.length };
 		}

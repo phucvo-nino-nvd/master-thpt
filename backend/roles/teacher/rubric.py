@@ -117,6 +117,8 @@ def answer_of(item: Item) -> str | list[bool]:
             verdicts.append(match.group(1).upper() == "ĐÚNG")
         return verdicts
 
+    if item.source_url.startswith("assignment:"):
+        return solution.removeprefix("Kết quả:").strip()
     results = RESULT_RE.findall(solution)
 
     return results[-1].strip().rstrip(".") if results else ""

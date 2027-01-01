@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLoad } from '@/lib/api';
 import { dayKey } from '@/lib/format';
-import { getDocuments } from '@/shared/api/client';
+import { assignWorksheet, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
+import { getApiErrorMessage } from '@/shared/api/error-message';
 import { classroom, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import { WorksheetEditor, type Worksheet } from './worksheet-editor';
@@ -56,7 +57,11 @@ function startDraft(selection?: Selection) {
 	};
 }
 
-export function Assignments({ request, onDirty, roomName }: { request?: { selection?: Selection }; onDirty: (dirty: boolean) => void; roomName?: string }) {
+export function Assignments({ request, onDirty, classes, room, onRoomChange, onAssigned }: {
+	request?: { selection?: Selection }; onDirty: (dirty: boolean) => void;
+	classes: TeacherClass[]; room?: TeacherClass; onRoomChange: (id: string) => void;
+	onAssigned: (id: string, assignment: ClassAssignment) => void;
+}) {
 	const [worksheets, setWorksheets] = useState<Worksheet[]>([]);
 	const [retry, setRetry] = useState(0);
 	const { data: documents, loading, error } = useLoad(getDocuments, [], [retry]);
@@ -67,6 +72,8 @@ export function Assignments({ request, onDirty, roomName }: { request?: { select
 	const [editing, setEditing] = useState<number | 'new' | 'upload' | null>(null);
 	const [draft, setDraft] = useState(blank);
 	const [notice, setNotice] = useState('');
+	const [sending, setSending] = useState(false);
+	const [sendError, setSendError] = useState('');
 
 	useEffect(() => {
 		setEditing(null);
@@ -76,6 +83,8 @@ export function Assignments({ request, onDirty, roomName }: { request?: { select
 		setStatus(null);
 		setNotice('');
 	}, [request]);
+	useEffect(() => { setSendError(''); }, [request, room?.id, draft.worksheet]);
+	useEffect(() => { setSent(false); }, [room?.id]);
 
 	useEffect(() => {
 		if (!notice) return;
@@ -96,9 +105,29 @@ export function Assignments({ request, onDirty, roomName }: { request?: { select
 	const future = new Date(deadline).getTime() > Date.now();
 	const matches = audience === 'Chọn học sinh' ? findStudents(search) : [];
 
-	function assign(event: FormEvent<HTMLFormElement>) {
+	const sentCount = room ? room.assignments?.length ?? 0 : assignments.length;
+
+	async function assign(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (!sheet || !target.ids.length) return;
+		if (!sheet || sending) return;
+		if (room) {
+			setSending(true);
+			setSendError('');
+			try {
+				const work = await assignWorksheet(room.id, sheet.documentId ? { document_id: sheet.documentId } :
+					{ title: sheet.title, duration: sheet.duration, questions: sheet.questions ?? [] });
+				onAssigned(room.id, work);
+				setNotice(`Đã giao “${work.title}” cho lớp ${room.name}.`);
+				setSent(true);
+				setDraft(startDraft());
+			} catch (err) {
+				setSendError(getApiErrorMessage(err, 'Chưa giao được đề. Hãy kiểm tra lại các câu và đáp án.'));
+			} finally {
+				setSending(false);
+			}
+			return;
+		}
+		if (!target.ids.length) return;
 		const date = new Date(deadline);
 		if (!(date.getTime() > Date.now())) {
 			setDraft({ ...draft, deadline: '' });
@@ -135,7 +164,7 @@ export function Assignments({ request, onDirty, roomName }: { request?: { select
 						setWorksheets(updated);
 						setDraft({ ...draft, worksheet: index });
 						setEditing(null);
-						setNotice(roster.length ? 'Đã chọn đề. Kiểm tra người nhận và hạn nộp trước khi giao.' : 'Đã chọn đề cho phiên này.');
+						setNotice(room ? 'Đã chọn đề. Kiểm tra lớp nhận trước khi giao.' : 'Đã chọn đề cho phiên này.');
 					}}
 				/>
 				{toast}
@@ -151,19 +180,24 @@ export function Assignments({ request, onDirty, roomName }: { request?: { select
 		<main className={`${s.page} ${s.assign}`}>
 			<div className={s.heading}>
 				<div><h1>Giao bài</h1><p className={s.subtitle}>
-					{roomName ? `Lớp ${roomName} · Bạn có thể soạn đề trong phiên này. Chưa hỗ trợ gửi đề cho lớp.` :
+					{room ? `Lớp ${room.name} · ${room.students.length} học sinh` :
 						className ? `Toán ${className} · ${roster.length} học sinh` : 'Chưa có lớp để giao bài. Đề bạn soạn chỉ được giữ trong phiên này.'}
 				</p></div>
 			</div>
 			<div className={s.tabline}>
 				<div className={s.group}>
 					<button aria-pressed={!sent} onClick={() => setSent(false)}>Giao bài mới</button>
-					<button aria-pressed={sent} disabled={!assignments.length} onClick={() => setSent(true)}>Đã giao ({assignments.length})</button>
+					<button aria-pressed={sent} disabled={!sentCount || sending} onClick={() => setSent(true)}>Đã giao ({sentCount})</button>
 				</div>
 			</div>
 			{sent ? (
 				<section className={s.assignmentList}>
-					{assignments.map((work, index) => {
+					{room ? room.assignments?.map(work => (
+						<div key={work.id} className={s.workItem}>
+							<span><strong>{work.title}</strong><small>Lớp {room.name}</small></span>
+							<span>{work.count} câu</span><span>{work.duration} phút</span>
+						</div>
+					)) : assignments.map((work, index) => {
 						const count = work.results.filter(r => r.score !== null).length;
 						return (
 							<button key={index} className={s.workItem} onClick={() => setStatus(work)}>
@@ -205,7 +239,25 @@ export function Assignments({ request, onDirty, roomName }: { request?: { select
 							</div>}
 						</div>
 					</div>
-					{!!roster.length && <>
+					{room ? <>
+						<div className={s.assignRow}>
+							<label htmlFor="target-class">Giao cho lớp</label>
+							<div className={`${s.select} ${s.withIcon}`}>
+								<Icon name="school" className={s.lead} />
+								<select id="target-class" className={s.assignGroup} value={room.id} disabled={sending} onChange={e => onRoomChange(e.target.value)}>
+									{classes.map(c => <option key={c.id} value={c.id}>Lớp {c.name} · {c.students.length} học sinh</option>)}
+								</select>
+								<Icon name="down" />
+							</div>
+						</div>
+						{sendError && <p className={s.err} role="alert">{sendError}</p>}
+						<div className={`${s.between} ${s.assignFoot}`}>
+							<small>{room.students.length ? 'Học sinh sẽ thấy đề trong mục Lớp học.' : 'Lớp chưa có học sinh. Các em sẽ thấy đề khi tham gia.'}</small>
+							<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!sheet || sending}>
+								{sending ? 'Đang giao…' : 'Giao bài'} <Icon name="arrow" />
+							</button>
+						</div>
+					</> : !!roster.length && <>
 						<div className={s.assignRow}>
 							<strong id="whoLabel">Giao cho</strong>
 							<div className={s.field}>
