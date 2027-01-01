@@ -908,21 +908,23 @@ def post_exam_submit(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> GradingStatus:
     user_id = creds.decoded["sub"]
+    answers = {a.question_id: a.student_answer for a in request.answers}
+    if len(answers) != len(request.answers):
+        raise HTTPException(422, "Bài nộp có câu hỏi bị lặp. Em hãy kiểm tra lại.")
 
     with submit_lock:
         active = submitting.get(user_id)
         if active and request.attempt_id and active.attempt_id == request.attempt_id:
-            if (active.exam_id, active.mode, active.answers) != (request.exam_id, request.mode, request.answers):
+            if (active.exam_id, active.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in active.answers}:
                 raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
             return GradingStatus(exam_id=request.exam_id)
-        if user_id in main.grading:
-            raise HTTPException(status_code=409, detail="Em đang có bài đang chấm, chờ chấm xong rồi nộp tiếp nha.")
         saved = get_history(attempt_history_id(request.attempt_id, user_id), user_id=user_id) if request.attempt_id else None
         if saved:
-            answers = {q.question_id: q.student_answer for q in saved.questions}
-            if (saved.exam_id, saved.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in request.answers}:
+            if (saved.exam_id, saved.mode) != (request.exam_id, request.mode) or answers != {q.question_id: q.student_answer for q in saved.questions}:
                 raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
             return saved_grading(saved)
+        if user_id in main.grading:
+            raise HTTPException(409, "Em đang có bài đang chấm. Hãy thử lại sau.")
         submitting[user_id] = request
         main.grading[user_id] = request.exam_id
 

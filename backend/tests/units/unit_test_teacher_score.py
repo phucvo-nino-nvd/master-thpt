@@ -153,6 +153,11 @@ def test_submit_retry_returns_one_result_per_user_and_attempt(history_db, monkey
     assert router.get_grading_status(student, uuid4()).result is None
     assert router.post_exam_submit(retry, another, student).result == result
     assert not another.tasks
+    with monkeypatch.context() as busy:
+        busy.setitem(router.main.grading, 'student', 'practice')
+        assert router.post_exam_submit(retry, another, student).result == result
+        assert router.main.grading['student'] == 'practice'
+        assert not another.tasks
     changed = body.model_copy(update={'answers': [Submission(question_id='1', student_answer='B')]})
     with pytest.raises(router.HTTPException) as conflict:
         router.post_exam_submit(changed, another, student)
@@ -165,6 +170,20 @@ def test_submit_retry_returns_one_result_per_user_and_attempt(history_db, monkey
     assert calls == ['student', 'other', 'student']
     assert len(history.list_history(user_id='student')) == 2
     assert router.get_grading_status(student, body.attempt_id).result == result
+
+
+def test_duplicate_questions_cannot_change_the_score_on_replay(history_db, monkeypatch):
+    from api import router
+    from api.schema import Submission, SubmitRequest
+
+    monkeypatch.setattr(router, 'find_item', item)
+    student = SimpleNamespace(decoded={'sub': 'student'})
+    answers = [Submission(question_id='q', student_answer=answer) for answer in ('A', 'B')]
+    request = SubmitRequest(exam_id='test', attempt_id=uuid4(), answers=answers)
+    with pytest.raises(router.HTTPException) as rejected:
+        router.post_exam_submit(request, BackgroundTasks(), student)
+    assert rejected.value.status_code == 422
+    assert 'student' not in router.main.grading and 'student' not in router.submitting
 
 
 def test_failed_record_rolls_back_partial_attempt(history_db):
