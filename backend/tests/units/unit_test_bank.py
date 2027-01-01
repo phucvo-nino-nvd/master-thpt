@@ -48,8 +48,15 @@ def test_bank_questions_have_complete_parts_and_balanced_delimiters():
         check(json.loads(path.read_text()))
 
 
+@pytest.mark.parametrize("text", [r"$$x", r"\(x", r"\[x", r"\[x\)", r"x\]", r"$x + $$y$$"])
+def test_import_rejects_unclosed_or_mismatched_math(text):
+    assert unbalanced_math(text)
+
+
 def test_import_reports_unpaired_math_including_solutions():
     assert not unbalanced_math(r"Giá \$5 và $x$.")
+    assert not unbalanced_math(r"\(a\) và \[b\], $$x^2$$, $x$$y$.")
+    assert not unbalanced_math(r"$$\begin{array}{cc} $x$ & $y$ \\[2pt] 1 & 2 \end{array}$$")
     assert unbalanced_math(r"x\\$")
     q = Question(number="1", type="short_answer", content="Tính $x$.", solution=r"$\frac{1}{2}")
     doc = Document(source_url="test", title="Test", questions=[q])

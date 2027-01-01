@@ -152,7 +152,19 @@ def answer_table(text: str) -> bool:
 
 
 def unbalanced_math(text: str) -> bool:
-    return len(re.findall(r"(?<!\\)(?:\\\\)*\$", text)) % 2 == 1
+    pairs = {"$": "$", "$$": "$$", r"\(": r"\)", r"\[": r"\]"}
+    closing = []
+    # Read escapes together so \$ stays literal and \\[2pt] stays a row break.
+    for token in re.findall(r"\\.|\$\$?", text):
+        if closing and token == closing[-1]:
+            closing.pop()
+        elif token == "$$" and closing and closing[-1] == "$":
+            continue  # Adjacent inline formulas, e.g. $x$$y$.
+        elif token in pairs:
+            closing.append(pairs[token])
+        elif token in pairs.values():
+            return True
+    return bool(closing)
 
 
 def question_issue(question: Question) -> str | None:
@@ -169,7 +181,7 @@ def question_issue(question: Question) -> str | None:
             if answer_table(text):
                 return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
             if unbalanced_math(text):
-                return f"có dấu $ không thành cặp{location}. Hãy kiểm tra lại công thức."
+                return f"có dấu phân cách công thức không thành cặp{location}. Hãy kiểm tra lại công thức."
 
     if question.type == "true_false":
         from roles.teacher.rubric import VERDICT_RE as part_verdict
