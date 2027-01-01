@@ -11,6 +11,7 @@ const solution = '**/api/solutions';
 async function room(t, mode = 'practice') {
 	const { browser, page } = await open({ base: process.env.EXAM_URL, user: crypto.randomUUID() + ':pro' });
 	t.after(() => browser.close());
+	page.setDefaultTimeout(9000);
 	await page.goto(paper + '?mode=' + mode);
 	const button = name => page.getByRole('button', { name, exact: true });
 	const option = label => page.locator('article button[aria-pressed]').filter({ hasText: new RegExp('^' + label) });
@@ -43,7 +44,8 @@ test('check and solution failures stay with their question until a successful re
 		await button('01').click();
 		const response = page.waitForResponse(url);
 		resolve();
-		await (await response).finished();
+		assert.ok((await response).ok());
+		await page.locator('article button:enabled').filter({ hasText: 'Xem lời giải' }).waitFor();
 		assert.equal(await alert.count(), 0);
 		assert.equal(await option('A').getAttribute('aria-pressed'), 'true');
 		await button('02').click();
@@ -51,4 +53,26 @@ test('check and solution failures stay with their question until a successful re
 		else await page.locator('article [class*="solution"] .exam-math-text').waitFor();
 		assert.equal(await alert.count(), 0);
 	}
+});
+
+test('a lost check response recovers the answer and verdict saved by the server', async t => {
+	const { page, button, option } = await room(t);
+	await button('02').click();
+	await option('C').click();
+	const { promise, resolve } = Promise.withResolvers();
+	await page.route(check, async route => {
+		assert.equal(route.request().postDataJSON().student_answer, 'C');
+		await promise;
+		assert.equal((await route.fetch()).status(), 200);
+		await route.abort();
+	}, { times: 1 });
+	await button('KIỂM TRA').click();
+	assert.ok(await option('A').isDisabled());
+	await button('01').click();
+	assert.ok(await option('A').isEnabled());
+	resolve();
+	await button('02').click();
+	await button('Xem lời giải').waitFor({ timeout: 8000 });
+	assert.equal(await option('C').getAttribute('aria-pressed'), 'true');
+	assert.ok(await option('A').isDisabled());
 });

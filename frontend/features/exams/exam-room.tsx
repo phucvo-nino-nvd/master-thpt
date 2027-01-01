@@ -23,6 +23,7 @@ import {
 	checkQuestion,
 	createHistory,
 	diagnose,
+	getHistory,
 	transcribe,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
@@ -240,7 +241,14 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		run(async () => {
 			const id = historyId ?? (await createHistory(exam.exam_id, mode)).history_id;
 			setHistoryId(id);
-			const verdict = await checkQuestion(id, question.id, answer);
+			const verdict = await checkQuestion(id, question.id, answer).catch(async failure => {
+				// A lost response can hide a check that already locked the answer on the server.
+				const history = await getHistory(id).catch(() => null);
+				const saved = history?.questions.find(entry => entry.question_id === question.id);
+				if (!saved) throw failure;
+				setAnswers(prev => ({ ...prev, [question.id]: saved.student_answer }));
+				return saved.evaluation;
+			});
 			setChecked((prev) => ({ ...prev, [question.id]: verdict }));
 			reload();
 		}, 'Chưa kiểm tra được câu này.');
