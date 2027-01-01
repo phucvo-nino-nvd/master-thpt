@@ -123,6 +123,60 @@ def test_no_usable_check_keeps_initial_diagnosis(case):
     model.system_one.assert_called_once()
 
 
+@pytest.mark.parametrize("requested", [False, True])
+def test_review_feedback_uses_only_checks_actually_run(case, requested):
+    client, payload, model, _ = case
+    payload["include_feedback"] = True
+    payload["transcripts"] = [{"question_id": "q1", "transcript": "Em tính 2 cộng 3 nhân 4 bằng 20."}]
+    model.system_one = Mock(side_effect=[result(TANGENT, needs_verification=requested), result("DAO_HAM")])
+    data = client.post(URL, json=payload).json()
+    entry = data["feedback"]["q1"]
+    assert entry["status"] == "guided"
+    assert entry["knowledge_id"] == ("DAO_HAM" if requested else TANGENT)
+    assert entry["arithmetic_checks"] == (["2+3*4 = 14"] if requested else [])
+    assert model.system_one.call_count == (2 if requested else 1)
+    assert "transcript" not in entry and "solution" not in entry
+    assert get_mastery("DAO_HAM", user_id="me") == 0.6
+
+
+@pytest.mark.parametrize("concept, confidence, text", [
+    ("unknown", 1.0, "Em không chắc đã nhớ đúng công thức."),
+    ("DAO_HAM", 0.3, "Em nhầm công thức tiếp tuyến."),
+    ("DAO_HAM", 0.95, "Em đoán."),
+])
+def test_unresolved_explanation_never_recommends_fallback_or_restocks(case, monkeypatch, concept, confidence, text):
+    client, payload, model, _ = case
+    payload.update(include_feedback=True, transcripts=[{"question_id": "q1", "transcript": text}])
+    model.system_one = lambda **kw: result(concept, confidence)
+    restock = Mock()
+    monkeypatch.setattr(router, "stock_practice", restock)
+    reply = client.post(URL, json=payload).json()
+    assert reply["knowledge_id"] is reply["concept"] is None
+    entry = reply["feedback"]["q1"]
+    assert entry["status"] == "clarify"
+    assert entry["concept"] is entry["knowledge_id"] is entry["practice_question_id"] is None
+    restock.assert_not_called()
+
+
+def test_review_skips_provider_for_guesses_but_keeps_other_worked_steps(case):
+    client, payload, model, _ = case
+    payload.update(include_feedback=True, transcripts=[{"question_id": "q2", "transcript": "Em đoán."}])
+    model.system_one = Mock(return_value=result("DAO_HAM"))
+    reply = client.post(URL, json=payload).json()
+    assert reply["diagnoses"] == {"q2": None}
+    assert reply["feedback"]["q2"]["status"] == "clarify"
+    assert reply["feedback"]["q2"]["arithmetic_checks"] == []
+    model.system_one.assert_not_called()
+
+    payload["transcripts"].append(EXPLANATION)
+    mixed = client.post(URL, json=payload).json()
+    assert mixed["feedback"]["q1"]["status"] == "guided"
+    assert mixed["feedback"]["q1"]["prerequisite_for"]
+    assert mixed["feedback"]["q2"]["status"] == "clarify"
+    assert mixed["diagnoses"]["q2"] is None
+    model.system_one.assert_called_once()
+
+
 def test_only_numeric_arithmetic_goes_to_verifier(monkeypatch):
     calculate = Mock(wraps=verifier.calculate)
     monkeypatch.setattr(verifier, "calculate", calculate)
@@ -130,6 +184,8 @@ def test_only_numeric_arithmetic_goes_to_verifier(monkeypatch):
     calculate.invoke.assert_not_called()
     assert verifier.calculation_checks("Em tính 2 cộng 3 nhân 4 bằng 20.") == ["2+3*4 = 14"]
     assert verifier.calculation_checks("1/0") == []
+    assert verifier.calculation_checks("3² · 5/3 = 15; 3^2 ⋅ 5/3 = 15; √ 25 + 2; 2+3 ²") == []
+    assert verifier.calculation_checks("2 · 5/2 = 5, 15/√25 = 15/5 = 5") == ["2*5/2 = 5", "15/5 = 3"]
 
 
 def test_weakest_only_among_supported_concepts(case):
@@ -174,10 +230,10 @@ def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypa
     with db.get_connection() as conn:
         conn.execute("UPDATE knowledge_state SET mastery = 0 WHERE knowledge_id = 'TICH_PHAN'")
         conn.execute("UPDATE knowledge_state SET mastery = 0.6 WHERE knowledge_id = 'LOGARIT'")
-    monkeypatch.setattr(router, "find_item", lambda qid: Item(
+    monkeypatch.setattr(router, "items_of", lambda ids: [Item(
         id=qid, source_url="test", source_title="Toán", number=qid,
         type="multiple_choice", content="Tính giá trị.", solution="Chọn A.",
-    ))
+    ).model_dump() for qid in ids])
     monkeypatch.setattr(router.main, "evaluate", key_evaluation)
     model.system_one = lambda **kw: result("LOGARIT")
     body = {"exam_id": "exam", "answers": [

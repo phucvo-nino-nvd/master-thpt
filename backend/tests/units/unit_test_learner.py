@@ -491,7 +491,6 @@ def test_placement_asks_one_question_per_station_in_path_order(quest_book, monke
 
     test = service.quest_test("placement:12", [])
     assert test["question_ids"] == ["A1", "B1", "C1", "D1", "E1", "H1"]
-    assert test["stations"] == {"A1": "A", "B1": "B", "C1": "C", "D1": "D", "E1": "E", "H1": "H"}
 
     monkeypatch.setattr(service, "PLACEMENT_QUESTIONS", 3)
     assert service.quest_test("placement:12", [])["question_ids"] == ["A1", "B1", "C1"]
@@ -502,6 +501,15 @@ def test_quest_test_skips_questions_without_an_answer_key(quest_book, monkeypatc
     monkeypatch.setattr(service, "keyed_questions", lambda: {"A2", "B1", "B2", "D1"})
 
     assert service.quest_test("placement:12", [])["question_ids"] == ["A2", "B1", "D1"]
+
+
+def test_placement_skips_stations_it_cannot_test(quest_book, monkeypatch):
+    monkeypatch.setattr(service, "keyed_questions", lambda: {"A1", "D1"})
+    assert service.quest_test("placement:12", [])["question_ids"] == ["A1", "D1"]
+    perfect = service.quest([placement_run(12, A=1, D=1)])
+    assert perfect["placement"]["start"] is None and perfect["current"] is None
+    assert service.quest([placement_run(12, A=1, D=0)])["current"] == "s-D"
+    assert perfect["stages"][0]["stations"][1]["total_questions"] == 2
 
 
 def test_placement_starts_at_first_failed_station(quest_book):
@@ -661,3 +669,135 @@ def test_lacking_concept_crawls_any_year(learner_db):
     add_mapping("Q000", "DAO_HAM")
 
     assert [request.year for request in crawl_requests(set(), [], "đạo hàm")] == [None]
+
+
+# The guest paper of b6a5004, answered before placement results were saved.
+EARLIER_PAPER = [
+    "00493b9d-35e2-57c4-8df8-8b827516dc9f",
+    "578c0e59-3d0a-526d-ba9d-a32bdc3e4137",
+    "65eb1c1b-4a4e-5549-b31d-d46f599775f1",
+    "3b8dc3e6-da38-54eb-b698-a62ed12cd71e",
+    "fec6c129-8b45-5fb8-be29-57e11e7d683c",
+    "f0736a66-c3a2-586d-a298-0bc322e971ba",
+    "00f89dcb-c836-59b2-9efc-7db7ff4d18a1",
+    "3f451620-6248-509e-85ea-a8c97311659a",
+    "7bd014e1-c047-5742-a4fb-38dcc392bc61",
+    "025e2f87-3925-5df9-8ac7-b2a22fe80d87",
+    "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8",
+]
+
+
+def paper_run(question_ids, wrong=()):
+    return {
+        "mode": "placement", "exam_id": "placement:12",
+        "answers": [{"question_id": qid, "correct": qid not in wrong, "answered_at": "2026-12-01 08:00:00"} for qid in question_ids],
+    }
+
+
+def test_earlier_placement_keeps_its_station_after_the_bank_changed():
+    assert service.quest([paper_run(EARLIER_PAPER)])["current"] == "toan-12-tap-1:0006"
+    assert service.quest([paper_run(EARLIER_PAPER, EARLIER_PAPER[2:3])])["current"] == "toan-12-tap-1:0003"
+
+
+def test_earlier_runs_keep_their_result_after_links_changed():
+    question, concepts = next((q, k) for q, k in service.earlier_path()["links"].items() if k and not set(k) <= set(service.knowledge_of([q]).get(q, [])))
+    others = [q for q, links in service.earlier_path()["links"].items() if not set(links) & set(concepts)][:6]
+    answers = [{"question_id": question, "correct": 0}, *({"question_id": q, "correct": 1} for q in others)]
+    now = service.knowledge_of([question, *others])
+    earlier = {"mode": "skip", "exam_id": "skip:x", "answers": answers}
+    assert not service.run_passed(earlier, now)
+    assert service.run_passed({**earlier, "outcome": "passed"}, now)
+    assert not service.run_passed({**earlier, "outcome": "failed"}, {})
+
+
+def test_outcome_is_saved_from_the_paper_the_student_answered():
+    assert service.outcome_of("placement", paper_run(EARLIER_PAPER)["answers"]) == "toan-12-tap-1:0006"
+    paper = paper_run(service.quest_test("placement:12", [])["question_ids"])
+    assert service.outcome_of("placement", paper["answers"]) == ""
+    assert service.outcome_of("practice", paper["answers"]) is None
+    assert service.quest([{**paper, "outcome": "toan-12-tap-1:0004"}])["current"] == "toan-12-tap-1:0004"
+    assert service.quest([{**paper, "outcome": ""}])["current"] is None
+
+
+def path_run(mode, exam_id, *wrong, pool=None, **extra):
+    earlier = service.earlier_path()
+    ids = pool or earlier["stations"][exam_id.removeprefix("skip:")][:6]
+    return {"mode": mode, "exam_id": exam_id, "answers": [
+        {"question_id": qid, "correct": qid[:8] not in wrong, "answered_at": "2026-12-01 08:00:00"} for qid in ids
+    ], **extra}
+
+
+def test_questions_added_to_an_empty_station_do_not_send_students_back():
+    stations = service.earlier_path()["stations"]
+    chapter = sorted({*stations["toan-12-tap-1:0006"], *stations["toan-12-tap-1:0007"]})
+    runs = [paper_run(EARLIER_PAPER), path_run("checkpoint", "toan-12-tap-1:0006"), path_run("checkpoint", "toan-12-tap-1:0007")]
+    assert service.quest(runs)["current"] == "toan-12-tap-1:2"
+    runs.append(path_run("checkpoint", "toan-12-tap-1:2", pool=chapter))
+    assert service.quest(runs)["current"] == "toan-12-tap-1:0009"
+    # A reset starts over, and a new student still gets station 8.
+    assert service.quest([*runs, {"mode": "placement", "exam_id": "path:12", "answers": []}])["current"] == "toan-12-tap-1:0001"
+    retaken = {**paper_run(EARLIER_PAPER), "outcome": "toan-12-tap-1:0006"}
+    assert service.quest([*runs, {"mode": "placement", "exam_id": "reset", "answers": []}, retaken])["current"] == "toan-12-tap-1:0009"
+    new = [{**run, "outcome": outcome} for run, outcome in zip(runs, ["toan-12-tap-1:0006", "passed", "passed"])]
+    assert service.quest(new)["current"] == "toan-12-tap-1:0008"
+
+
+def test_correcting_the_missed_question_reopens_the_skip_test():
+    links = service.earlier_path()["links"]
+    missed = next(qid for qid in links if qid.startswith("79878691"))
+    pool = [missed, *service.earlier_path()["stations"]["toan-12-tap-1:0001"][:9]]
+    failed = path_run("skip", "skip:toan-12-tap-1:1", "79878691", pool=pool)
+    runs = [paper_run(EARLIER_PAPER), failed]
+    knowledge = service.knowledge_of(sorted({answer["question_id"] for run in runs for answer in run["answers"]}))
+    assert not service.run_passed(failed, knowledge)
+    practised = path_run("practice", "x", pool=[missed])
+    assert service.skip_review([*runs, practised], knowledge) == []
+    # Whatever still keeps it closed comes up in the daily review.
+    left = service.skip_review(runs, knowledge)
+    answers = [answer for run in runs for answer in run["answers"]]
+    assert left and set(left) <= {review["knowledge_id"] for review in service.due_reviews(answers, forced=left) if review["question_id"]}
+
+
+@pytest.mark.parametrize("station, missed, concept", [
+    ("toan-12-tap-2:0002", "85abde4c", "TICH_PHAN"),  # its earlier concept has no question left
+    ("toan-12-tap-1:0007", "38df8ac3", "TOA_DO_CUA_DIEM"),  # it has no concept today
+])
+def test_missed_question_keeps_an_exercise_after_its_links_changed(station, missed, concept):
+    links = service.earlier_path()["links"]
+    missed_id = next(qid for qid in links if qid.startswith(missed))
+    others = [qid for qid in service.earlier_path()["stations"][station] if not {*links[qid]} & {*links[missed_id]}]
+    pool = [missed_id, *others[:5]]
+    run = path_run("checkpoint", station, missed, pool=pool)
+    knowledge = service.knowledge_of(pool)
+    assert not service.run_passed(run, knowledge)
+    obstacle, _ = service.obstacle_of(station, [run], knowledge, None)
+    assert obstacle["knowledge_ids"] == [concept]
+
+
+def rows(*prefixes):
+    return [next(item["id"] for item in service.load_items() if item["id"].startswith(prefix)) for prefix in prefixes]
+
+
+def test_review_finished_before_the_links_changed_keeps_the_skip_test_open():
+    quiz = rows("1521f11c", "7695d5a5", "810a57f4", "a0b16663", "24b32060", "dc3d9323", "58480465", "38df8ac3",
+                "85abde4c", "22de7ecf", "00493b9d", "79878691", "8bf79e9e", "225c9c80", "94f9b005")
+    failed = path_run("skip", "skip:toan-12-tap-2:4", "94f9b005", pool=quiz)
+    review = [path_run("practice", "x", pool=[qid]) for qid in rows("b38fcfd2", "5459e396", "a98d3543")]
+    knowledge = service.knowledge_of(sorted({answer["question_id"] for run in [failed, *review] for answer in run["answers"]}))
+    assert service.skip_review([failed], knowledge)
+    assert service.skip_review([failed, *review], knowledge) == []
+    # A run on today's links needs today's concepts.
+    assert service.skip_review([{**failed, "outcome": "failed"}, *review], knowledge)
+
+
+def test_late_station_run_does_not_pass_the_stations_before_it():
+    blank = {**paper_run(EARLIER_PAPER, EARLIER_PAPER), "outcome": "toan-12-tap-1:0001"}
+    late = path_run("checkpoint", "toan-12-tap-1:0005", *[qid[:8] for qid in service.earlier_path()["stations"]["toan-12-tap-1:0005"]])
+    state = service.quest([paper_run(EARLIER_PAPER), {"mode": "placement", "exam_id": "reset", "answers": []}, blank, late])
+    assert state["current"] == "toan-12-tap-1:0001" and state["obstacle"] is None
+
+
+def test_retake_opened_before_the_bank_changed_uses_its_own_stations():
+    paper = rows("875907c6", "0d1ed552", "f0736a66", "f5538e57", "65eb1c1b", "2f787d7d", "fae8a909",
+                 "578c0e59", "79878691", "d40b1a88", "8aed2a80", "225c9c80", "5e924a75")
+    assert service.outcome_of("placement", paper_run(paper)["answers"]) == "toan-12-tap-1:0006"

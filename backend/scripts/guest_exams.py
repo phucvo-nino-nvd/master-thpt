@@ -19,11 +19,8 @@ def write(name: str, test: dict | None) -> None:
 
     exam = exam_of(test["id"], test["name"], test["grade"], PRACTICE_DURATION, items_of(set(test["question_ids"])))
 
-    if "stations" in test:
-        order = {question_id: position for position, question_id in enumerate(test["question_ids"])}
-        exam["questions"].sort(key=lambda question: order[question["id"]])
-        for question in exam["questions"]:
-            question["station"] = test["stations"][question["id"]]
+    if test["id"] == f"placement:{GRADE}":
+        exam["questions"].sort(key=lambda question: test["question_ids"].index(question["id"]))
 
     (OUT_DIR / f"{name}.json").write_text(json.dumps(exam, ensure_ascii=False), encoding="utf-8")
     missing = [question["id"] for question in exam["questions"] if question["answer"] in ("", [], None)]

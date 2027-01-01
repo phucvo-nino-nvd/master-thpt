@@ -2,7 +2,7 @@
 
 import { useAuth } from '@clerk/clerk-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
@@ -15,6 +15,7 @@ import { STREAK_MILESTONES, WEEKDAYS, dayKey, score, weekdayIndex } from '@/lib/
 import { historyTitle } from '@/lib/history';
 import { readPending, saveSession } from '@/lib/pending';
 import { HistoryMode, KnowledgeGraph, Quest, getClasses, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
+import { historyLoader } from './refresh';
 import s from './history.module.css';
 
 type Kind = 'quest' | 'exam' | 'self';
@@ -108,7 +109,8 @@ export default function HistoryPage() {
 	const { result, snapshot } = useProcessing();
 	const mounted = useMounted();
 	const [revision, setRevision] = useState(0);
-	const { data: history, loading, error } = useLoad(getHistoryList, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
+	const loader = useMemo(() => historyLoader(getHistoryList), [userId]);
+	const { data: history, loading, error } = useLoad(loader.read, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
 	const { data: documents } = useLoad(getDocuments, []);
 	const hasClassWork = history.some(attempt => attempt.exam_id.startsWith('assignment:'));
 	const { data: classes } = useLoad(() => hasClassWork ? getClasses() : Promise.resolve([]), [], [hasClassWork, result?.history_id]);
@@ -124,25 +126,38 @@ export default function HistoryPage() {
 
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
-		const refresh = () => {
+		let left = false;
+		const leave = () => {
 			clearTimeout(timer);
-			if (!document.hidden) timer = setTimeout(() => setRevision(value => value + 1), 100);
+			left = true;
+		};
+		const refresh = () => {
+			if (document.hidden) return leave();
+			clearTimeout(timer);
+			if (loader.pending && !left) return;
+			timer = setTimeout(() => {
+				left = false;
+				setRevision(value => value + 1);
+			}, 100);
 		};
 		document.addEventListener('visibilitychange', refresh);
 		window.addEventListener('focus', refresh);
+		window.addEventListener('blur', leave);
 		return () => {
 			clearTimeout(timer);
 			document.removeEventListener('visibilitychange', refresh);
 			window.removeEventListener('focus', refresh);
+			window.removeEventListener('blur', leave);
 		};
-	}, []);
+	}, [loader]);
 
 	const titles = new Map([...(graph?.nodes ?? []).map((node): [string, string] => [node.id, node.label]), ...documents.map((doc): [string, string] => [doc.id, doc.title])]);
 
 	for (const room of classes) for (const work of room.assignments ?? []) titles.set(work.id, work.title);
 	const titleOf = (examId: string) => historyTitle(examId, titles, quest, examId.startsWith('assignment:') ? 'Bài tập trên lớp' : examId);
 
-	const recent = history.filter((attempt) => attempt.total_questions > 0 && (!days || Date.now() - new Date(attempt.created_at).getTime() <= days * DAY_MS));
+	const cutoff = Date.now() - days * DAY_MS;
+	const recent = history.filter((attempt) => attempt.total_questions > 0 && (!days || new Date(attempt.created_at).getTime() >= cutoff));
 	const list = recent.filter((attempt) => kind === 'all' || KIND_OF[attempt.mode] === kind);
 	const scores = list.map((attempt) => attempt.total_score);
 	const groups = [...Map.groupBy(list, (attempt) => attempt.exam_id).values()];
@@ -191,7 +206,12 @@ export default function HistoryPage() {
 						))}
 					</div>
 
-					{error && <div className={page.error}>{error}</div>}
+					{error && (
+						<div className={page.error} role="alert">
+							{history.length > 0 && 'Lịch sử có thể chưa cập nhật. '}{error}{' '}
+							<button type="button" className={s.retry} onClick={() => !loader.pending && setRevision(value => value + 1)}>Tải lại</button>
+						</div>
+					)}
 
 					<div className={s.list}>
 						{groups.map(([attempt, ...older]) => {
@@ -232,7 +252,7 @@ export default function HistoryPage() {
 							);
 						})}
 
-						{list.length === 0 && <div className={page.empty}>Chưa có bài nào ở đây. Làm xong bài đầu tiên là lịch sử hiện ngay.</div>}
+						{!error && list.length === 0 && <div className={page.empty}>Chưa có bài nào ở đây. Làm xong bài đầu tiên là lịch sử hiện ngay.</div>}
 					</div>
 				</div>
 			</main>

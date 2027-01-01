@@ -453,6 +453,12 @@
 }
 .dialog::backdrop { background: #131c2c30; }
 .sheetEditor .dialog::backdrop { background: #f4f4f4; }
+@media print {
+	/* Saved as PDF, the covered editor would keep its answers as selectable text. */
+	.sheetEditor:has(> .dialog) > :not(.dialog), .toast, .sheetEditor .dialog :is(button, label) { display: none; }
+	/* Let a long worksheet run over several pages instead of printing the scrolled part. */
+	.sheetEditor .dialog { position: absolute; inset: 0 0 auto; width: auto; max-width: none; max-height: none; overflow: visible; border: 0; box-shadow: none; }
+}
 .dialogHead {
 	position: sticky;
 	top: 0;
@@ -741,6 +747,8 @@
 .sheetEditor .finePrint { font-size: 12px; color: var(--muted); line-height: 1.6; }
 .sheetEditor .uploadError { font-size: 13px; color: #af361c; margin-top: 14px; }
 .ocrWarning { margin-top: 14px; padding: 12px; border-radius: 8px; background: #fff5dd; color: #754206; font-size: 13px; }
+.ocrWarning .link { margin-top: 8px; text-decoration: underline; }
+span.ocrWarning { display: block; margin-top: 4px; padding: 6px 10px; }
 
 .sheetEditor.composer { width: min(94%, 1250px); padding-top: clamp(20px, 2.4cqw, 38px); }
 .crumb .link { color: var(--muted); }
@@ -823,7 +831,7 @@
 .ansGrid input:not([type="radio"]) { border: 0; padding: 8px 2px; background: transparent; border-radius: 3px; }
 .sheetEdit input[type="radio"] { accent-color: #0676d4; margin: 0; flex: none; width: 16px; height: 16px; }
 .answerOption:has(input:checked) { background: #f1f8ff; border-color: #77b8f5; color: #065fad; }
-.bottomEdit { padding-top: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.bottomEdit { padding-top: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; scroll-margin-bottom: 24px; }
 .bottomEdit small { flex-basis: 100%; }
 
 .bank {

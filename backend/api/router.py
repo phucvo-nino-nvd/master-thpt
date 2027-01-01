@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
-from sqlite3 import IntegrityError
+from sqlite3 import Error as SQLiteError, IntegrityError
 from threading import Lock
 from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
@@ -24,14 +24,16 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import main
 import os
 import re
 import time
 
+from roles.learner.feedback import feedback_for, has_explanation
 from roles.learner.main import diagnose_transcripts
 from roles.learner.schema import DiagnosisRequest
-from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
+from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, outcome_of, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
 from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
 from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
@@ -43,8 +45,8 @@ from common.schema import Evaluation
 from common.utils import normalized
 from history.db import feedback_key
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
-from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRequest
-from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
+from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, HistoryRequest
+from knowledge.bank.main import GENERATED_PREFIX, Item, bank_rows, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
 from .account import account_of, assignment_of, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
@@ -256,14 +258,14 @@ def reject_if_busy() -> None:
 def practice_set_of(
     knowledge_id: str,
     user_id: str | None = None,
-    question_ids: set[str] | None = None,
+    items: list[dict] | None = None,
 ) -> dict:
     node = node_map().get(knowledge_id)
 
     if node is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy đề thi.")
 
-    if question_ids is None:
+    if items is None:
         question_ids = set(
             pending_of(
                 [knowledge_id],
@@ -271,7 +273,7 @@ def practice_set_of(
             ).get(knowledge_id, [])
         )
 
-    items = items_of(question_ids)
+        items = items_of(question_ids)
 
     if not items:
         raise HTTPException(status_code=404, detail="Phần này chưa có câu luyện tập.")
@@ -289,7 +291,20 @@ def attempt_history_id(attempt_id: UUID, user_id: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"attempt:{user_id}:{attempt_id}"))
 
 
-def saved_grading(saved: HistoryDetail) -> GradingStatus:
+def grading_history(history_id: str, user_id: str) -> HistoryDetail | None:
+    # Reads can wait on SQLite. Do not hold the process-wide submission lock.
+    try:
+        return get_history(history_id, user_id=user_id)
+    except SQLiteError as error:
+        raise HTTPException(503, "Chưa đọc được kết quả. Em hãy thử lại.") from error
+
+
+def saved_grading(saved: HistoryDetail, request: SubmitRequest | None = None) -> GradingStatus:
+    if request is not None and (
+        (saved.exam_id, saved.mode) != (request.exam_id, request.mode)
+        or {a.question_id: a.student_answer for a in request.answers} != {q.question_id: q.student_answer for q in saved.questions}
+    ):
+        raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
     return GradingStatus(result=SubmitResponse(
         history_id=saved.history_id, exam_id=saved.exam_id,
         total_score=saved.total_score, correct_count=saved.correct_count,
@@ -298,18 +313,30 @@ def saved_grading(saved: HistoryDetail) -> GradingStatus:
 
 
 def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_id: str) -> SubmitResponse:
-    created = start_history(
-        request.exam_id,
-        request.mode,
-        request.duration_seconds,
-        user_id=user_id,
-        history_id=attempt_history_id(request.attempt_id, user_id) if request.attempt_id else None,
-        answers=(
-            (entry["item"].id, entry["student_answer"], evaluation, maximum_score(entry["item"]))
-            for entry, evaluation in zip(submissions, state["final_evaluations"], strict=True)
-        ),
-    )
-
+    outcome = outcome_of(request.mode, [
+        {"question_id": entry["item"].id, "correct": evaluation.correct}
+        for entry, evaluation in zip(submissions, state["final_evaluations"])
+    ])
+    history_id = attempt_history_id(request.attempt_id, user_id) if request.attempt_id else None
+    with main.grading_transaction(state) as connection:
+        if history_id and connection is not None:
+            saved = get_history(history_id, user_id=user_id, connection=connection)
+            if saved:
+                return saved_grading(saved, request).result
+        created = start_history(
+            request.exam_id,
+            request.mode,
+            request.duration_seconds,
+            user_id=user_id,
+            history_id=history_id,
+            answers=(
+                (entry["item"].id, entry["student_answer"], evaluation, maximum_score(entry["item"]))
+                for entry, evaluation in zip(submissions, state["final_evaluations"], strict=True)
+            ),
+            outcome=outcome,
+            connection=connection,
+        )
+        main.save_learning(state, user_id, connection)
     return SubmitResponse(
         exam_id=request.exam_id,
         history_id=created.history_id,
@@ -341,19 +368,31 @@ def release_submission(user_id: str) -> None:
         main.grading.pop(user_id, None)
 
 
+def restock_after_grade(state: dict) -> None:
+    if state.get("pending_attempts") and "knowledge_states" in state:
+        try:
+            state.update(main.restock_graded(state, state["pending_attempts"], state["knowledge_states"]))
+        except Exception:
+            logging.exception("Could not plan practice after grading")
+
+
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
-    pool = ThreadPoolExecutor(max_workers=1)
+    pool = None
     try:
-        state = pool.submit(grade, submissions, user_id=user_id, mode=request.mode).result(timeout=300)
+        pool = ThreadPoolExecutor(max_workers=1)
+        state = pool.submit(grade, submissions, user_id=user_id, mode=request.mode, defer_learning=True).result(timeout=300)
         result = recorded(request, submissions, state, user_id)
         graded[user_id] = GradingStatus(result=result)
     except Exception:
         graded[user_id] = GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
-        raise
+        logging.exception("Exam grading failed")
+        return
     finally:
-        pool.shutdown(wait=False)
         release_submission(user_id)
+        if pool is not None:
+            pool.shutdown(wait=False)
 
+    restock_after_grade(state)
     if request.mode == "exam" and not request.guest and state.get("concept"):
         stock_practice(state["concept"], user_id, history_id=result.history_id, knowledge_id=state["knowledge_id"])
     restock(request.mode, user_id)
@@ -627,23 +666,22 @@ def get_document(
                 for part in question["parts"]:
                     part.pop("solution", None)
         return exam
-    items = [item for item in load_items() if document_id_of(item["source_url"]) == document_id]
+    if history_id:
+        reviewed = get_history_detail(history_id, creds)
+        if reviewed.exam_id != document_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy lượt làm bài.")
 
-    if not items:
-        reviewed = (
-            get_history(history_id, user_id=user_id)
-            if history_id and user_id
-            else get_history(history_id) if history_id else None
-        )
-
-        if reviewed and document_id not in node_map():
+        ids = {answer.question_id for answer in reviewed.questions}
+        items = [item for item in bank_rows() if item["id"] in ids]
+        if not items or document_id_of(items[0]["source_url"]) != document_id:
+            if document_id in node_map():
+                return practice_set_of(document_id, user_id, items)
             name = next((item["name"] for stage in stages() for item in [*stage["stations"], stage] if item["id"] == document_id), document_id)
-            return exam_of(document_id, name, GRADE, PRACTICE_DURATION, items_of({answer.question_id for answer in reviewed.questions}))
-
-        return practice_set_of(
-            document_id, user_id,
-            {answer.question_id for answer in reviewed.questions} if reviewed else None,
-        )
+            return exam_of(document_id, name, GRADE, PRACTICE_DURATION, items)
+    else:
+        items = [item for item in load_items() if document_id_of(item["source_url"]) == document_id]
+        if not items:
+            return practice_set_of(document_id, user_id)
 
     return exam_of(
         document_id,
@@ -999,10 +1037,28 @@ def post_learner_diagnose(
     if items.keys() != transcripts.keys():
         raise HTTPException(404, "Không tìm thấy câu hỏi trong kho đề.")
 
+    # Bare guesses cannot establish a cause. Keep every submitted question in
+    # the reply, but avoid a model call for those entries in the review panel.
+    explained = {qid: text for qid, text in transcripts.items() if not request.include_feedback or has_explanation(text)}
     try:
-        result = diagnose_transcripts(answers, items, transcripts, user_id=user_id, diagnose=main.diagnose_transcript)
+        result = diagnose_transcripts(answers, items, explained, user_id=user_id, diagnose=main.diagnose_transcript)
     except (TypeSafeError, KeyError, ValueError):
         raise HTTPException(502, "Chưa phân tích được lời giải thích. Em thử lại nhé.") from None
+
+    if request.include_feedback:
+        result["diagnoses"] = {qid: result["diagnoses"].get(qid) for qid in transcripts}
+        feedback = feedback_for(
+            diagnoses=result["diagnoses"], items=items, transcripts=transcripts, user_id=user_id,
+        )
+        result["feedback"] = {
+            qid: {**feedback[qid], "arithmetic_checks": diagnosis.arithmetic_checks if diagnosis else []}
+            for qid, diagnosis in result["diagnoses"].items()
+        }
+        if not any(
+            entry["status"] == "guided" and entry["knowledge_id"] == result["knowledge_id"]
+            for entry in feedback.values()
+        ):
+            result["concept"] = result["knowledge_id"] = None
 
     if (
         history.mode == "exam"
@@ -1044,12 +1100,22 @@ def post_history(
 ) -> HistoryCreated:
     if request.exam_id.startswith("assignment:"):
         raise HTTPException(422, "Hãy nộp bài tập qua phòng thi.")
-    return start_history(
-        request.exam_id,
-        request.mode,
-        request.duration_seconds,
-        user_id=creds.decoded["sub"],
-    )
+    user_id = creds.decoded["sub"]
+    if request.attempt_id and request.mode not in ("practice", "review"):
+        raise HTTPException(422, "Chỉ dùng mã lượt làm bài khi tự luyện hoặc ôn tập.")
+    history_id = attempt_history_id(request.attempt_id, user_id) if request.attempt_id else None
+    try:
+        return start_history(
+            request.exam_id, request.mode, request.duration_seconds,
+            user_id=user_id, history_id=history_id,
+        )
+    except IntegrityError:
+        saved = grading_history(history_id, user_id) if history_id else None
+        if not saved:
+            raise
+        if (saved.exam_id, saved.mode) != (request.exam_id, request.mode):
+            raise HTTPException(409, "Mã lượt này đã được dùng cho bài khác.")
+        return HistoryCreated(history_id=saved.history_id)
 
 
 @app.get("/api/history")
@@ -1082,7 +1148,7 @@ def get_grading_status(
         active = submitting.get(user_id)
         if active and active.attempt_id == attempt_id:
             return GradingStatus(exam_id=active.exam_id)
-        saved = get_history(attempt_history_id(attempt_id, user_id), user_id=user_id)
+        saved = grading_history(attempt_history_id(attempt_id, user_id), user_id)
         if saved:
             return saved_grading(saved)
         return GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
@@ -1098,43 +1164,52 @@ def post_exam_submit(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> GradingStatus:
     user_id = creds.decoded["sub"]
+    answers = {a.question_id: a.student_answer for a in request.answers}
+    if len(answers) != len(request.answers):
+        raise HTTPException(422, "Bài nộp có câu hỏi bị lặp. Em hãy kiểm tra lại.")
 
+    if request.attempt_id:
+        saved = grading_history(attempt_history_id(request.attempt_id, user_id), user_id)
+        if saved:
+            return saved_grading(saved, request)
     with submit_lock:
         active = submitting.get(user_id)
         if active and request.attempt_id and active.attempt_id == request.attempt_id:
-            if (active.exam_id, active.mode, active.answers) != (request.exam_id, request.mode, request.answers):
+            if (active.exam_id, active.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in active.answers}:
                 raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
             return GradingStatus(exam_id=request.exam_id)
         if user_id in main.grading:
-            raise HTTPException(status_code=409, detail="Em đang có bài đang chấm, chờ chấm xong rồi nộp tiếp nha.")
-        saved = get_history(attempt_history_id(request.attempt_id, user_id), user_id=user_id) if request.attempt_id else None
-        if saved:
-            answers = {q.question_id: q.student_answer for q in saved.questions}
-            if (saved.exam_id, saved.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in request.answers}:
-                raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
-            return saved_grading(saved)
+            raise HTTPException(409, "Em đang có bài đang chấm. Hãy thử lại sau.")
         submitting[user_id] = request
         main.grading[user_id] = request.exam_id
 
     try:
         assignment = request.exam_id.startswith("assignment:")
+        class_id = None
         if assignment:
             work = class_work(user_id, request.exam_id)
+            class_id = work["class_id"]
             items = {item["id"]: item for item in work["items"]}
             if (request.mode != "exam" or request.guest or len(request.answers) != len(items)
                     or {a.question_id for a in request.answers} != items.keys()):
                 raise HTTPException(422, "Bài nộp không khớp với đề được giao.")
-            submissions = [
-                {"item": Item.model_validate(items[a.question_id]), "student_answer": a.student_answer, "class_id": work["class_id"]}
-                for a in request.answers
-            ]
         else:
-            submissions = [submission_of(a.question_id, a.student_answer) for a in request.answers]
+            # Read a single bank snapshot for this submission. Preserve find_item's
+            # first match and the submitted order, even while the bank is growing.
+            items = {}
+            for row in items_of(set(answers)):
+                items.setdefault(row["id"], row)
+            if items.keys() != answers.keys():
+                raise HTTPException(404, "Không tìm thấy câu hỏi.")
+        submissions = [
+            {"item": Item.model_validate(items[a.question_id]), "student_answer": a.student_answer, "class_id": class_id}
+            for a in request.answers
+        ]
         graded.pop(user_id, None)
         if request.guest or assignment:
             keyed = [key_evaluation(s["item"], s["student_answer"]) for s in submissions]
             if all(keyed):
-                state = grade_by_key(submissions, keyed, user_id=user_id)
+                state = grade_by_key(submissions, keyed, user_id=user_id, defer_learning=True)
                 status = GradingStatus(result=recorded(request, submissions, state, user_id))
                 graded[user_id] = status
                 background.add_task(restock, request.mode, user_id)
@@ -1142,9 +1217,17 @@ def post_exam_submit(
                 return status
         background.add_task(finish_grading, request, submissions, user_id)
         return GradingStatus(exam_id=request.exam_id)
-    except Exception:
+    except Exception as error:
         release_submission(user_id)
+        if isinstance(error, SQLiteError):
+            raise HTTPException(503, "Chưa lưu được bài. Em hãy nộp lại.") from error
         raise
+
+
+def checked_answer(request: CheckRequest, previous: HistoryQuestion) -> Evaluation:
+    if previous.student_answer != request.student_answer:
+        raise HTTPException(409, "Câu này đã được chấm với câu trả lời khác. Em hãy xem lại lịch sử.")
+    return previous.evaluation
 
 
 @app.post("/api/practice/check-question")
@@ -1155,15 +1238,13 @@ def post_practice_check(
     user_id = credential_user_id(creds)
     if not user_id:
         raise HTTPException(401, "Em cần đăng nhập lại.")
+    reviewed = grading_history(request.history_id, user_id)
+    if not reviewed or reviewed.mode not in ("practice", "review"):
+        raise HTTPException(404, "Không tìm thấy lượt luyện tập.")
+    previous = next((q for q in reviewed.questions if q.question_id == request.question_id), None)
+    if previous:
+        return checked_answer(request, previous)
     with submit_lock:
-        reviewed = get_history(request.history_id, user_id=user_id)
-        if not reviewed or reviewed.mode not in ("practice", "review"):
-            raise HTTPException(404, "Không tìm thấy lượt luyện tập.")
-        previous = next((q for q in reviewed.questions if q.question_id == request.question_id), None)
-        if previous:
-            if previous.student_answer != request.student_answer:
-                raise HTTPException(409, "Câu này đã được chấm với câu trả lời khác. Em hãy xem lại lịch sử.")
-            return previous.evaluation
         if user_id in main.grading:
             raise HTTPException(409, "Em đang có bài đang chấm. Hãy thử lại sau.")
         main.grading[user_id] = reviewed.exam_id
@@ -1171,19 +1252,29 @@ def post_practice_check(
     try:
         submission = submission_of(request.question_id, request.student_answer)
         try:
-            state = grade([submission], user_id=user_id)
+            state = grade([submission], user_id=user_id, defer_learning=True)
         except Exception as error:
             raise HTTPException(503, "Chưa chấm được câu này. Em hãy thử kiểm tra lại.") from error
         evaluation = (state.get("final_evaluations") or state["evaluations"])[0]
-        save_answer(
-            request.history_id, request.question_id, request.student_answer, evaluation,
-            max_score=maximum_score(submission["item"]),
-        )
-    except IntegrityError:
-        raise HTTPException(status_code=404, detail="Không tìm thấy lượt làm bài.")
+        with main.grading_transaction(state) as connection:
+            if connection is not None:
+                # Another worker may have saved this question while we graded it.
+                previous = get_answer(request.history_id, request.question_id, user_id=user_id, connection=connection)
+                if previous:
+                    return checked_answer(request, previous)
+            save_answer(
+                request.history_id, request.question_id, request.student_answer, evaluation,
+                max_score=maximum_score(submission["item"]), connection=connection,
+            )
+            main.save_learning(state, user_id, connection)
+    except SQLiteError as error:
+        if getattr(error, "sqlite_errorname", None) == "SQLITE_CONSTRAINT_FOREIGNKEY":
+            raise HTTPException(404, "Không tìm thấy lượt làm bài.") from error
+        raise HTTPException(503, "Chưa lưu được kết quả. Em hãy thử kiểm tra lại.") from error
     finally:
-        main.grading.pop(user_id, None)
+        release_submission(user_id)
 
+    restock_after_grade(state)
     return evaluation
 
 

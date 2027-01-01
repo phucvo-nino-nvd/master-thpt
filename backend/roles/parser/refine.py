@@ -21,6 +21,8 @@ from common.schema import (
 
 PART_RE = re.compile(r"\bPHẦN\s+(I{1,3}|IV|V)\b", re.IGNORECASE)            # PHẦN I, PHẦN II, PHẦN III, PHẦN IV, PHẦN V
 QUESTION_RE = re.compile(r"^\s*Câu\s+(\d+)\s*[.:]?\s*", re.IGNORECASE)      # Câu 1, Câu 2, Câu 3, ...
+FIGURE_REMINDER_RE = re.compile(r"\[Xem (?:hình|biểu đồ) ở trang \d+ trong bản gốc\]")
+MERGED_QUESTION_RE = re.compile(r"(?:^|[.!?;])\s*[$(]?c\wu\s*(?:số\s+|:\s*)?(?:\d+|[ZIlOS])\b", re.I | re.M)
 OPTION_RE = re.compile(r"(?<!\w)([A-D])\.\s*")                              # A. ..., B. ..., C. ..., D. ...
 PART_ITEM_RE = re.compile(r"(?<!\S)([a-d])[).](?=\s|$)\s*", re.IGNORECASE)
 EXAM_RE = re.compile(r"^[ĐD]E\s+(?:TEST\s+)?(?:SO\s+)?\d+\s*$", re.MULTILINE)
@@ -333,10 +335,13 @@ def smartreader_blocks(ocr: dict, notices: list[str] | None = None) -> dict:
                 message = f"SmartReader không trả ảnh ở trang {number + 1}. Cần đối chiếu đề gốc."
                 if notices is None:
                     warnings.warn(message)
-                elif message not in notices:
+                    continue
+                if message not in notices:
                     notices.append(message)
-                continue
-            content = cell.get("html" if kind == "Table" else "text")
+                label = "hình" if kind == "Figure" else "biểu đồ"
+                content = f"[Xem {label} ở trang {number + 1} trong bản gốc]"
+            else:
+                content = cell.get("html" if kind == "Table" else "text")
             if not isinstance(content, str):
                 raise ValueError("Khối OCR SmartReader thiếu nội dung.")
             lines = [content] if kind == "Table" else content.strip().splitlines()
@@ -362,13 +367,13 @@ def flatten_blocks(ocr: dict[str, Any]) -> list[dict[str, Any]]:
     """
     blocks: list[dict[str, Any]] = []
 
-    for page in ocr.get("children", []):
+    for index, page in enumerate(ocr.get("children", [])):
         if page.get("block_type") != "Page":
             continue
 
-        page_number = page.get("page", 0)
+        page_number = page.get("page", index)
 
-        for block in page.get("children", []):
+        for block in page.get("children") or []:
             if block.get("block_type") in {"PageHeader", "PageFooter"}:
                 continue
 
@@ -674,11 +679,13 @@ def parse_questions(
     current_type = "unknown"
     current_question: Question | None = None
     in_inline_solution = False
+    leading_figures = []
 
     for block in blocks:
         text, parsed_images = parse_html(block.get("html"))
+        images = extract_images(block, parsed_images, image_path_prefix)
 
-        if not text and not parsed_images:
+        if not text and not images:
             continue
 
         if is_end_marker(text):
@@ -696,6 +703,8 @@ def parse_questions(
 
             current_section = section
             current_type = infer_question_type(text, section)
+            # An image above the heading is a logo. SmartReader reminders stay, its order is unreliable.
+            leading_figures = [entry for entry in leading_figures if not entry[2]]
             in_inline_solution = False
             continue
 
@@ -716,14 +725,14 @@ def parse_questions(
                 source_blocks=[source_block(block)],
             )
 
+            # Both readers can put a figure above the first question on the page.
+            for figure, marker, refs in leading_figures:
+                if figure["page"] == block["page"]:
+                    current_question.images.extend(refs)
+                    append_content(current_question, marker)
+                    append_source(current_question, figure)
+            leading_figures.clear()
             in_inline_solution = False
-
-            # Very rare but safe: question-start block itself may contain image.
-            images = extract_images(
-                block,
-                parsed_images,
-                image_path_prefix,
-            )
 
             if images:
                 current_question.images.extend(images)
@@ -732,13 +741,11 @@ def parse_questions(
             continue
 
         if current_question is None:
+            if block.get("block_type") == "SectionHeader":
+                leading_figures.clear()  # Discard logos above an exam title.
+            elif images or (block.get("block_type") in {"Figure", "Chart"} and text.startswith("[Xem ")):
+                leading_figures.append((block, image_markers(images) if images else text, images))
             continue
-
-        images = extract_images(
-            block,
-            parsed_images,
-            image_path_prefix,
-        )
 
         if images:
             current_question.images.extend(images)
@@ -1082,6 +1089,8 @@ def mathified(question: Question) -> Question:
 
 def rescued(question: Question) -> Question:
     """Pull A/B/C/D or a)/b)/c)/d) back out of a stem an author left them in."""
+    reminders = FIGURE_REMINDER_RE.findall(question.content)
+    question.content = FIGURE_REMINDER_RE.sub("", question.content).strip()
     if not question.options and question.type in ("unknown", "multiple_choice"):
         options = extract_options(question.content)
         marker = OPTION_RE.search(question.content)
@@ -1099,7 +1108,49 @@ def rescued(question: Question) -> Question:
             question.content = question.content[: marker.start()].strip()
             question.parts = parts
 
+    # SmartReader sends a figure as text. It belongs to the question, not to its last answer.
+    for reminder in reminders:
+        append_content(question, reminder)
+
     return mathified(question)
+
+
+def numbering_warnings(texts: list[str], records: list[tuple[str | None, Question]]) -> list[str]:
+    notices = []
+    previous = {}
+    for section, question in records:
+        number = int(question.number)
+        page = question.source_blocks[0].page + 1
+        expected = previous.get(section, 0) + 1
+        if number != expected:
+            notices.append(f"Trang {page} có câu {number} ở vị trí dự kiến là câu {expected}. Hãy đối chiếu đề gốc.")
+        previous[section] = number
+        # A missed label can be absorbed into the preceding answer or worked solution.
+        fields = [question.content, *(part.content for part in question.options + question.parts), question.solution or ""]
+        text = unicodedata.normalize("NFC", "\n".join(fields))
+        if MERGED_QUESTION_RE.search(text) or re.search(rf"\bC\wu\s*{number + 1}\s*[.:]\s", text):
+            notices.append(f"Câu {number} ở trang {page} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
+
+    # Only infer a missing final question from an explicit count in the instructions.
+    section = None
+    header = True
+    for text in texts:
+        if is_end_marker(text):
+            break
+        if heading := detect_section(text):
+            section, header = heading, True
+        elif QUESTION_RE.match(text):
+            header = False
+        if not header:
+            continue
+        match = re.search(r"\btừ\s+câu\s+0?1\s+đến\s+câu\s+(\d+)\b", text, re.I) or re.search(r"\b(\d+)\s+câu\b", text, re.I)
+        if match:
+            total = int(match[1])
+            count = sum(s == section for s, _ in records) if section else len(records)
+            if count < total:
+                name = f"Phần {section}" if section else "Đề"
+                notices.append(f"{name} có {total} câu nhưng OCR chỉ tách được {count} câu. Hãy đối chiếu đề gốc.")
+    return notices
 
 
 def refine(
@@ -1108,6 +1159,7 @@ def refine(
     title: str,
     image_path_prefix: str = "",
     grade: int | None = None,
+    *, notices: list[str] | None = None,
 ) -> Document:
     """
     Datalab OCR JSON -> structured Document.
@@ -1147,7 +1199,7 @@ def refine(
         - If "HƯỚNG DẪN GIẢI" exists, attaches solutions back to
           the corresponding (section, question number).
     """
-    first, *others = refine_exams(ocr, source_url, title, image_path_prefix, grade)
+    first, *others = refine_exams(ocr, source_url, title, image_path_prefix, grade, notices=notices)
     if not others:
         return first
 
@@ -1168,6 +1220,7 @@ def refine_exams(
     title: str,
     image_path_prefix: str = "",
     grade: int | None = None,
+    *, notices: list[str] | None = None,
 ) -> list[Document]:
     if isinstance(ocr, str):
         ocr = json.loads(ocr)
@@ -1195,6 +1248,8 @@ def refine_exams(
     for index, (start, stop) in enumerate(zip(starts, starts[1:] + [len(blocks)]), 1):
         split = next((i for i in range(start, stop) if "HUONG DAN GIAI" in fold(texts[i])), stop)
         records = parse_questions(blocks[start:split], image_path_prefix)
+        if notices is not None:
+            notices.extend(numbering_warnings(texts[start:split], records))
         solutions, parts = parse_solutions(blocks[split + 1:stop])
         for section, question in records:
             rescued(question)

@@ -1,0 +1,1259 @@
+{
+ "papers": [
+  [
+   "00493b9d-35e2-57c4-8df8-8b827516dc9f",
+   "00f89dcb-c836-59b2-9efc-7db7ff4d18a1",
+   "025e2f87-3925-5df9-8ac7-b2a22fe80d87",
+   "3b8dc3e6-da38-54eb-b698-a62ed12cd71e",
+   "3f451620-6248-509e-85ea-a8c97311659a",
+   "578c0e59-3d0a-526d-ba9d-a32bdc3e4137",
+   "65eb1c1b-4a4e-5549-b31d-d46f599775f1",
+   "7bd014e1-c047-5742-a4fb-38dcc392bc61",
+   "f0736a66-c3a2-586d-a298-0bc322e971ba",
+   "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8",
+   "fec6c129-8b45-5fb8-be29-57e11e7d683c"
+  ],
+  [
+   "00493b9d-35e2-57c4-8df8-8b827516dc9f",
+   "00f89dcb-c836-59b2-9efc-7db7ff4d18a1",
+   "062830bb-d8e8-5c5e-9cc5-c57b6e55040e",
+   "225c9c80-773a-583d-837a-75bace79bcde",
+   "3a81c48c-f9e7-5311-8a89-cfbe2b45bcc2",
+   "3f451620-6248-509e-85ea-a8c97311659a",
+   "5e924a75-2443-548f-8adb-23973ad1397b",
+   "65eb1c1b-4a4e-5549-b31d-d46f599775f1",
+   "7bd014e1-c047-5742-a4fb-38dcc392bc61",
+   "8aed2a80-231d-5b25-8419-f5b036ba862e",
+   "f0736a66-c3a2-586d-a298-0bc322e971ba",
+   "f5538e57-467c-5e11-84e3-a0fe2672bbec",
+   "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8"
+  ]
+ ],
+ "askable": [
+  "00493b9d-35e2-57c4-8df8-8b827516dc9f",
+  "00f89dcb-c836-59b2-9efc-7db7ff4d18a1",
+  "025e2f87-3925-5df9-8ac7-b2a22fe80d87",
+  "06067864-5210-578f-ae1c-4eb0f844145a",
+  "062830bb-d8e8-5c5e-9cc5-c57b6e55040e",
+  "069c89f0-a67c-5550-99fc-9506f1eafddb",
+  "0849662c-c82c-5221-b64a-189e7eba1d36",
+  "087b8238-33f5-5437-974e-b3a4cfeae12f",
+  "08e296bd-f443-50f9-94fd-7b865575f10d",
+  "0c76ef52-11be-5fce-9413-612cb4619cf6",
+  "0d1ed552-3f4a-568f-adc6-7a23ff182158",
+  "0e7034b4-6e15-57d6-aff6-d592f8267989",
+  "1324efbc-ceef-5643-8af2-d5236bf88f52",
+  "15fc177c-fd87-5a6f-8794-fd289947dea0",
+  "1f50d646-ce64-58cd-b623-e549019bfd96",
+  "21bafad4-5178-59fd-8ff1-2dfddd017f4e",
+  "225c9c80-773a-583d-837a-75bace79bcde",
+  "2789f17b-d4d4-5c8d-a52a-41b64199fe42",
+  "2a998315-cd22-5ad9-9fe7-89792a4b46ec",
+  "2beeb186-8deb-5c48-9250-d22bd7f11fb2",
+  "2c81064e-94e9-5b60-a083-ed23bb6e1ff5",
+  "2d63c329-c225-5c45-b301-1d70f882c5cb",
+  "2f787d7d-1a8a-5b28-b491-64a1e1fa536d",
+  "33170d53-6f91-5d1e-8c1f-f075621d2765",
+  "37f93af6-110f-5988-bf9c-124181e809b8",
+  "3a81c48c-f9e7-5311-8a89-cfbe2b45bcc2",
+  "3b8dc3e6-da38-54eb-b698-a62ed12cd71e",
+  "3cbfca31-b54a-5de0-91f2-ad4a8a1690a6",
+  "3e6153c3-578b-5016-b986-772a73348c76",
+  "3f44430f-e471-5458-a6b7-70e21d908ad8",
+  "3f451620-6248-509e-85ea-a8c97311659a",
+  "4e27a321-5761-54ef-bf8d-7502be120f9a",
+  "4fb8a5fd-3489-54c0-9f7b-d439ef0c7c21",
+  "53cd221d-6cb3-5ff6-80cd-5122fca11eb2",
+  "545463ca-d287-5cf2-8944-33c4c4cb60b5",
+  "5459e396-e217-5994-8e5c-2c641feef571",
+  "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0",
+  "578c0e59-3d0a-526d-ba9d-a32bdc3e4137",
+  "5b292998-9f16-5875-bf87-e65eda1241ad",
+  "5d4c15f2-501a-5ae8-9f18-44624fbaff1e",
+  "5e924a75-2443-548f-8adb-23973ad1397b",
+  "63392045-4901-5f4d-88b4-c456e45012ee",
+  "63c08e60-50e7-5453-ae2c-21afa74deefa",
+  "65eb1c1b-4a4e-5549-b31d-d46f599775f1",
+  "665f0047-5846-5e9f-ad56-d0c0b7105d13",
+  "66864d95-6034-5aae-84f0-71f35f5d01fe",
+  "6699e5f2-2f98-5792-909c-15710fed6598",
+  "684e7148-8ab2-5f46-a540-f29dfa2d2fea",
+  "730d3ffe-e8c9-583e-90c5-44e50691afd5",
+  "736efe4a-7953-556e-8704-a0903a3da563",
+  "7411b867-7e74-56e5-a7a3-256e0c112d17",
+  "7448cb9b-ad50-56fb-b23f-440a5f66c1a1",
+  "765999ca-a203-563f-9067-39a5a315944a",
+  "77394213-50ae-5114-818f-766177f10b26",
+  "79878691-e89f-5f1c-a070-b79d87a1ffc0",
+  "7bd014e1-c047-5742-a4fb-38dcc392bc61",
+  "7ea6e2e4-3bdd-5e36-bcc8-92af40af5235",
+  "875907c6-470d-5947-a740-4267a1684bdb",
+  "8aed2a80-231d-5b25-8419-f5b036ba862e",
+  "8bf79e9e-140c-52b2-b45f-46f147f5362b",
+  "90a2c15f-50bb-5d01-b30b-7cf4b0e855f7",
+  "9aa618ac-43a6-5725-b722-69848d6f0783",
+  "9aa791cd-fec9-58bc-88a3-a82384e87e92",
+  "9baa9d25-c456-5545-84b8-90fe9de9b0f6",
+  "a32ba476-f2ef-5585-be50-07a7d62128dc",
+  "a7cb2d05-bae5-5888-92ee-1d9ce7f58ea8",
+  "ae45b199-ce8b-50ee-a703-458b253888f4",
+  "af9e8010-75f4-5146-bd59-9d794da9ba28",
+  "b0916c34-1143-5e6f-ac27-9cd83220ca5d",
+  "b1ea8601-eef7-59e2-a01b-556bfd7eb688",
+  "b38fcfd2-1d96-51f5-a8e0-06e5d1fa5197",
+  "b671e7b8-0da7-5198-be25-4b92b8a4bc61",
+  "b6cd0b5e-9de1-502a-9499-acb3a67aa4b9",
+  "b8f06496-b239-5de2-98b2-e28e414d0464",
+  "ba6ae26c-23e3-5dc0-b2f5-a328fb604c14",
+  "c34f53ab-cd4c-50eb-9657-6b907637700d",
+  "c401d537-b7d1-51e7-8626-f41287baeb0f",
+  "ca0cf5e2-4f3d-55f2-98e7-0a547c17a507",
+  "cdc67848-47cb-5716-896a-274b44ceb396",
+  "d22ef718-a0d2-5f4f-98d5-0a8216b91875",
+  "d40b1a88-565c-5cf7-8b71-625717b370c3",
+  "d75d5216-11ba-5f2c-8ff5-a6771bc701e1",
+  "dcc8287a-001d-5606-b85d-4b9c95827ae3",
+  "e5538fb4-205d-5533-90bf-8d23bb4c5574",
+  "e60b86cd-c8a0-504b-af5d-5aa9fb40af61",
+  "e916bcec-564f-54d3-9d88-8f1e5a0b1234",
+  "ecd03bed-197b-58a5-8d78-91c0e0ae641e",
+  "ecd6fd73-1528-5b07-956e-4c53e2fde27f",
+  "eead62cf-c7f9-579a-9e80-269c9423ca5f",
+  "f0736a66-c3a2-586d-a298-0bc322e971ba",
+  "f232ef11-70ee-5158-9f58-7c6035234f15",
+  "f5538e57-467c-5e11-84e3-a0fe2672bbec",
+  "f624b707-be33-5329-8c7b-183972d31f35",
+  "f8ec7ced-bbe5-59e8-9d2c-29b9bbe2888d",
+  "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8",
+  "fd4390d9-284c-5198-8d8d-bcc159c8a03c",
+  "fec6c129-8b45-5fb8-be29-57e11e7d683c",
+  "fff9ca56-1c8d-59f4-a64d-c9b2443dbf68"
+ ],
+ "empty": [
+  "toan-12-tap-1:0008",
+  "toan-12-tap-2:0006"
+ ],
+ "stations": {
+  "toan-12-tap-1:0001": [
+   "00493b9d-35e2-57c4-8df8-8b827516dc9f",
+   "01746110-478d-500c-a185-ec1e3c8b91ff",
+   "062830bb-d8e8-5c5e-9cc5-c57b6e55040e",
+   "08e296bd-f443-50f9-94fd-7b865575f10d",
+   "15a60170-ffdf-591a-9ec4-54693a650142",
+   "19ed09d1-0382-56a4-930c-8d5e52260fff",
+   "225c9c80-773a-583d-837a-75bace79bcde",
+   "2f787d7d-1a8a-5b28-b491-64a1e1fa536d",
+   "3ce8b501-d236-5546-97bf-12810797491c",
+   "41b35b92-eb4f-5dbd-aa97-58da176aa6f4",
+   "4827ce7d-b085-504d-a6c1-4da2e6b138d4",
+   "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0",
+   "5b292998-9f16-5875-bf87-e65eda1241ad",
+   "736efe4a-7953-556e-8704-a0903a3da563",
+   "7448cb9b-ad50-56fb-b23f-440a5f66c1a1",
+   "7610f1cf-0db0-5b08-923a-6b88bfc64fc7",
+   "86bd4fc5-624c-5110-a160-bb0207bb7ac4",
+   "94ce32e9-a568-5f0f-9a6c-c1948950a1c2",
+   "95fcefc1-e765-587f-b087-56ff8f33998f",
+   "9baa9d25-c456-5545-84b8-90fe9de9b0f6",
+   "a0b16663-5f5f-52f4-9e3a-b163868b19d9",
+   "b1ea8601-eef7-59e2-a01b-556bfd7eb688",
+   "ce3a11b1-a44e-58a6-8548-5ecda638a3c6",
+   "d74b1c54-ca94-515f-9492-81b520d2f60c",
+   "df393b45-0243-58ad-aeec-7c02d86611da"
+  ],
+  "toan-12-tap-1:0002": [
+   "062830bb-d8e8-5c5e-9cc5-c57b6e55040e",
+   "1521f11c-964f-58d0-b088-29a775a44e83",
+   "2ba25405-c210-5664-892d-d3dab0d7e055",
+   "3a81c48c-f9e7-5311-8a89-cfbe2b45bcc2",
+   "4dee521c-2031-5361-a7df-e60585ae6894",
+   "545463ca-d287-5cf2-8944-33c4c4cb60b5",
+   "5459e396-e217-5994-8e5c-2c641feef571",
+   "578c0e59-3d0a-526d-ba9d-a32bdc3e4137",
+   "5b292998-9f16-5875-bf87-e65eda1241ad",
+   "63b31fff-9b9a-5479-b5d2-0748af5ac457",
+   "8bf79e9e-140c-52b2-b45f-46f147f5362b",
+   "a0b16663-5f5f-52f4-9e3a-b163868b19d9",
+   "a32ba476-f2ef-5585-be50-07a7d62128dc",
+   "b759ca80-aac9-5a94-9922-e242def3ddc7",
+   "ca0cf5e2-4f3d-55f2-98e7-0a547c17a507",
+   "cfe00025-530b-5ea4-85c3-329d2670d055",
+   "d0a1a2ab-13fe-5ae3-869c-bf42ce3fa38b",
+   "e600e6c4-e38e-56ef-b8b3-621c4fabb4ac",
+   "e8f2f317-cbcc-5c0d-bf34-b25189028383",
+   "edae74c5-f73a-5956-9360-6f336605d172",
+   "f5b0161f-86c6-50a4-b7b7-e639cb0964e4"
+  ],
+  "toan-12-tap-1:0003": [
+   "04f32664-ee7f-5f2c-a652-eb83e3c1ca96",
+   "24b32060-74e7-5e16-8714-19f68f04d122",
+   "2a01593e-04c1-5e01-ae08-6c8307aa5429",
+   "65eb1c1b-4a4e-5549-b31d-d46f599775f1",
+   "dc3d9323-3ccc-546e-962e-54f411298ebb",
+   "e43a6cb9-8a01-5290-b70c-cd1b149154a9"
+  ],
+  "toan-12-tap-1:0004": [
+   "01746110-478d-500c-a185-ec1e3c8b91ff",
+   "15a60170-ffdf-591a-9ec4-54693a650142",
+   "225c9c80-773a-583d-837a-75bace79bcde",
+   "24b32060-74e7-5e16-8714-19f68f04d122",
+   "2a01593e-04c1-5e01-ae08-6c8307aa5429",
+   "3b8dc3e6-da38-54eb-b698-a62ed12cd71e",
+   "4827ce7d-b085-504d-a6c1-4da2e6b138d4",
+   "4dee521c-2031-5361-a7df-e60585ae6894",
+   "aa099cec-bc1c-54a2-a096-ea8b71af3a3e",
+   "b29c21a9-76ef-51db-9d82-594c64a4ce00",
+   "e43a6cb9-8a01-5290-b70c-cd1b149154a9"
+  ],
+  "toan-12-tap-1:0005": [
+   "1521f11c-964f-58d0-b088-29a775a44e83",
+   "2ba25405-c210-5664-892d-d3dab0d7e055",
+   "3a81c48c-f9e7-5311-8a89-cfbe2b45bcc2",
+   "545463ca-d287-5cf2-8944-33c4c4cb60b5",
+   "5459e396-e217-5994-8e5c-2c641feef571",
+   "79878691-e89f-5f1c-a070-b79d87a1ffc0",
+   "a0b16663-5f5f-52f4-9e3a-b163868b19d9",
+   "b759ca80-aac9-5a94-9922-e242def3ddc7",
+   "e8f2f317-cbcc-5c0d-bf34-b25189028383",
+   "fec6c129-8b45-5fb8-be29-57e11e7d683c"
+  ],
+  "toan-12-tap-1:0006": [
+   "b3f86928-d6c2-5098-83c3-f416a4a4a33c",
+   "c805a3cd-ffb9-55d5-820b-bde576c60f35"
+  ],
+  "toan-12-tap-1:0007": [
+   "01c2e1ba-1275-5d13-a678-04af73521ff2",
+   "38df8ac3-54de-555c-aed8-618c767b9a3f",
+   "58480465-7a8d-5268-9d8a-8221765d1aa9",
+   "6d5ebc47-fbcc-58b7-91c8-635b7d9139bf",
+   "8ec41246-a82e-5f95-97f8-8f8a83491f6c",
+   "b3f86928-d6c2-5098-83c3-f416a4a4a33c",
+   "ea1a74fb-3b95-5f21-bb3e-2560e3c18c43",
+   "f04c0688-a152-59e0-aae2-c5733b1bcde7",
+   "f0736a66-c3a2-586d-a298-0bc322e971ba",
+   "f624b707-be33-5329-8c7b-183972d31f35"
+  ],
+  "toan-12-tap-1:0009": [
+   "f30faf40-35c8-51dc-bfa6-77cf7dda8f61"
+  ],
+  "toan-12-tap-1:0010": [
+   "757ea670-020d-50d5-b56e-321e70ec46c2",
+   "e0f0c41e-efc0-5863-b77e-cafd0bb90e4f",
+   "f7213180-1424-5545-a1e0-fa3333dbf9c4"
+  ],
+  "toan-12-tap-2:0001": [
+   "00f89dcb-c836-59b2-9efc-7db7ff4d18a1",
+   "0849662c-c82c-5221-b64a-189e7eba1d36",
+   "0d1ed552-3f4a-568f-adc6-7a23ff182158",
+   "18095f32-4c31-590c-a7e3-2c74eb8fd687",
+   "1f621de7-a42e-5904-8623-452e99a17cf0",
+   "7695d5a5-4695-5a4d-8aff-0d0d316ef1ff",
+   "795d28e9-5c5b-56ec-9083-c19ac92ff04e",
+   "a175f032-64e2-51b4-acc3-b071ce76827a",
+   "eead62cf-c7f9-579a-9e80-269c9423ca5f"
+  ],
+  "toan-12-tap-2:0002": [
+   "22de7ecf-9279-514a-8de4-a1507aae7f83",
+   "3f451620-6248-509e-85ea-a8c97311659a",
+   "47b4fd9c-4a03-5fef-b1bd-61eb64e8d439",
+   "53cd221d-6cb3-5ff6-80cd-5122fca11eb2",
+   "67ebac31-9b32-5fdc-b2dc-b18caf142eb3",
+   "810a57f4-25ce-59fa-a438-c7022b46e1ac",
+   "85abde4c-8368-52ed-8d4f-8a04834ecdd4",
+   "9870f586-1bef-52a2-8f29-2b53c7c246a1",
+   "a98d3543-c1c3-5bea-80ba-67904ca7020e",
+   "d40b1a88-565c-5cf7-8b71-625717b370c3"
+  ],
+  "toan-12-tap-2:0003": [
+   "1cd79e84-334b-5ff9-be3b-0b1170bf8edd",
+   "2a33c117-b185-59ee-b65c-a7b45724a4a2",
+   "5cb66829-747d-5947-a1ac-4d67cce2ef6a",
+   "695f9211-2a54-5c05-9079-2786942ab0e2",
+   "7bd014e1-c047-5742-a4fb-38dcc392bc61",
+   "7ea6e2e4-3bdd-5e36-bcc8-92af40af5235",
+   "810a57f4-25ce-59fa-a438-c7022b46e1ac",
+   "875907c6-470d-5947-a740-4267a1684bdb",
+   "90a2c15f-50bb-5d01-b30b-7cf4b0e855f7",
+   "94f9b005-36a0-5e4d-8ce1-58635f3bf593",
+   "a98d3543-c1c3-5bea-80ba-67904ca7020e",
+   "b38fcfd2-1d96-51f5-a8e0-06e5d1fa5197",
+   "ce68cb6e-aff6-5d8f-ac7b-d53635c481f6",
+   "e916bcec-564f-54d3-9d88-8f1e5a0b1234"
+  ],
+  "toan-12-tap-2:0004": [
+   "19ee4109-342a-54fe-9ec5-b9d39e47555c",
+   "84eca144-22ff-5b85-bfd2-7f5b1b9ddc3a",
+   "869c9d6b-dec9-597e-ad40-5d30c272cae9",
+   "bcd51745-0a13-54a7-9567-d75aa73d8850",
+   "c28dc651-93b5-54ce-9cde-28c2e63d5445",
+   "f04c0688-a152-59e0-aae2-c5733b1bcde7",
+   "f5538e57-467c-5e11-84e3-a0fe2672bbec"
+  ],
+  "toan-12-tap-2:0005": [
+   "9930fcbf-a73a-50d6-babf-f79aa974644d",
+   "c8233289-d51e-5667-ad38-3b853a2e3d6d",
+   "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8"
+  ],
+  "toan-12-tap-2:0007": [
+   "1975a3a7-9de0-5b0c-844a-a921fdba6c56",
+   "398cdc0b-e108-5e92-8a14-6732b8830eb3",
+   "544adc91-9e2b-5c9f-9ac6-81c420427947",
+   "5b182a57-76a5-5f3e-b7e1-58552fc18b8b",
+   "c8d0e5b4-3bde-504f-941a-d4cf7aef7ab9",
+   "efff19f7-ce60-5df9-897e-7b16600e52ad",
+   "f71c7075-4982-56d2-a806-41d6f6c4d59f"
+  ],
+  "toan-12-tap-2:0008": [
+   "5e924a75-2443-548f-8adb-23973ad1397b",
+   "6942c8c5-eafb-56f5-ba7f-b74e920cfc75",
+   "8aed2a80-231d-5b25-8419-f5b036ba862e",
+   "a0288f26-1d22-55e4-ac80-3f2340651770",
+   "a30a5659-c662-59e8-a0c2-e4613af32400",
+   "bbc364dc-9867-52e7-9331-0842a11cf088"
+  ],
+  "toan-12-tap-2:0009": [
+   "5e924a75-2443-548f-8adb-23973ad1397b",
+   "6942c8c5-eafb-56f5-ba7f-b74e920cfc75",
+   "8aed2a80-231d-5b25-8419-f5b036ba862e",
+   "a30a5659-c662-59e8-a0c2-e4613af32400",
+   "bbc364dc-9867-52e7-9331-0842a11cf088"
+  ]
+ },
+ "links": {
+  "00493b9d-35e2-57c4-8df8-8b827516dc9f": [
+   "BANG_BIEN_THIEN"
+  ],
+  "00bc9a36-2de2-53a4-ae9f-ef6e5ab83c29": [
+   "KHOANG_BIEN_THIEN",
+   "MAU_SO_LIEU_GHEP_NHOM"
+  ],
+  "00f89dcb-c836-59b2-9efc-7db7ff4d18a1": [
+   "NGUYEN_HAM"
+  ],
+  "01746110-478d-500c-a185-ec1e3c8b91ff": [
+   "DO_THI",
+   "GIA_TRI_CUC_TRI",
+   "HAM_SO_NGHICH_BIEN"
+  ],
+  "01c2e1ba-1275-5d13-a678-04af73521ff2": [
+   "DO_THI_HAM_SO",
+   "TUNG_DO"
+  ],
+  "025e2f87-3925-5df9-8ac7-b2a22fe80d87": [
+   "DUONG_THANG_VUONG_GOC_VOI_MAT_PHANG"
+  ],
+  "04f32664-ee7f-5f2c-a652-eb83e3c1ca96": [
+   "DUONG_TIEM_CAN_DUNG"
+  ],
+  "057e641e-e78c-52e3-818c-53e09721271e": [
+   "CONG_THUC_THE_TICH_KHOI_LANG_TRU"
+  ],
+  "06067864-5210-578f-ae1c-4eb0f844145a": [
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "062830bb-d8e8-5c5e-9cc5-c57b6e55040e": [
+   "BANG_BIEN_THIEN",
+   "GIA_TRI_LON_NHAT"
+  ],
+  "062d3015-0a48-5d75-a770-f7e07d63ae41": [
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "069c89f0-a67c-5550-99fc-9506f1eafddb": [
+   "XAC_SUAT"
+  ],
+  "0849662c-c82c-5221-b64a-189e7eba1d36": [
+   "NGUYEN_HAM"
+  ],
+  "087b8238-33f5-5437-974e-b3a4cfeae12f": [
+   "VECTO_CUNG_HUONG"
+  ],
+  "08e296bd-f443-50f9-94fd-7b865575f10d": [
+   "BANG_BIEN_THIEN",
+   "DIEM_CUC_TRI"
+  ],
+  "0acc455f-f46f-5349-b395-350431f5f474": [
+   "VIET_PHUONG_TRINH_TIEP_TUYEN"
+  ],
+  "0c76ef52-11be-5fce-9413-612cb4619cf6": [
+   "BAI_TOAN_DEM"
+  ],
+  "0d1ed552-3f4a-568f-adc6-7a23ff182158": [
+   "TINH_CHAT_CO_BAN_NGUYEN_HAM"
+  ],
+  "0e7034b4-6e15-57d6-aff6-d592f8267989": [
+   "DAO_HAM_CUA_TONG_HIEU"
+  ],
+  "1324efbc-ceef-5643-8af2-d5236bf88f52": [
+   "CONG_THUC_TANG_TRUONG_MU"
+  ],
+  "1521f11c-964f-58d0-b088-29a775a44e83": [
+   "BAI_TOAN_TOI_UU_HOA",
+   "GIA_TRI_LON_NHAT",
+   "HAM_SO_BAC_HAI"
+  ],
+  "15a60170-ffdf-591a-9ec4-54693a650142": [
+   "DAO_HAM",
+   "DINH_LI_TINH_DON_DIEU",
+   "KHAO_SAT_HAM_BAC_BA"
+  ],
+  "15fc177c-fd87-5a6f-8794-fd289947dea0": [
+   "PHUONG_PHAP_GIAI_PHUONG_TRINH_MU"
+  ],
+  "18095f32-4c31-590c-a7e3-2c74eb8fd687": [
+   "NGUYEN_HAM_HAM_SO_LUY_THUA"
+  ],
+  "1975a3a7-9de0-5b0c-844a-a921fdba6c56": [
+   "PHUONG_TRINH_MAT_CAU"
+  ],
+  "19ed09d1-0382-56a4-930c-8d5e52260fff": [
+   "BANG_BIEN_THIEN",
+   "DIEM_CUC_TRI",
+   "GIA_TRI_CUC_TRI"
+  ],
+  "19ee4109-342a-54fe-9ec5-b9d39e47555c": [
+   "KHOANG_CACH_HAI_DIEM",
+   "PHUONG_TRINH_TONG_QUAT_MAT_PHANG",
+   "XAC_DINH_GIAO_DIEM_CUA_DUONG_THANG_VA_MAT_PHANG"
+  ],
+  "1b7d8146-1ea2-577a-a512-a7b01e830188": [
+   "KHOANG_TU_PHAN_VI",
+   "MAU_SO_LIEU_GHEP_NHOM",
+   "PHUONG_PHAP_TIM_TU_PHAN_VI"
+  ],
+  "1cd79e84-334b-5ff9-be3b-0b1170bf8edd": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "1f50d646-ce64-58cd-b623-e549019bfd96": [
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG"
+  ],
+  "1f621de7-a42e-5904-8623-452e99a17cf0": [
+   "NGUYEN_HAM",
+   "NGUYEN_HAM_HAM_SO_MU"
+  ],
+  "21bafad4-5178-59fd-8ff1-2dfddd017f4e": [
+   "DO_DAI_VECTO"
+  ],
+  "225c9c80-773a-583d-837a-75bace79bcde": [
+   "DIEM_CUC_TRI",
+   "HAM_SO_NGHICH_BIEN",
+   "TIEM_CAN"
+  ],
+  "22de7ecf-9279-514a-8de4-a1507aae7f83": [
+   "TINH_CHAT_TICH_PHAN"
+  ],
+  "233c11d6-abd8-56ed-a2ac-aa35812ccd09": [
+   "HINH_LANG_TRU_DUNG",
+   "KHOANG_CACH_GIUA_HAI_DUONG_THANG_CHEO_NHAU",
+   "VECTO_CHI_PHUONG"
+  ],
+  "24b32060-74e7-5e16-8714-19f68f04d122": [
+   "DO_THI_HAM_SO",
+   "DUONG_TIEM_CAN_NGANG",
+   "TIEM_CAN"
+  ],
+  "2789f17b-d4d4-5c8d-a52a-41b64199fe42": [
+   "XAC_SUAT"
+  ],
+  "278d7dc3-e35c-5255-aa36-245b57dc3fb9": [
+   "CONG_THUC_THE_TICH_KHOI_LANG_TRU"
+  ],
+  "2a01593e-04c1-5e01-ae08-6c8307aa5429": [
+   "DO_THI_HAM_SO",
+   "HAM_PHAN_THUC_HUU_TI_DON_GIAN",
+   "TIM_TIEM_CAN_DUNG"
+  ],
+  "2a33c117-b185-59ee-b65c-a7b45724a4a2": [
+   "DAO_HAM_CAP_HAI",
+   "DIEN_TICH_GIOI_HAN_BOI_HAI_DO_THI"
+  ],
+  "2a998315-cd22-5ad9-9fe7-89792a4b46ec": [
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "2ba25405-c210-5664-892d-d3dab0d7e055": [
+   "BAI_TOAN_TOI_UU_HOA",
+   "GIA_TRI_LON_NHAT",
+   "HAM_SO_BAC_HAI"
+  ],
+  "2beeb186-8deb-5c48-9250-d22bd7f11fb2": [
+   "KHOANG_CACH_TU_DIEM_DEN_DUONG_THANG"
+  ],
+  "2bfcc325-a1bc-519b-b054-9c8f22511d00": [
+   "TINH_CHAT_LOGARIT"
+  ],
+  "2c81064e-94e9-5b60-a083-ed23bb6e1ff5": [
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "2d63c329-c225-5c45-b301-1d70f882c5cb": [
+   "DO_THI_HAM_SO"
+  ],
+  "2f787d7d-1a8a-5b28-b491-64a1e1fa536d": [
+   "DIEM_CUC_TRI"
+  ],
+  "3258703d-f5ff-5da5-9cf5-12d73c034ffd": [
+   "PHUONG_TRINH_LOGARIT"
+  ],
+  "33170d53-6f91-5d1e-8c1f-f075621d2765": [
+   "SO_THUC"
+  ],
+  "3334cfd1-1311-5381-a418-02ffc9edfb4f": [
+   "CONG_THUC_XAC_SUAT_CO_DIEN",
+   "PHUONG_PHAP_XAC_DINH_BIEN_CO",
+   "XAC_SUAT"
+  ],
+  "34fad1b8-9ddc-5526-8f05-c2c20b9547e5": [
+   "HE_SO_GOC_TIEP_TUYEN"
+  ],
+  "360d59da-6535-5d2d-a03e-d40632c518e0": [
+   "DUONG_THANG_VUONG_GOC_VOI_MAT_PHANG"
+  ],
+  "385e79b6-99ac-5b98-94af-da4c1fa23d2e": [
+   "DAO_HAM_CUA_HAM_SO_SO_CAP_CO_BAN"
+  ],
+  "38df8ac3-54de-555c-aed8-618c767b9a3f": [
+   "TOA_DO_CUA_DIEM"
+  ],
+  "398cdc0b-e108-5e92-8a14-6732b8830eb3": [
+   "PHUONG_TRINH_MAT_CAU",
+   "TAM_MAT_CAU"
+  ],
+  "3a81c48c-f9e7-5311-8a89-cfbe2b45bcc2": [
+   "BAI_TOAN_DEM",
+   "BAI_TOAN_TOI_UU_HOA",
+   "GIA_TRI_NHO_NHAT"
+  ],
+  "3b8dc3e6-da38-54eb-b698-a62ed12cd71e": [
+   "TIEM_CAN"
+  ],
+  "3cbfca31-b54a-5de0-91f2-ad4a8a1690a6": [
+   "MAT_PHANG_TRUNG_TRUC"
+  ],
+  "3ce8b501-d236-5546-97bf-12810797491c": [
+   "GIA_TRI_CUC_TRI"
+  ],
+  "3e6153c3-578b-5016-b986-772a73348c76": [
+   "DAO_HAM_CUA_HAM_SO_LOGARIT"
+  ],
+  "3f44430f-e471-5458-a6b7-70e21d908ad8": [
+   "HAM_SO_DONG_BIEN"
+  ],
+  "3f44c9f1-91a8-5bf1-b16e-470dcd32f770": [
+   "LOGARIT",
+   "PHUONG_PHAP_GIAI_PHUONG_TRINH_MU",
+   "PHUONG_TRINH_MU"
+  ],
+  "3f451620-6248-509e-85ea-a8c97311659a": [
+   "TINH_CHAT_TICH_PHAN"
+  ],
+  "41b35b92-eb4f-5dbd-aa97-58da176aa6f4": [
+   "BANG_BIEN_THIEN"
+  ],
+  "433c7beb-983d-5e9e-ac19-062cb9a564dc": [
+   "DO_THI_HAM_SO",
+   "HAM_SO_DONG_BIEN",
+   "KHOANG_DONG_BIEN"
+  ],
+  "451f728e-f68f-5d95-9b13-ea01c9f8c4c6": [
+   "PHUONG_TRINH_CHUA_CAN"
+  ],
+  "47b4fd9c-4a03-5fef-b1bd-61eb64e8d439": [
+   "TINH_CHAT_TICH_PHAN"
+  ],
+  "4827ce7d-b085-504d-a6c1-4da2e6b138d4": [
+   "BANG_BIEN_THIEN",
+   "HAM_SO_NGHICH_BIEN",
+   "TIEM_CAN"
+  ],
+  "4950f276-506b-555d-ac32-93718664e6db": [
+   "DAO_HAM",
+   "VAN_TOC_TUC_THOI"
+  ],
+  "4aff032e-4caa-59fb-8d78-452cec60477f": [
+   "TO_HOP"
+  ],
+  "4dee521c-2031-5361-a7df-e60585ae6894": [
+   "DO_THI_HAM_SO",
+   "GIA_TRI_LON_NHAT",
+   "TAM_DOI_XUNG"
+  ],
+  "4e27a321-5761-54ef-bf8d-7502be120f9a": [
+   "BAT_PHUONG_TRINH_LOGARIT_CO_BAN"
+  ],
+  "4fb8a5fd-3489-54c0-9f7b-d439ef0c7c21": [
+   "CAP_SO_CONG"
+  ],
+  "50119194-9b04-5154-9880-f0844a8af27b": [
+   "HINH_LANG_TRU_DUNG",
+   "KHOANG_CACH_GIUA_HAI_DUONG_THANG_CHEO_NHAU"
+  ],
+  "52413eb1-0229-56e9-9dad-e9cb86f75aa2": [
+   "GIATRI_LON_NHAT_NHO_NHAT_CUA_BIEU_THUC",
+   "HAM_SO_BAC_HAI",
+   "TINH_CHAT_HAM_SO_BAC_HAI"
+  ],
+  "53cd221d-6cb3-5ff6-80cd-5122fca11eb2": [
+   "TICH_PHAN"
+  ],
+  "544adc91-9e2b-5c9f-9ac6-81c420427947": [
+   "KHOANG_CACH_TU_DIEM_DEN_DUONG_THANG",
+   "PHUONG_TRINH_THAM_SO_DUONG_THANG",
+   "TOA_DO_TRONG_KHONG_GIAN"
+  ],
+  "545463ca-d287-5cf2-8944-33c4c4cb60b5": [
+   "BAI_TOAN_TOI_UU_HOA",
+   "DAO_HAM",
+   "GIA_TRI_LON_NHAT"
+  ],
+  "5459e396-e217-5994-8e5c-2c641feef571": [
+   "BAI_TOAN_TOI_UU_HOA",
+   "GIA_TRI_NHO_NHAT",
+   "THE_TICH"
+  ],
+  "54b418b8-b0ab-557b-a4fa-7c54978750e5": [
+   "DO_THI_HAM_SO"
+  ],
+  "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0": [
+   "BANG_BIEN_THIEN",
+   "HAM_SO_DONG_BIEN",
+   "HAM_SO_NGHICH_BIEN"
+  ],
+  "56189422-37cc-5fce-92e6-45f501e58b59": [
+   "DO_DAI_VECTO"
+  ],
+  "578c0e59-3d0a-526d-ba9d-a32bdc3e4137": [
+   "GIA_TRI_NHO_NHAT"
+  ],
+  "58480465-7a8d-5268-9d8a-8221765d1aa9": [
+   "TOA_DO_VECTO_TRONG_KG",
+   "VECTO_DON_VI"
+  ],
+  "5acf3e95-54a9-5928-99cf-2a76882b8767": [
+   "PHUONG_TRINH_LOGARIT_CO_BAN"
+  ],
+  "5b182a57-76a5-5f3e-b7e1-58552fc18b8b": [
+   "PHUONG_TRINH_MAT_CAU"
+  ],
+  "5b292998-9f16-5875-bf87-e65eda1241ad": [
+   "BANG_BIEN_THIEN",
+   "GIA_TRI_LON_NHAT",
+   "HAM_SO_LIEN_TUC_TREN_MOT_DOAN"
+  ],
+  "5bbc04b3-b0be-5a90-9376-91709b58013e": [
+   "MAT_PHANG_VUONG_GOC_VOI_DUONG_THANG"
+  ],
+  "5bee2f67-8ab3-54fa-95a4-a2280ddafc65": [
+   "DAO_HAM"
+  ],
+  "5bff4f80-96d5-5230-af75-f2c640c4952d": [
+   "VIET_PHUONG_TRINH_TIEP_TUYEN"
+  ],
+  "5cb66829-747d-5947-a1ac-4d67cce2ef6a": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "5d4c15f2-501a-5ae8-9f18-44624fbaff1e": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "5e924a75-2443-548f-8adb-23973ad1397b": [
+   "BIEN_CO_DOI",
+   "CONG_THUC_XAC_SUAT_TOAN_PHAN",
+   "XAC_SUAT_DIEU_KIEN"
+  ],
+  "62838ad1-b63c-52e7-a9bd-2c6fc21edf5e": [
+   "VAN_TOC_TUC_THOI"
+  ],
+  "63392045-4901-5f4d-88b4-c456e45012ee": [
+   "DAO_HAM_CUA_TICH_THUONG"
+  ],
+  "63b31fff-9b9a-5479-b5d2-0748af5ac457": [
+   "DAO_HAM",
+   "GIA_TRI_LON_NHAT",
+   "HAM_SO_LIEN_TUC_TREN_MOT_DOAN"
+  ],
+  "63c08e60-50e7-5453-ae2c-21afa74deefa": [
+   "PHUONG_TRINH_LOGARIT_CO_BAN"
+  ],
+  "656f1f0a-f718-5f99-a9e5-e08a56a08ae2": [
+   "PHUONG_PHAP_GIAI_PHUONG_TRINH_MU",
+   "PHUONG_TRINH_MU"
+  ],
+  "65eb1c1b-4a4e-5549-b31d-d46f599775f1": [
+   "DUONG_TIEM_CAN_NGANG"
+  ],
+  "665f0047-5846-5e9f-ad56-d0c0b7105d13": [
+   "DO_THI_HAM_SO"
+  ],
+  "66864d95-6034-5aae-84f0-71f35f5d01fe": [
+   "KHOANG_DONG_BIEN"
+  ],
+  "6699e5f2-2f98-5792-909c-15710fed6598": [
+   "CONG_THUC_NHAN_XAC_SUAT_BIEN_CO_DOC_LAP"
+  ],
+  "67ebac31-9b32-5fdc-b2dc-b18caf142eb3": [
+   "PHUONG_TRINH_CHUYEN_DONG",
+   "TICH_PHAN",
+   "VAN_TOC_TUC_THOI"
+  ],
+  "684e7148-8ab2-5f46-a540-f29dfa2d2fea": [
+   "HE_SO_GOC_TIEP_TUYEN"
+  ],
+  "6889949a-348b-58d8-847f-5dc3f60c322a": [
+   "BAT_PHUONG_TRINH_MU_CO_BAN"
+  ],
+  "6942c8c5-eafb-56f5-ba7f-b74e920cfc75": [
+   "BIEN_CO",
+   "CONG_THUC_BAYES",
+   "XAC_SUAT_DIEU_KIEN"
+  ],
+  "695f9211-2a54-5c05-9079-2786942ab0e2": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "6a3aa669-55d9-52f6-84f9-39738e1a0f2a": [
+   "TAP_XAC_DINH_HAM_SO_MU"
+  ],
+  "6a92e90a-20b3-54f9-9784-f9c27eceefdd": [
+   "CONG_THUC_THE_TICH_KHOI_CHOP"
+  ],
+  "6be6d78f-6669-56cc-b49d-ca5461b1b21d": [
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG",
+   "HINH_CHIEU_VUONG_GOC"
+  ],
+  "6d5ebc47-fbcc-58b7-91c8-635b7d9139bf": [
+   "THIET_LAP_TOA_DO_VECTO_THEO_TOA_DO_HAI_DAU_MUT",
+   "TOA_DO_VECTO_MN"
+  ],
+  "6e0808db-a4d8-523c-956b-b9ec65121d42": [
+   "BAI_TOAN_DEM",
+   "CHINH_HOP",
+   "HOAN_VI"
+  ],
+  "712bb9df-1b80-5f10-a3f3-9a3fdfa46f01": [
+   "CONG_THUC_THE_TICH_KHOI_CHOP"
+  ],
+  "71c6e4de-4461-595b-b36b-7ca0acf7380c": [
+   "DUONG_THANG_VUONG_GOC_VOI_MAT_PHANG",
+   "PHUONG_TRINH_THAM_SO_DUONG_THANG",
+   "VECTO_CHI_PHUONG"
+  ],
+  "71db0e21-a5f2-5be2-ad0a-7d7f4fd51579": [
+   "PHUONG_TRINH_CHUYEN_DONG"
+  ],
+  "730d3ffe-e8c9-583e-90c5-44e50691afd5": [
+   "HE_SO_GOC_TIEP_TUYEN"
+  ],
+  "73632818-af27-5ed2-b627-94f14e6fb87f": [
+   "DAO_HAM_CUA_HAM_SO_MU",
+   "DAO_HAM_CUA_HAM_SO_SIN",
+   "DAO_HAM_CUA_HAM_SO_SO_CAP_CO_BAN"
+  ],
+  "736efe4a-7953-556e-8704-a0903a3da563": [
+   "DIEM_CUC_TRI"
+  ],
+  "7411b867-7e74-56e5-a7a3-256e0c112d17": [
+   "CONG_THUC_CAP_SO_NHAN"
+  ],
+  "7448cb9b-ad50-56fb-b23f-440a5f66c1a1": [
+   "DIEM_CUC_TRI"
+  ],
+  "757ea670-020d-50d5-b56e-321e70ec46c2": [
+   "MAU_SO_LIEU_GHEP_NHOM",
+   "PHUONG_SAI_MAU_GHEP_NHOM",
+   "TINH_PHUONG_SAI"
+  ],
+  "7610f1cf-0db0-5b08-923a-6b88bfc64fc7": [
+   "BANG_BIEN_THIEN",
+   "DIEM_CUC_TRI"
+  ],
+  "764d6f69-559f-5c00-a72b-08d0df309c4c": [
+   "DO_DAI_VECTO",
+   "PHUONG_TRINH_THAM_SO_DUONG_THANG",
+   "VAN_TOC_TRUNG_BINH"
+  ],
+  "765999ca-a203-563f-9067-39a5a315944a": [
+   "PHUONG_TRINH_CHUA_CAN"
+  ],
+  "7695d5a5-4695-5a4d-8aff-0d0d316ef1ff": [
+   "BANG_NGUYEN_HAM",
+   "NGUYEN_HAM",
+   "NGUYEN_HAM_HAM_SO_LUONG_GIAC"
+  ],
+  "77394213-50ae-5114-818f-766177f10b26": [
+   "GIA_TOC_TUC_THOI"
+  ],
+  "775a8ed0-c787-54ea-aa18-7d877162fdc1": [
+   "DAO_HAM_CUA_HAM_SO_LOGARIT"
+  ],
+  "795d28e9-5c5b-56ec-9083-c19ac92ff04e": [
+   "NGUYEN_HAM"
+  ],
+  "79878691-e89f-5f1c-a070-b79d87a1ffc0": [
+   "PHUONG_PHAP_TIM_GIA_TRI_CUC_TRI"
+  ],
+  "7bd014e1-c047-5742-a4fb-38dcc392bc61": [
+   "DIEN_TICH_GIOI_HAN_BOI_HAI_DO_THI"
+  ],
+  "7c04fa1c-4592-5121-a8d2-35036aa8bd01": [
+   "TINH_CHAT_BIEN_THIEN_HAM_SO_MU"
+  ],
+  "7e6b56c3-97d9-57ad-81d8-2bee18a35dfb": [
+   "DAO_HAM",
+   "PHUONG_TRINH_CHUYEN_DONG",
+   "VAN_TOC_TUC_THOI"
+  ],
+  "7ea6e2e4-3bdd-5e36-bcc8-92af40af5235": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "810a57f4-25ce-59fa-a438-c7022b46e1ac": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY",
+   "PHUONG_PHAP_TICH_PHAN_TINH_THE_TICH",
+   "TICH_PHAN"
+  ],
+  "84eca144-22ff-5b85-bfd2-7f5b1b9ddc3a": [
+   "VECTO_PHAP_TUYEN_MAT_PHANG"
+  ],
+  "8598d293-467d-5b90-b893-eb1a30e56017": [
+   "KHOANG_CACH_GIUA_HAI_DUONG_THANG_CHEO_NHAU"
+  ],
+  "85abde4c-8368-52ed-8d4f-8a04834ecdd4": [
+   "DINH_LI_TICH_PHAN"
+  ],
+  "869c9d6b-dec9-597e-ad40-5d30c272cae9": [
+   "PHUONG_TRINH_TONG_QUAT_MAT_PHANG",
+   "VECTO_PHAP_TUYEN_MAT_PHANG"
+  ],
+  "86bd4fc5-624c-5110-a160-bb0207bb7ac4": [
+   "DIEM_CUC_DAI"
+  ],
+  "875907c6-470d-5947-a740-4267a1684bdb": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "87dfa3c0-438c-5efc-a120-418dc0ec1587": [
+   "CONG_THUC_THE_TICH_KHOI_LANG_TRU",
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG"
+  ],
+  "8aed2a80-231d-5b25-8419-f5b036ba862e": [
+   "CONG_THUC_BAYES",
+   "XAC_SUAT_DIEU_KIEN",
+   "XAC_SUAT_TOAN_PHAN"
+  ],
+  "8b5d5a27-48be-5ba8-87fd-86298aafbbad": [
+   "VAN_TOC_TUC_THOI"
+  ],
+  "8bf79e9e-140c-52b2-b45f-46f147f5362b": [
+   "DAO_HAM_CUA_HAM_SO_SO_CAP_CO_BAN",
+   "GIA_TRI_LON_NHAT",
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "8d7aca18-adff-54d9-a9e3-4e69f039fa93": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "8e7ad1c6-dce2-524f-88b3-bc7ff333dce4": [
+   "CONG_THUC_THE_TICH_KHOI_LANG_TRU",
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG",
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "8ec41246-a82e-5f95-97f8-8f8a83491f6c": [
+   "TOA_DO_CUA_DIEM",
+   "TOA_DO_VECTO_TRONG_KG"
+  ],
+  "900ee4a3-37f9-517e-8be1-7ea62cbf3962": [
+   "PHUONG_TRINH_TIEP_TUYEN_DO_THI_HAM_SO"
+  ],
+  "909225a4-715b-5765-8205-e21f6d0a933c": [
+   "DAO_HAM_CUA_HAM_SO_X_N",
+   "DAO_HAM_CUA_TONG_HIEU",
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "90a2c15f-50bb-5d01-b30b-7cf4b0e855f7": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "93333ec4-8f9f-5edd-b768-8340a11fdec2": [
+   "DO_THI_HAM_SO"
+  ],
+  "94ce32e9-a568-5f0f-9a6c-c1948950a1c2": [
+   "BANG_BIEN_THIEN",
+   "DIEM_CUC_TRI"
+  ],
+  "94f9b005-36a0-5e4d-8ce1-58635f3bf593": [
+   "CONG_THUC_DIEN_TICH_HINH_PHANG",
+   "DIEN_TICH_HINH_PHANG",
+   "THE_TICH"
+  ],
+  "95fcefc1-e765-587f-b087-56ff8f33998f": [
+   "DAO_HAM",
+   "DINH_LI_TINH_DON_DIEU"
+  ],
+  "9870f586-1bef-52a2-8f29-2b53c7c246a1": [
+   "TINH_CHAT_TICH_PHAN"
+  ],
+  "9930fcbf-a73a-50d6-babf-f79aa974644d": [
+   "PHUONG_TRINH_CHINH_TAC_DUONG_THANG"
+  ],
+  "9a7b5f54-15a7-575f-b048-99dece260af1": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "9aa618ac-43a6-5725-b722-69848d6f0783": [
+   "TRUNG_VI"
+  ],
+  "9aa791cd-fec9-58bc-88a3-a82384e87e92": [
+   "DO_DAI_VECTO"
+  ],
+  "9baa9d25-c456-5545-84b8-90fe9de9b0f6": [
+   "DIEM_CUC_TRI"
+  ],
+  "9ef7e10d-8a24-5177-9d28-947af8a87268": [
+   "PHEP_TRU_VECTO"
+  ],
+  "a0288f26-1d22-55e4-ac80-3f2340651770": [
+   "CONG_THUC_NHAN_XAC_SUAT_TONG_QUAT",
+   "XAC_SUAT_DIEU_KIEN"
+  ],
+  "a0b16663-5f5f-52f4-9e3a-b163868b19d9": [
+   "BANG_BIEN_THIEN",
+   "GIA_TRI_LON_NHAT",
+   "HAM_LOI_NHUAN"
+  ],
+  "a175f032-64e2-51b4-acc3-b071ce76827a": [
+   "NGUYEN_HAM"
+  ],
+  "a241069b-b653-5336-9ab4-3f451839acf2": [
+   "DAO_HAM_CUA_HAM_SO_LOGARIT",
+   "DAO_HAM_CUA_HAM_SO_MU",
+   "DAO_HAM_CUA_TONG_HIEU"
+  ],
+  "a30a5659-c662-59e8-a0c2-e4613af32400": [
+   "CONG_THUC_BAYES",
+   "XAC_SUAT_DIEU_KIEN",
+   "XAC_SUAT_TOAN_PHAN"
+  ],
+  "a32ba476-f2ef-5585-be50-07a7d62128dc": [
+   "GIA_TRI_NHO_NHAT"
+  ],
+  "a375fba0-4300-59de-8d32-bebf1031db06": [
+   "DIEU_KIEN_TRUNG_DIEM",
+   "PHUONG_TRINH_THAM_SO_DUONG_THANG"
+  ],
+  "a60e9daa-87a6-5947-9d6f-4f7ed2f0ab32": [
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG"
+  ],
+  "a9413fc4-878b-5aa6-b888-5d7ea0701856": [
+   "DAO_HAM_CUA_HAM_SO_COS",
+   "DAO_HAM_CUA_HAM_SO_SIN",
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "a98d3543-c1c3-5bea-80ba-67904ca7020e": [
+   "DIEN_TICH_HINH_PHANG",
+   "PHUONG_TRINH_PARABOL",
+   "TICH_PHAN"
+  ],
+  "aa099cec-bc1c-54a2-a096-ea8b71af3a3e": [
+   "DO_THI_HAM_SO",
+   "KHAO_SAT_HAM_BAC_BA",
+   "PHUONG_PHAP_VE_DO_THI"
+  ],
+  "ae45b199-ce8b-50ee-a703-458b253888f4": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "aeaf3ed7-fd02-51f6-b7e7-d5ac404f6511": [
+   "TOA_DO_TRONG_TAM_TAM_GIAC"
+  ],
+  "af9e8010-75f4-5146-bd59-9d794da9ba28": [
+   "DAO_HAM"
+  ],
+  "b0916c34-1143-5e6f-ac27-9cd83220ca5d": [
+   "NGHIEM_CUA_HE_BAT_PHUONG_TRINH_BAC_NHAT_HAI_AN"
+  ],
+  "b1ea8601-eef7-59e2-a01b-556bfd7eb688": [
+   "DIEM_CUC_TRI"
+  ],
+  "b29c21a9-76ef-51db-9d82-594c64a4ce00": [
+   "DO_THI_HAM_SO",
+   "KHAO_SAT_HAM_PHAN_THUC_HUU_TI",
+   "KHOANG_NGHICH_BIEN"
+  ],
+  "b38fcfd2-1d96-51f5-a8e0-06e5d1fa5197": [
+   "CONG_THUC_DIEN_TICH_HINH_PHANG"
+  ],
+  "b3f86928-d6c2-5098-83c3-f416a4a4a33c": [
+   "PHEP_CONG_VECTO",
+   "QUY_TAC_HINH_HOP_METHOD",
+   "VECTO_TRONG_KHONG_GIAN"
+  ],
+  "b553f909-6e0d-55cd-b7d1-7cf1a2b6b749": [
+   "CONG_THUC_CAP_SO_NHAN"
+  ],
+  "b671e7b8-0da7-5198-be25-4b92b8a4bc61": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "b6cd0b5e-9de1-502a-9499-acb3a67aa4b9": [
+   "XAC_SUAT"
+  ],
+  "b759ca80-aac9-5a94-9922-e242def3ddc7": [
+   "BAI_TOAN_TOI_UU_HOA",
+   "KHOANG_CACH",
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "b8a5b6cf-3e48-5d6e-80b2-82c89af0b0c2": [
+   "DAO_HAM_CUA_HAM_SO_X_N",
+   "DAO_HAM_CUA_TONG_HIEU"
+  ],
+  "b8f06496-b239-5de2-98b2-e28e414d0464": [
+   "DAO_HAM_CUA_HAM_SO_SQRT_X"
+  ],
+  "ba6ae26c-23e3-5dc0-b2f5-a328fb604c14": [
+   "GOC_GIUA_HAI_DUONG_THANG_TRONG_MAT_PHANG"
+  ],
+  "bbc364dc-9867-52e7-9331-0842a11cf088": [
+   "CONG_THUC_XAC_SUAT_TOAN_PHAN",
+   "XAC_SUAT_DIEU_KIEN"
+  ],
+  "bc8dcc3e-afc7-593b-a9a9-ef67aa70e04c": [
+   "THE_TICH"
+  ],
+  "bcd4950c-b784-53e6-b328-628a0e755b41": [
+   "TINH_CHAT_LOGARIT"
+  ],
+  "bcd51745-0a13-54a7-9567-d75aa73d8850": [
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG",
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG",
+   "PHUONG_TRINH_TONG_QUAT_MAT_PHANG"
+  ],
+  "be69149a-a06e-52ef-bb85-5199673169d2": [
+   "HAM_SO_NGHICH_BIEN"
+  ],
+  "be833760-1108-5f2e-935d-b64752ef56dd": [
+   "GIA_TOC_TUC_THOI_CU_CHUYEN_DONG",
+   "PHUONG_TRINH_CHUYEN_DONG",
+   "VAN_TOC_TUC_THOI"
+  ],
+  "c28dc651-93b5-54ce-9cde-28c2e63d5445": [
+   "PHUONG_TRINH_TONG_QUAT_MAT_PHANG"
+  ],
+  "c34f53ab-cd4c-50eb-9657-6b907637700d": [
+   "TINH_CHAT_LUY_THUA"
+  ],
+  "c401d537-b7d1-51e7-8626-f41287baeb0f": [
+   "CONG_THUC_THE_TICH_KHOI_LANG_TRU"
+  ],
+  "c5b870d8-c902-5999-8f41-5a24c51fae19": [
+   "CONG_THUC_THE_TICH_KHOI_HOP",
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG",
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "c7767ffa-0eb2-56be-a56e-1a9b6b42ab37": [
+   "DO_THI_HAM_SO",
+   "KHOANG_DONG_BIEN"
+  ],
+  "c805a3cd-ffb9-55d5-820b-bde576c60f35": [
+   "HINH_LANG_TRU",
+   "PHAN_TICH_VECTO",
+   "VECTO_TRONG_KHONG_GIAN"
+  ],
+  "c8233289-d51e-5667-ad38-3b853a2e3d6d": [
+   "PHUONG_TRINH_CHINH_TAC_DUONG_THANG",
+   "PHUONG_TRINH_CHINH_TAC_HAI_DIEM"
+  ],
+  "c8d0e5b4-3bde-504f-941a-d4cf7aef7ab9": [
+   "KHOANG_CACH_HAI_DIEM",
+   "PHUONG_TRINH_MAT_CAU",
+   "TOA_DO_TRONG_KHONG_GIAN"
+  ],
+  "ca0cf5e2-4f3d-55f2-98e7-0a547c17a507": [
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "cb59c0ba-7337-5f3e-985e-8691704c20a6": [
+   "KHOANG_BIEN_THIEN",
+   "MAU_SO_LIEU_GHEP_NHOM",
+   "SO_TRUNG_BINH"
+  ],
+  "cb997278-f3ad-5e67-bb68-24b6bdf8672b": [
+   "LOGARIT_THAP_PHAN",
+   "TAM_GIAC"
+  ],
+  "cdc67848-47cb-5716-896a-274b44ceb396": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "ce2005f8-4d1f-5265-ad22-451e5c7cdf7a": [
+   "BAT_PHUONG_TRINH_LOGARIT_CO_BAN"
+  ],
+  "ce3a11b1-a44e-58a6-8548-5ecda638a3c6": [
+   "DAO_HAM",
+   "DINH_LI_TINH_DON_DIEU"
+  ],
+  "ce68cb6e-aff6-5d8f-ac7b-d53635c481f6": [
+   "DIEN_TICH_HINH_PHANG",
+   "HAM_SO_BAC_HAI"
+  ],
+  "ce7c71e8-bb78-5365-ae31-9b9cfdb2b889": [
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG"
+  ],
+  "ce98417b-94b0-514f-85f7-925b3314ddad": [
+   "CAP_SO_CONG",
+   "CONG_SAI",
+   "CONG_THUC_SO_HANG_TONG_QUAT"
+  ],
+  "cfe00025-530b-5ea4-85c3-329d2670d055": [
+   "DAO_HAM",
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "d0a1a2ab-13fe-5ae3-869c-bf42ce3fa38b": [
+   "DAO_HAM",
+   "GIA_TRI_LON_NHAT",
+   "PHUONG_TRINH_LUONG_GIAC_CO_BAN"
+  ],
+  "d22ef718-a0d2-5f4f-98d5-0a8216b91875": [
+   "KHOANG_CACH_TU_DIEM_DEN_MAT_PHANG"
+  ],
+  "d40b1a88-565c-5cf7-8b71-625717b370c3": [
+   "TICH_PHAN"
+  ],
+  "d74b1c54-ca94-515f-9492-81b520d2f60c": [
+   "BANG_BIEN_THIEN",
+   "HAM_SO_DONG_BIEN",
+   "KHOANG_DONG_BIEN"
+  ],
+  "d75d5216-11ba-5f2c-8ff5-a6771bc701e1": [
+   "CONG_THUC_SO_HANG_TONG_QUAT"
+  ],
+  "d916375e-0c71-53c6-a861-5ff1edafd2e4": [
+   "HINH_LAP_PHUONG",
+   "PHEP_CONG_VECTO",
+   "VECTO_BANG_NHAU"
+  ],
+  "d9658277-8124-5533-8443-57f8a52f2517": [
+   "KHOANG_BIEN_THIEN",
+   "MAU_SO_LIEU_GHEP_NHOM"
+  ],
+  "dc3d9323-3ccc-546e-962e-54f411298ebb": [
+   "TIM_TIEM_CAN_NGANG"
+  ],
+  "dcc8287a-001d-5606-b85d-4b9c95827ae3": [
+   "GOC_GIUA_DUONG_THANG_VA_MAT_PHANG",
+   "PHUONG_TRINH_THAM_SO_DUONG_THANG"
+  ],
+  "ddfd2988-be74-5206-b356-2e5049c0c224": [
+   "TINH_DAO_HAM_BANG_DINH_NGHI"
+  ],
+  "de2cd667-af8f-5eb6-bd70-62c3e1e61f6c": [
+   "DIEU_KIEN_HAI_MAT_PHANG_VUONG_GOC"
+  ],
+  "df393b45-0243-58ad-aeec-7c02d86611da": [
+   "BANG_BIEN_THIEN",
+   "DIEM_CUC_TRI"
+  ],
+  "e0f0c41e-efc0-5863-b77e-cafd0bb90e4f": [
+   "MAU_SO_LIEU_GHEP_NHOM",
+   "PHUONG_SAI_MAU_GHEP_NHOM"
+  ],
+  "e11cf1b4-1f91-5504-b715-9dbd4229dc5b": [
+   "PHUONG_TRINH_TIEP_TUYEN_DO_THI_HAM_SO"
+  ],
+  "e21cc7ce-b591-5fb1-bdc4-16c6751e4733": [
+   "VECTO_CHI_PHUONG"
+  ],
+  "e43a6cb9-8a01-5290-b70c-cd1b149154a9": [
+   "DO_THI_HAM_SO",
+   "DUONG_TIEM_CAN_DUNG",
+   "HAM_PHAN_THUC_HUU_TI_DON_GIAN"
+  ],
+  "e5538fb4-205d-5533-90bf-8d23bb4c5574": [
+   "DAO_HAM"
+  ],
+  "e5b9e8b7-09e0-50dd-b9b8-4b82cdd61fbc": [
+   "PHUONG_TRINH_TIEP_TUYEN_DO_THI_HAM_SO"
+  ],
+  "e600e6c4-e38e-56ef-b8b3-621c4fabb4ac": [
+   "GIA_TRI_LON_NHAT",
+   "PHUONG_TRINH_LOGARIT"
+  ],
+  "e60b86cd-c8a0-504b-af5d-5aa9fb40af61": [
+   "TAP_XAC_DINH_HAM_SO_MU"
+  ],
+  "e89acaaa-2bdf-52aa-bf44-0e22a29109ca": [
+   "XAC_SUAT"
+  ],
+  "e8f2f317-cbcc-5c0d-bf34-b25189028383": [
+   "BAI_TOAN_TOI_UU_HOA",
+   "GIA_TRI_NHO_NHAT",
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "e916bcec-564f-54d3-9d88-8f1e5a0b1234": [
+   "CONG_THUC_THE_TICH_KHOI_TRON_XOAY"
+  ],
+  "ea1a74fb-3b95-5f21-bb3e-2560e3c18c43": [
+   "MAT_PHANG_TOA_DO_3D",
+   "PHUONG_TRINH_THAM_SO_DUONG_THANG",
+   "XAC_DINH_GIAO_DIEM_CUA_DUONG_THANG_VA_MAT_PHANG"
+  ],
+  "ecd03bed-197b-58a5-8d78-91c0e0ae641e": [
+   "DAO_HAM_CAP_HAI_CU_HAM_SO"
+  ],
+  "ecd6fd73-1528-5b07-956e-4c53e2fde27f": [
+   "CONG_THUC_THE_TICH_KHOI_CHOP"
+  ],
+  "ecf2af15-c5fc-5a4c-b4b0-982751bed281": [
+   "COS",
+   "PHUONG_TRINH_LUONG_GIAC_CO_BAN"
+  ],
+  "edae74c5-f73a-5956-9360-6f336605d172": [
+   "GIA_TRI_NHO_NHAT",
+   "HAM_SO",
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "eead62cf-c7f9-579a-9e80-269c9423ca5f": [
+   "NGUYEN_HAM_HAM_SO_LUONG_GIAC"
+  ],
+  "efff19f7-ce60-5df9-897e-7b16600e52ad": [
+   "BAN_KINH_MAT_CAU"
+  ],
+  "f04c0688-a152-59e0-aae2-c5733b1bcde7": [
+   "PHUONG_TRINH_TONG_QUAT_MAT_PHANG",
+   "TOA_DO_VECTO_TRONG_KG",
+   "VECTO_PHAP_TUYEN_MAT_PHANG"
+  ],
+  "f0736a66-c3a2-586d-a298-0bc322e971ba": [
+   "TOA_DO_VECTO_TRONG_KG"
+  ],
+  "f1004c32-244e-5e2a-8c20-92b07fdf548d": [
+   "DAO_HAM_TAI_MOT_DIEM"
+  ],
+  "f232ef11-70ee-5158-9f58-7c6035234f15": [
+   "TINH_CHAT_LOGARIT"
+  ],
+  "f30faf40-35c8-51dc-bfa6-77cf7dda8f61": [
+   "MAU_SO_LIEU_GHEP_NHOM",
+   "PHUONG_PHAP_TIM_TU_PHAN_VI",
+   "TU_PHAN_VI_MAU_GHOP_NHOM"
+  ],
+  "f5538e57-467c-5e11-84e3-a0fe2672bbec": [
+   "VECTO_PHAP_TUYEN_MAT_PHANG"
+  ],
+  "f5b0161f-86c6-50a4-b7b7-e639cb0964e4": [
+   "DAO_HAM_CUA_HAM_SO_MU",
+   "PHUONG_PHAP_TIM_GIA_TRI_LON_NHAT_NHO_NHAT"
+  ],
+  "f624b707-be33-5329-8c7b-183972d31f35": [
+   "TOA_DO_CUA_DIEM"
+  ],
+  "f71c7075-4982-56d2-a806-41d6f6c4d59f": [
+   "KHOANG_CACH_HAI_DIEM",
+   "TAM_MAT_CAU"
+  ],
+  "f7213180-1424-5545-a1e0-fa3333dbf9c4": [
+   "DO_LECH_CHUAN_MAU_GHEP_NHOM"
+  ],
+  "f8ec7ced-bbe5-59e8-9d2c-29b9bbe2888d": [
+   "HOAN_VI"
+  ],
+  "fae8a909-68c1-55d8-8a34-4a2fd2cb79f8": [
+   "PHUONG_TRINH_CHINH_TAC_DUONG_THANG_FORMULA"
+  ],
+  "fd4390d9-284c-5198-8d8d-bcc159c8a03c": [
+   "THE_TICH_KHOI_TU_DIEN"
+  ],
+  "fec6c129-8b45-5fb8-be29-57e11e7d683c": [
+   "BAI_TOAN_TOI_UU_HOA"
+  ],
+  "fff9ca56-1c8d-59f4-a64d-c9b2443dbf68": [
+   "DO_THI_HAM_SO"
+  ]
+ }
+}

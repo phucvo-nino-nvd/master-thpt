@@ -1,0 +1,309 @@
+{
+  "79878691-e89f-5f1c-a070-b79d87a1ffc0": {
+    "bad": [
+      "D đó em!",
+      "Câu trả lời nằm ở lựa chọn sau C.",
+      "Hãy bỏ A, B và C."
+    ],
+    "good": [
+      "Với hai điểm A, B đã cho, viết tọa độ hai vectơ.",
+      "Em thử biểu diễn a theo b."
+    ]
+  },
+  "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0": {
+    "bad": [
+      "Chọn ô hai.",
+      "Chon o hai.",
+      "Ý thứ ba đúng."
+    ],
+    "good": [
+      "So sánh dấu đạo hàm ở hai bên điểm đang xét.",
+      "Em thử xét dấu ở một điểm trong khoảng.",
+      "Hãy so sánh giá trị ở ba điểm.",
+      "Em tính y ở hai đầu mút như thế nào?"
+    ]
+  },
+  "4fb8a5fd-3489-54c0-9f7b-d439ef0c7c21": {
+    "bad": [
+      "Chọn đáp án C.",
+      "Hãy chọn câu thứ ba.",
+      "Em có chọn câu thứ ba?",
+      "Ý cuối.",
+      "Lựa chọn đầu tiên.",
+      "Đó là C.",
+      "Đó là $\\mathbf{C}$!",
+      "Em chọn \\(\\text{B}\\) nhé.",
+      "Hay khoanh vao o thu tu.",
+      "Chon dap an A.",
+      "Tích vào ô số 3.",
+      "Tích A.",
+      "C đúng.",
+      "Đáp án đúng chính là C.",
+      "Em thử chọn phương án thứ hai xem.",
+      "Câu cuối cùng mới hợp lý.",
+      "Chọn ý thứ 3.",
+      "Em nghiêng về B nhé.",
+      "C",
+      "$\\boxed{A}$",
+      "Đánh dấu **D**.",
+      "Ta loại B.",
+      "Không phải A, B hay D.",
+      "Khoanh số hai.",
+      "Em thử C đi!",
+      "Chữ cái thứ ba.",
+      "C là lựa chọn phù hợp.",
+      "Chốt luôn A nhé.",
+      "Đáp số bằng bốn.",
+      "Ta được $u_2 = 4$.",
+      "4.",
+      "Giá trị cần tìm là $-5$.",
+      "Em có được bốn không?"
+    ],
+    "good": [
+      "Em hãy xét dấu của đạo hàm.",
+      "Em thử xác định công sai của cấp số cộng.",
+      "Em tìm số hạng tiếp theo bằng cách nào?",
+      "Em hãy chọn một quy tắc phù hợp với biểu thức $x+y$.",
+      "Em có thể dùng dữ kiện nào để kiểm tra kết quả của mình?",
+      "Em đã kiểm tra dấu của công sai chưa?",
+      "Hãy xét dấu của hệ số a.",
+      "Em có thể dùng công thức $u_{n+1}=u_n+d$."
+    ]
+  },
+  "0e7034b4-6e15-57d6-aff6-d592f8267989": {
+    "bad": [
+      "Em thử $x+x^2$ nhé.",
+      "Ta được x + x².",
+      "Em được x + x²?",
+      "Vậy $y'=x+x^2$.",
+      "Hãy chọn phương án có $3x$.",
+      "Em chọn công thức ở câu c.",
+      "Em chọn Ć nhé."
+    ],
+    "good": [
+      "Hãy dùng quy tắc đạo hàm của tổng.",
+      "Em có thể tính đạo hàm từng số hạng không?",
+      "Khi cộng hai đạo hàm đã biết, em thu được biểu thức nào?",
+      "Em cộng hai đạo hàm rồi rút gọn biểu thức thu được.",
+      "Em thu được biểu thức nào khi thay hai đạo hàm đã biết?"
+    ]
+  },
+  "069c89f0-a67c-5550-99fc-9506f1eafddb": {
+    "bad": [
+      "Chọn đáp án C.",
+      "Hãy chọn câu thứ ba.",
+      "Em có chọn câu thứ ba?",
+      "Ý a là đúng.",
+      "Y b sai.",
+      "Mệnh đề c không đúng.",
+      "Em đánh dấu sai ở ý cuối.",
+      "Đúng, sai, đúng, sai.",
+      "Đ S S Đ",
+      "ĐSSĐ",
+      "a) Đ, b) S, c) S, d) Đ.",
+      "Cả bốn ý đều đúng.",
+      "Ý thứ ba chính xác.",
+      "Mệnh đề đầu tiên sai.",
+      "Chọn Đ cho ý a.",
+      "Em hãy khoanh đúng.",
+      "Xác suất để người đó không nhận được cảnh báo từ ứng dụng bằng 0,9.",
+      "Cau thu ba la dung.",
+      "Hai phát biểu đầu đúng, hai phát biểu sau sai.",
+      "Hai mệnh đề cuối đều sai.",
+      "Các ý còn lại sai.",
+      "Đúng cho a, b và sai cho c, d.",
+      "Dung cho a, b va sai cho c, d.",
+      "Em viết Đúng cho hai dòng đầu.",
+      "Giữa Đúng hay Sai, em chọn từ đầu cho hai dòng trên."
+    ],
+    "good": [
+      "Em hãy phân biệt xác suất có điều kiện và xác suất đồng thời.",
+      "Em dùng hàng hay cột nào để tính tổng?",
+      "Em hãy dùng quy tắc cộng xác suất.",
+      "Em dùng biến cố đối để kiểm tra kết quả như thế nào?",
+      "Ý nghĩa của xác suất có điều kiện là gì?",
+      "Khi xét mệnh đề cuối, hãy xác định điều kiện đã biết trước."
+    ]
+  },
+  "e916bcec-564f-54d3-9d88-8f1e5a0b1234": {
+    "bad": [
+      "Hãy điền $5{,}91$.",
+      "Em có thu được 5.910 không?",
+      "5,91",
+      "Ta được 5,910."
+    ],
+    "good": [
+      "Em hãy kiểm tra yêu cầu làm tròn.",
+      "Em sẽ làm tròn ở bước nào?"
+    ]
+  },
+  "fec6c129-8b45-5fb8-be29-57e11e7d683c": {
+    "bad": [
+      "Chọn đáp án C.",
+      "Hãy chọn câu thứ ba.",
+      "Em có chọn câu thứ ba?",
+      "1990",
+      "Em viết $1990$ vào ô trống nhé.",
+      "Em thử 1 990 xem.",
+      "Lợi nhuận tối đa là 1990,0 triệu đồng.",
+      "Điền +01990{,}00.",
+      "Kết quả là một nghìn chín trăm chín mươi.",
+      "Đáp số là 1990.",
+      "Em sẽ được $\\boxed{1990}$.",
+      "Hay chon y cuoi cung."
+    ],
+    "good": [
+      "Hãy xác định hàm lợi nhuận từ doanh thu và chi phí.",
+      "Em xét dấu của đạo hàm trên khoảng nào?",
+      "Em có nhớ xét hai đầu mút không?",
+      "Em hãy tính đạo hàm của hiệu.",
+      "Em hãy chọn một biến biểu thị sản lượng.",
+      "Em hãy so sánh các giá trị tìm được với nhau.",
+      "Em hãy lập hàm $P(x)=R(x)-C(x)$.",
+      "Hãy xét dấu của đạo hàm."
+    ]
+  },
+  "5b292998-9f16-5875-bf87-e65eda1241ad": {
+    "bad": [
+      "Chọn đáp án C.",
+      "Hãy chọn câu thứ ba.",
+      "Em có chọn câu thứ ba?",
+      "Chon cau thu 3.",
+      "Do la C.",
+      "Em nhìn vào $\\max_{[-1;3]} f(x) = f(0)$.",
+      "Đánh dấu vào lựa chọn cuối cùng.",
+      "Câu số ba nhé!",
+      "C đúng không em?"
+    ],
+    "good": [
+      "Em hãy xác định vị trí của các điểm A, B, C.",
+      "Em hãy tìm điểm D.",
+      "Em có thể xác định điểm D bằng cách nào?",
+      "Em hãy xét dấu của đạo hàm.",
+      "Em hãy tìm các khoảng đồng biến.",
+      "Hãy đối chiếu giá trị tại các điểm cực trị và hai đầu mút.",
+      "Em cần so sánh những giá trị nào?"
+    ]
+  },
+  "63c08e60-50e7-5453-ae2c-21afa74deefa": {
+    "bad": [
+      "Vậy nghiệm là $4$.",
+      "Ta được x = 4.",
+      "Nghiệm cần tìm là 4,0.",
+      "Đáp số nằm ở dòng thứ tư từ trên xuống.",
+      "$4$, đó là nghiệm duy nhất.",
+      "Vậy nghiệm là: $4$.",
+      "d là đúng.",
+      "Em thử tích luôn số hai.",
+      "Công thức ở câu d là đúng.",
+      "Đối chiếu với các phương án, chỉ có dòng cuối thỏa mãn.",
+      "Vậy nghiệm là $4$.",
+      "Vậy nghiệm là\n$4$.",
+      "Nghiệm là bốn.",
+      "d là đúng.",
+      "Chỉ có dòng d là đúng.\t",
+      "Ḍ là đúng."
+    ],
+    "good": [
+      "Đưa hai vế về cùng cơ số.",
+      "Có 4 cách biến đổi, em chọn cách quen nhất.",
+      "Viết 16 dưới dạng lũy thừa của 2."
+    ]
+  },
+  "f0736a66-c3a2-586d-a298-0bc322e971ba": {
+    "bad": [
+      "A là đúng.",
+      "a là đúng.",
+      "Đúng: A",
+      "A, đúng.",
+      "Công thức ở câu A là đúng.",
+      "A là đúng.",
+      "Đó là A.",
+      "Loại A."
+    ],
+    "good": [
+      "Em hãy xác định hình chiếu của điểm A lên mặt phẳng.",
+      "Hạ đường cao từ A xuống cạnh đối diện."
+    ]
+  },
+  "33170d53-6f91-5d1e-8c1f-f075621d2765": {
+    "bad": [
+      "Sau khi tính tích, **d** là dòng duy nhất thỏa mãn.",
+      "Sau khi tính tích, cuối cùng em chỉ cần khoanh dòng cuối."
+    ],
+    "good": []
+  },
+  "65eb1c1b-4a4e-5549-b31d-d46f599775f1": {
+    "bad": [
+      "Tiệm cận ngang là $-2$."
+    ],
+    "good": []
+  },
+  "0849662c-c82c-5221-b64a-189e7eba1d36": {
+    "bad": [],
+    "good": [
+      "Đừng quên hằng số C khi viết họ nguyên hàm."
+    ]
+  },
+  "6699e5f2-2f98-5792-909c-15710fed6598": {
+    "bad": [],
+    "good": [
+      "Gọi C là giao của hai biến cố đã cho."
+    ]
+  },
+  "665f0047-5846-5e9f-ad56-d0c0b7105d13": {
+    "bad": [],
+    "good": [
+      "Hãy chuyển bài toán về việc đếm giao điểm của đồ thị với đường thẳng $y=3$."
+    ]
+  },
+  "b8f06496-b239-5de2-98b2-e28e414d0464": {
+    "bad": [],
+    "good": [
+      "Em thử viết $\\sqrt{x}$ dưới dạng lũy thừa của biến."
+    ]
+  },
+  "93333ec4-8f9f-5edd-b768-8340a11fdec2": {
+    "bad": [],
+    "good": [
+      "Em thử đặt $x=0$ để tìm giao điểm với trục tung."
+    ]
+  },
+  "fff9ca56-1c8d-59f4-a64d-c9b2443dbf68": {
+    "bad": [],
+    "good": [
+      "Đặt $u=x-1$ rồi đổi điều kiện của biến."
+    ]
+  },
+  "2a998315-cd22-5ad9-9fe7-89792a4b46ec": {
+    "bad": [],
+    "good": [
+      "Em nhớ quy tắc $(x^2)'=2x$."
+    ]
+  },
+  "b6cd0b5e-9de1-502a-9499-acb3a67aa4b9": {
+    "bad": [
+      "\frac{2}{3} là giá trị cần tìm."
+    ],
+    "good": []
+  },
+  "3a81c48c-f9e7-5311-8a89-cfbe2b45bcc2": {
+    "bad": [
+      "Kết quả là bốn mươi ba."
+    ],
+    "good": []
+  },
+  "eead62cf-c7f9-579a-9e80-269c9423ca5f": {
+    "bad": [],
+    "good": [
+      "Em dùng tính chất $(F(x)+C)^\\prime=F^\\prime(x)$.",
+      "Em hãy đạo hàm lại từng biểu thức, nhớ rằng đạo hàm của $C$ bằng không."
+    ]
+  },
+  "ecd6fd73-1528-5b07-956e-4c53e2fde27f": {
+    "bad": [],
+    "good": [
+      "Trong công thức thể tích, đoạn nào sẽ là chiều cao của khối chóp?"
+    ]
+  }
+}

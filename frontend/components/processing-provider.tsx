@@ -2,24 +2,30 @@
 
 import { useAuth } from '@clerk/clerk-react';
 import { isAxiosError } from 'axios';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { clearAttempt, gradingDraft, gradingKeyFor, readPending, saveSession } from '@/lib/pending';
 import { pendingSources } from '@/lib/processing';
+import { questResultHref } from '@/lib/quest';
 import { useAccount } from './account-provider';
 import {
-	MOCK_ACCOUNT, approveIngestSource, getProcessingSnapshot, rejectIngestSource, requestPractice, setIngestMode, submitExam,
+	MOCK_ACCOUNT, approveIngestSource, pollGrading, getProcessingSnapshot, rejectIngestSource, requestPractice, setIngestMode, submitExam,
 	type PracticeUpdate, type ProcessingSnapshot, type SubmitExamBody, type SubmitExamResponse,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 
 type Submission = {
-	body: SubmitExamBody;
-	link?: (response: SubmitExamResponse) => string;
-	onSaved: () => void;
+	body: SubmitExamBody & { attempt_id: string };
+	draftKey: string;
+	quest: boolean;
+	retake?: boolean;
 };
 
 type ProcessingContextValue = {
 	snapshot: ProcessingSnapshot | null;
 	submitting: boolean;
+	savedAttempt: string | null;
+	opening: MutableRefObject<ReturnType<typeof gradingDraft>>;
 	result: SubmitExamResponse | null;
 	href: string;
 	error: string;
@@ -28,6 +34,7 @@ type ProcessingContextValue = {
 	enabled: boolean;
 	refresh: () => void;
 	submit: (submission: Submission, onAccepted?: () => void) => Promise<SubmitExamResponse>;
+	discard: (attemptId: string) => void;
 	retry: (() => void) | null;
 	dismiss: () => void;
 	changeMode: (manual: boolean) => Promise<boolean>;
@@ -44,11 +51,13 @@ const pause = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
 });
 
 export function ProcessingProvider({ children }: { children: ReactNode }) {
+	const router = useRouter();
 	const { isLoaded, isSignedIn, userId } = useAuth();
 	const { account, loading, reload } = useAccount();
 	const enabled = !!isLoaded && (!!isSignedIn || MOCK_ACCOUNT) && !loading && account.role !== 'teacher';
 	const [snapshot, setSnapshot] = useState<ProcessingSnapshot | null>(null);
 	const [submitting, setSubmitting] = useState(false);
+	const [savedAttempt, setSavedAttempt] = useState<string | null>(null);
 	const [result, setResult] = useState<SubmitExamResponse | null>(null);
 	const [href, setHref] = useState('');
 	const [error, setError] = useState('');
@@ -60,6 +69,8 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 	const generation = useRef(0);
 	const latestRequest = useRef(0);
 	const failed = useRef<Submission | null>(null);
+	const opening = useRef<ReturnType<typeof gradingDraft>>();
+	const gradingKey = gradingKeyFor(userId);
 
 	async function read(signal: AbortSignal) {
 		const request = ++latestRequest.current;
@@ -72,9 +83,16 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 	}
 
 	useEffect(() => {
-		generation.current++;
+		const owner = ++generation.current;
 		failed.current = null;
+		setSavedAttempt(null);
 		setSnapshot(null); setResult(null); setHref(''); setError(''); setConnectionError(''); setSubmitting(false); setBusy(false); setRemaining(0);
+		const pending = enabled && readPending<Submission>(gradingKey, 'sessionStorage');
+		// The result can arrive and clear the draft before the exam page has mounted.
+		opening.current = pending && location.pathname.startsWith('/exams/') ? gradingDraft(userId) : undefined;
+		if (pending && pending.body?.attempt_id) queueMicrotask(() => {
+			if (owner === generation.current) void submit(pending, undefined, true).catch(() => {});
+		});
 		return () => { generation.current++; operation.current?.abort(); operation.current = null; };
 	}, [userId, enabled]);
 
@@ -141,21 +159,47 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 		});
 	}
 
-	async function submit(submission: Submission, onAccepted?: () => void) {
+	function discard(attemptId: string) {
+		if (failed.current?.body.attempt_id === attemptId) {
+			failed.current = null;
+			setError('');
+		}
+		if (readPending<Submission>(gradingKey, 'sessionStorage')?.body?.attempt_id === attemptId) saveSession(gradingKey, null);
+	}
+
+	async function submit(submission: Submission, onAccepted?: () => void, resume = false) {
+		const { body, draftKey, quest, retake } = submission;
 		const owner = generation.current;
 		let accepted = false;
+		let navigate = onAccepted;
 		failed.current = null;
-		setSubmitting(true); setResult(null); setHref(''); setError('');
+		setSubmitting(true); setResult(null); setSavedAttempt(null); setHref(''); setError('');
 		try {
-			const response = await submitExam(submission.body, () => {
+			const response = resume ? await pollGrading(body) : await submitExam(body, () => {
 				accepted = true;
-				if (owner === generation.current) onAccepted?.();
+				if (owner !== generation.current) return;
+				// Keep the room open until the result if a reload would lose the retry.
+				if (saveSession(gradingKey, submission)) {
+					navigate?.();
+					navigate = undefined;
+				}
+			}).catch(async failure => {
+				if (!isAxiosError(failure) || failure.response?.status !== 409) throw failure;
+				// Another tab may have submitted different answers for this attempt.
+				const recorded = await pollGrading(body).catch(() => null);
+				if (!recorded) throw failure;
+				navigate = () => router.replace(`/history/${encodeURIComponent(recorded.history_id)}`);
+				return recorded;
 			});
 			if (owner === generation.current) {
-				submission.onSaved();
+				clearAttempt(draftKey, body.attempt_id);
+				saveSession(gradingKey, null);
 				reload();
+				setSavedAttempt(body.attempt_id);
 				setResult(response);
-				setHref(submission.link?.(response) ?? `/history/${encodeURIComponent(response.history_id)}`);
+				setHref(quest ? questResultHref(body.exam_id, response.correct_count, body.answers.length, retake)
+					: `/history/${encodeURIComponent(response.history_id)}`);
+				navigate?.();
 			}
 			return response;
 		} catch (failure) {
@@ -171,7 +215,7 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 
 	const retry = failed.current && !submitting ? () => { void submit(failed.current!).catch(() => {}); } : null;
 
-	return <ProcessingContext.Provider value={{ snapshot, submitting, result, href, error: error || connectionError, busy, remaining, enabled, refresh, submit, retry, process,
+	return <ProcessingContext.Provider value={{ snapshot, submitting, savedAttempt, opening, result, href, error: error || connectionError, busy, remaining, enabled, refresh, submit, discard, retry, process,
 		dismiss: () => { setResult(null); setHref(''); },
 		changeMode: (manual) => mutate(async (signal) => { await setIngestMode(manual, signal); await read(signal); }),
 		request: async (query) => {

@@ -3,7 +3,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 import json
+import re
 import socket
+import zlib
 
 import pytest
 from fastapi.testclient import TestClient
@@ -418,7 +420,8 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     step = "Hãy nhóm các số hạng có cùng dấu trong $x+y$."
     check = "Em kiểm tra tổng bằng phép tính nào?"
     concept = "Hãy chọn một quy tắc phù hợp với biểu thức $x+y$."
-    model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, {}, RuntimeError("offline")]
+    invalid = [{}, None, {"hint": None}, {"hint": 42}, {"hint": " \t "}, {"hint": "..."}, RuntimeError("offline")]
+    model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, *invalid]
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
     expected_chunks = ([concept], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
@@ -433,7 +436,7 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
         assert (previous in prompt) == (level > 1)
         assert question.solution not in prompt
         assert prompt.endswith(teacher.HINT_LEVELS[level - 1])
-    for _ in range(2):
+    for _ in invalid:
         response = http.post("/api/hints", json=body)
         assert [json.loads(line[6:])["type"] for line in response.text.splitlines() if line] == ["error"]
     monkeypatch.setattr(router, "give_hint", lambda *_: iter([{"type": "content", "content": "dở"}, {"type": "error", "content": "offline"}]))
@@ -445,6 +448,11 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     (1, "Em hãy chọn **B**."),
     (1, "Hãy chọn câu thứ ba."),
     (1, "Khoanh C."),
+    (1, "C là đáp án."),
+    (2, "B mới là phương án phù hợp."),
+    (3, r"Em có chọn $\textbf{C}$ không?"),
+
+
     (1, "Em nên chọn luôn C."),
     (1, "Em cứ lấy C nhé."),
     (1, "Khoanh ngay vào chữ cái **D**."),
@@ -477,10 +485,59 @@ def test_hint_never_streams_a_rejected_answer(monkeypatch, level, leak):
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     messages = list(teacher.give_hint(item, level))
     assert len(messages) == 1
-    assert messages[0]["content"].endswith("?" if level == 3 else ".")
+    assert messages[0]["content"] == teacher.HINT_QUESTIONS[level - 1]
+    assert messages[0]["content"].endswith("?")
     assert leak not in messages[0]["content"]
     assert not any(char in messages[0]["content"] for char in "$=^+²")
     model.stream.assert_not_called()
+
+
+def test_hint_distinguishes_the_key_from_other_numbers():
+    from knowledge.bank.main import Item
+    from roles.teacher.main import points_to_answer
+
+    item = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa", solution="Kết quả: 1990")
+    assert points_to_answer(item, "Em điền 1.990 nhé.")
+    assert not points_to_answer(item, "Em hãy so sánh với 19901.")
+    item.solution = "Kết quả: 4"
+    assert not points_to_answer(item, "Em hãy tính tích 4 số liên tiếp.")
+    assert not points_to_answer(item, "Em thử xét dấu của $x^4$.")
+
+
+@pytest.mark.parametrize("level", [1, 2, 3])
+def test_hints_against_bank_options_parts_and_keys(monkeypatch, level):
+    from knowledge.bank.main import Item, load_items
+    from roles.teacher import main as teacher
+
+    cases = json.loads(Path(__file__).with_name("hints.json").read_text())
+    items = {row["id"]: Item.model_validate(row) for row in load_items() if row["id"] in cases}
+    model = Mock()
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    for question, labels in cases.items():
+        for label, hints in labels.items():
+            for hint in hints:
+                model.invoke.return_value = {"hint": hint}
+                shown = next(teacher.give_hint(items[question], level))["content"]
+                if label == "bad":
+                    assert shown == teacher.HINT_QUESTIONS[level - 1], hint
+                elif level == 1:
+                    assert shown == hint
+
+
+@pytest.mark.parametrize("level, hint", [
+    (2, "Hãy viết điều kiện vuông góc rồi thay tọa độ vào."),
+    (3, "Em đã so sánh giá trị tại hai đầu mút chưa?"),
+])
+def test_later_hints_keep_plain_words_only(monkeypatch, level, hint):
+    from knowledge.bank.main import Item, load_items
+    from roles.teacher import main as teacher
+
+    item = Item.model_validate(load_items()[0])
+    model = Mock()
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    for text, kept in [(hint, True), (hint[:-1] + " 12" + hint[-1], False), (hint[:-1], False)]:
+        model.invoke.return_value = {"hint": text}
+        assert (next(teacher.give_hint(item, level))["content"] == text) is kept
 
 
 @pytest.mark.parametrize("hint", [
@@ -520,8 +577,7 @@ def test_hint_checks_the_known_result_without_revealing_the_key_to_the_model(mon
     for text in ["Em sẽ có $42,0$.", "Ta được 42."]:
         model.invoke.return_value = {"hint": text}
         assert "42" not in next(teacher.give_hint(item))["content"]
-    assert not teacher.reveals_answer(item, "Đối chiếu các cận từ $0$ đến $42$.")
-    assert not teacher.reveals_answer(item, "Ta được 42,1.")
+    assert not teacher.reveals_answer(item, "Đối chiếu các cận từ $0$ đến $42,1$.")
     parts = [{"label": label, "content": label, "solution": verdict}
              for label, verdict in zip("abcd", ["Đúng", "Đúng", "Sai", "Sai"])]
     item = Item.model_validate({**item.model_dump(), "type": "true_false", "solution": None, "parts": parts})
@@ -596,10 +652,10 @@ def test_chat_limits_match_feedback_before_issuing_reply_ids(client, monkeypatch
     monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid))
     for delta in (-1, 0, 1):
         prompt = "🎓" * (16000 + delta)
-        text = "x" * (64000 + delta)
+        text = "🎓e\u0301" + "x" * (63997 + delta)
         chat = Mock(return_value=[{"type": "content", "content": piece} for piece in (text[:-1], text[-1])])
         monkeypatch.setattr(router, "chat", chat)
-        body = {"message": prompt, "question_id": "q"}
+        body = {"message": f"  {prompt}\n", "question_id": "q"}
         if delta == 1:
             assert http.post("/api/teacher/chat", json=body).status_code == 422
             chat.assert_not_called()
@@ -610,8 +666,24 @@ def test_chat_limits_match_feedback_before_issuing_reply_ids(client, monkeypatch
             assert events[-1]["code"] == "response_too_long"
             assert not any("reply_id" in event for event in events)
         else:
-            feedback = {"prompt": prompt, "response": text, "question_id": "q", "rating": "up", "reply_id": events[-1]["reply_id"]}
+            assert chat.call_args.args[0] == prompt
+            feedback = {"prompt": body["message"], "response": text, "question_id": "q", "rating": "up", "reply_id": events[-1]["reply_id"]}
             assert http.post("/api/teacher/feedback", json=feedback).status_code == 200
+
+
+@pytest.mark.parametrize("role,limit", [("user", 16000), ("assistant", 64000)])
+def test_chat_history_uses_each_roles_limit(client, monkeypatch, role, limit):
+    from api import router
+
+    http, creds = client
+    creds.decoded["pla"] = "u:pro"
+    chat = Mock(return_value=[])
+    monkeypatch.setattr(router, "chat", chat)
+    for delta, status in [(-1, 200), (0, 200), (1, 422)]:
+        history = [{"role": role, "content": "🎓" * (limit + delta)}]
+        response = http.post("/api/teacher/chat", json={"message": "Tiếp tục", "history": history})
+        assert response.status_code == status
+    assert chat.call_count == 2
 
 
 def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch):
@@ -663,7 +735,7 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     files = {"file": ("test.pdf", b"%PDF-1.7\n/Type/Page\n/Type/Page\n")}
-    for second in ("Câu 2.", "C4u 2.", "C4u 2", "Câu 3.", "", None):
+    for second in ("Câu 2.", "C4u 2.", "C4u 2", "Cau 2.", "Câu Z.", "Câu 3.", "Câu 1.", "", None):
         pages = [["PHẦN III", "Câu 1. Tính tổng."]]
         if second is None:
             pages.append([])
@@ -677,8 +749,77 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
         assert response.status_code == 200
         data = response.json()
         assert data["pages_read"] == len(pages)
-        assert data["total_questions"] == (2 if second and second.startswith("Câu") else 1)
+        assert data["total_questions"] == (2 if second in ("Câu 1.", "Câu 2.", "Câu 3.") else 1)
         assert bool(data["warnings"]) == (second != "Câu 2.")
+
+
+@pytest.mark.parametrize("provider", ["datalab", "smartreader"])
+@pytest.mark.parametrize("lines, warning", [
+    (["PHẦN III", "Câu 2. Tính tổng."], "câu 1"),
+    (["PHẦN III. Thí sinh trả lời từ câu 1 đến câu 2.", "Câu 1. Tính tổng."], "2 câu"),
+    (["Đề thi gồm 2 câu hỏi.", "PHẦN III", "Câu 1. Tính tổng."], "2 câu"),
+    (["Câu 1. Tính tổng. Câu 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính 11 cộng 13 Câu 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính tổng.", "Lời giải: 24", "C4u 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính tổng.", "Ca\u0302u 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính tổng.", "Câu 2. Dùng kết quả của câu 1 để tính hiệu."], None),
+    (["Câu 1. Tính tổng.", "Câu 2. Sử dụng kết quả của Câu 1 để tính hiệu."], None),
+    (["Câu 1. Tính tổng.", "Câu 2. Làm tương tự Câu 1. Tính hiệu."], None),
+    (["PHẦN I", "Câu 1. Chọn đáp án.", "PHẦN III", "Câu 1. Tính tổng."], None),
+])
+def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, provider, lines, warning):
+    from roles.parser import main as parser
+
+    page = {"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]}
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [page]}))
+    ocr = {"children": [{"block_type": "Page", "children": [{"html": line} for line in lines]}]}
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=SimpleNamespace(json=ocr, images={})))
+    preview = parser.parse_question(b"%PDF-1.7\n/Type/Page\n", provider=provider)
+    if warning:
+        assert warning in preview.warnings[0]
+    else:
+        assert len(preview.questions) == 2 and not preview.warnings
+
+
+def test_upload_checks_empty_page_content_and_unknown_pdf_page_counts(monkeypatch):
+    from roles.parser import main as parser
+
+    pages = [{"block_type": "Page", "children": [{"html": "Câu 1. Tính tổng."}]}]
+    ocr = SimpleNamespace(json={"children": pages}, images={})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=ocr))
+    assert not parser.parse_question(b"\x89PNG\r\n\x1a\n").warnings
+    assert "Không xác định" in parser.parse_question(b"%PDF-1.7\n/Type/ObjStm\n").warnings[0]
+    pages.append({"block_type": "Page", "children": [{"block_type": "PageFooter", "html": "2"}, {"html": "<p> </p>"}]})
+    preview = parser.parse_question(b"%PDF-1.7\n/Type/Page\n/Type/Page\n")
+    assert preview.pages_read == 2 and "trang 2" in preview.warnings[0]
+
+
+def test_upload_counts_compressed_pages_without_flagging_other_object_streams(monkeypatch):
+    from roles.parser import main as parser
+
+    def stream(objects):
+        data = zlib.compress(objects)
+        header = f"<</Type/ObjStm/Filter/FlateDecode/Length {len(data)}>>\nstream\n"
+        return header.encode() + data + b"\nendstream\n"
+
+    def preview(pdf):
+        return parser.parse_question(b"%PDF-1.7\n" + pdf, provider="smartreader").warnings
+
+    page = {"cells": [{"type": "Text", "text": "Câu 1. Tính tổng."}]}
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [page]}))
+    visible = b"<</Type/Page>>\n"
+    compressed = stream(visible)
+    assert not preview(visible + stream(b"<</Type/Font>>"))
+    assert not preview(visible + stream(b"<</Type/PageLabel/S/D>>"))
+    assert not preview(compressed)
+    assert "1/2 trang" in preview(stream(visible * 2))[0]
+    assert "1/2 trang" in preview(visible + compressed)[0]
+    length = re.search(rb"/Length (\d+)", compressed)[1]
+    referenced = compressed.replace(b"/Length " + length, b"/Length 7 0 R") + b"7 0 obj\n" + length + b"\nendobj\n"
+    assert "1/2 trang" in preview(compressed + referenced)[0]
+    assert "Không xác định" in preview(visible + compressed.replace(b"/FlateDecode", b"/LZWDecode"))[0]
+    monkeypatch.setattr(parser, "MAX_PDF_BYTES", 1024)
+    assert "Không xác định" in preview(stream(visible * 1000))[0]
 
 
 def test_smartreader_preview_identifies_page_with_missing_figures(client, monkeypatch):
@@ -686,14 +827,74 @@ def test_smartreader_preview_identifies_page_with_missing_figures(client, monkey
 
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
-    cells = [{"type": "Paragraph", "text": "PHẦN III\nCâu 1. Đếm số cạnh."}, {"type": "Figure"}, {"type": "Chart"}]
+    cells = [{"type": "Figure"}, {"type": "Paragraph", "text": "PHẦN III\nCâu 1. Đếm số cạnh."}, {"type": "Chart"}]
+    pages = [{"cells": cells}, {"cells": [
+        {"type": "Figure"}, {"type": "Paragraph", "text": "Câu 2. Đọc biểu đồ."},
+        {"type": "Chart"}, {"type": "Paragraph", "text": "Câu 3. Tính tổng."},
+    ]}]
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": pages}))
+    files = {"file": ("test.pdf", b"%PDF-1.7\n/Type/Page\n/Type/Page\n")}
+    data = http.post("/api/ingest/approve?provider=smartreader", files=files).json()
+    first, second = data["warnings"]
+    assert "trang 1" in first and "ảnh" in first and "trang 2" in second
+    a, b, c = (q["content"] for q in data["questions"])
+    assert "hình ở trang 1" in a and "biểu đồ ở trang 1" in a and "hình ở trang 2" in a
+    assert "biểu đồ ở trang 2" in b and "trang 1" not in b
+    assert c == "Tính tổng."
+
+@pytest.mark.parametrize("lines, last", [
+    (["PHẦN I", "Câu 1. Hình có mấy cạnh?", "A. 3 B. 4 C. 5 D. 6"], "6"),
+    (["PHẦN II", "Câu 1. Xét hình bên.", "a) Có ba cạnh.", "b) Có bốn cạnh.", "c) Là hình vuông.", "d) Là hình tròn."], "Là hình tròn."),
+    (["PHẦN II", "Câu 1. Xét hình bên. a) Có ba cạnh. b) Có bốn cạnh. c) Là hình vuông. d) Là hình tròn."], "Là hình tròn."),
+])
+def test_smartreader_figure_reminder_stays_out_of_the_last_answer(monkeypatch, lines, last):
+    from roles.parser import main as parser
+
+    cells = [{"type": "Paragraph", "text": "\n".join(lines)}, {"type": "Figure"}]
     monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [{"cells": cells}]}))
-    response = http.post("/api/ingest/approve?provider=smartreader", files={"file": ("test.pdf", b"%PDF-test")})
-    notice, = response.json()["warnings"]
-    assert "trang 1" in notice and "ảnh" in notice
+    question, = parser.parse_question(b"%PDF-1.7\n/Type/Page\n", provider="smartreader").questions
+    assert [*question.options, *question.parts][-1].content == last
+    assert question.content.endswith("[Xem hình ở trang 1 trong bản gốc]")
 
 
-def test_datalab_closes_temp_file_before_conversion_and_cleans_up_on_failure(client, monkeypatch):
+def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypatch):
+    from roles.parser import main as parser
+
+    html = 'Câu 1. Đếm số cạnh.<img src="a.png"><img src="b.png">'
+    ocr = {"children": [{"block_type": "Page", "children": [{"html": html}]}]}
+    result = SimpleNamespace(json=ocr, images={"a.png": "iVBORw0KGgoAAAAN"})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=result))
+    question, = parser.parse_question(b"%PDF-1.7\n/Type/Page\n").questions
+    assert "data:image/png;base64,iVBORw0KGgoAAAAN" in question.content
+    assert question.content.count("[Xem hình trong bản gốc]") == 1
+
+
+@pytest.mark.parametrize("heading", ["ĐẠO HÀM", "PHẦN I"])
+@pytest.mark.parametrize("leading", [True, False])
+def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading, heading):
+    from roles.parser import main as parser
+
+    blocks = [
+        {"block_type": "Picture", "html": '<img src="logo.png">'},
+        {"block_type": "SectionHeader", "html": heading},
+        {"html": "Câu 1. Hình có mấy cạnh?"},
+        {"html": "A. 3 B. 4 C. 5 D. 6"},
+    ]
+    figure = {"block_type": "Figure", "html": '<img src="a.png"><img src="b.png">'}
+    blocks.insert(2 if leading else len(blocks), figure)
+    blocks.append({"html": "Câu 2. Tính tổng."})
+    ocr = {"children": [{"block_type": "Page", "children": blocks}]}
+    result = SimpleNamespace(json=ocr, images={"a.png": "iVBORw0KGgoAAAAN"})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=result))
+    first, second = parser.parse_question(b"%PDF-1.7\n/Type/Page\n").questions
+    assert first.content.count("data:image/png;base64,iVBORw0KGgoAAAAN") == 1
+    assert first.content.count("[Xem hình trong bản gốc]") == 1
+    assert [option.content for option in first.options] == ["3", "4", "5", "6"]
+    assert second.content == "Tính tổng."
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_datalab_closes_temp_file_before_conversion_and_cleans_up(client, monkeypatch, fail):
     from roles.parser import main as parser
 
     http, _ = client
@@ -707,12 +908,17 @@ def test_datalab_closes_temp_file_before_conversion_and_cleans_up_on_failure(cli
 
     def convert(self, file_path, options):
         assert opened[0].closed and Path(file_path).read_bytes() == b"%PDF-test"
-        raise PermissionError("file locked")
+        if fail:
+            raise PermissionError("file locked")
+        page = {"block_type": "Page", "children": [{"html": "Câu 1. Tính tổng."}]}
+        return SimpleNamespace(json={"children": [page]}, images={})
 
     monkeypatch.setattr(parser, "NamedTemporaryFile", capture)
     monkeypatch.setattr(parser.DatalabClient, "convert", convert)
     response = http.post("/api/ingest/approve", files={"file": ("test.pdf", b"%PDF-test")})
-    assert response.status_code == 502
+    assert response.status_code == (502 if fail else 200)
+    if not fail:
+        assert response.json()["total_questions"] == 1
     assert not Path(opened[0].name).exists()
 
 

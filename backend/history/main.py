@@ -13,7 +13,7 @@ import re
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
 from common.schema import Evaluation
-from knowledge.bank.main import Item, load_items
+from knowledge.bank.main import Item, bank_rows
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
 from roles.teacher.schema import ChatFeedback
 from .db import get_connection, init_db
@@ -54,7 +54,7 @@ def legacy_maximums(rows: list[Row]) -> dict[str, float]:
         return {}
     return {
         item["id"]: maximum_score(Item.model_validate(item))
-        for item in load_items()
+        for item in bank_rows()
         if item["id"] in ids and item.get("type") in MAX_POINTS
     }
 
@@ -72,7 +72,8 @@ def item_of(row: Row, legacy: dict[str, float]) -> HistoryItem:
         correct_count=row["correct_count"],
         total_questions=row["total_questions"],
         duration_seconds=row["duration_seconds"],
-        created_at=row["created_at"],
+        # SQLite stores UTC without a suffix, which browsers would read as local time.
+        created_at=row["created_at"].replace(" ", "T") + "Z",
     )
 
 
@@ -97,18 +98,21 @@ def start_history(
     user_id: str | None = None,
     history_id: str | None = None,
     answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
+    outcome: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryCreated:
-    init_db()
+    if connection is None:
+        init_db()
 
     history_id = history_id or str(uuid4())
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO history (id, user_id, exam_id, mode, duration_seconds)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO history (id, user_id, exam_id, mode, duration_seconds, outcome)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (history_id, user_id or "", exam_id, mode, duration_seconds),
+            (history_id, user_id or "", exam_id, mode, duration_seconds, outcome),
         )
         for question_id, answer, evaluation, maximum in answers:
             save_answer(history_id, question_id, answer, evaluation, max_score=maximum, connection=conn)
@@ -187,10 +191,12 @@ def get_history(
     history_id: str,
     *,
     user_id: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryDetail | None:
-    init_db()
+    if connection is None:
+        init_db()
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         query = SUMMARY_SQL + "WHERE history.id = ? GROUP BY history.id"
         params: tuple[str, ...] = (history_id,)
         if user_id:
@@ -233,6 +239,19 @@ def attempted_exam_ids(*, user_id: str | None = None) -> set[str]:
     return {row["exam_id"] for row in rows}
 
 
+def attempted_question_ids(*, user_id: str) -> set[str]:
+    """A fresh exercise excludes incorrect and older attempts too."""
+    init_db()
+    with get_connection() as conn:
+        rows = conn.execute(
+            """SELECT DISTINCT question_id FROM history_question
+               JOIN history ON history.id = history_question.history_id
+               WHERE history.user_id = ?""",
+            (user_id,),
+        )
+        return {row["question_id"] for row in rows}
+
+
 def solved_question_ids(*, user_id: str | None = None) -> set[str]:
     init_db()
 
@@ -262,6 +281,7 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
                 history.id,
                 history.mode,
                 history.exam_id,
+                history.outcome,
                 history_question.question_id,
                 history_question.correct,
                 history_question.answered_at
@@ -280,7 +300,7 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
     for row in rows:
         run = runs.setdefault(
             row["id"],
-            {"mode": row["mode"], "exam_id": row["exam_id"], "answers": []},
+            {"mode": row["mode"], "exam_id": row["exam_id"], "outcome": row["outcome"], "answers": []},
         )
 
         if row["question_id"] is not None:
@@ -415,10 +435,12 @@ def get_answer(
     question_id: str,
     *,
     user_id: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryQuestion | None:
-    init_db()
+    if connection is None:
+        init_db()
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         query = """
             SELECT question_id, student_answer, correct, part_correct, score, feedback
             FROM history_question

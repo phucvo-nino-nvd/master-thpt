@@ -1,4 +1,5 @@
-import axios, { AxiosAdapter } from 'axios';
+import axios, { type AxiosAdapter } from 'axios';
+import { getApiErrorMessage, RESPONSE_TOO_LONG } from './error-message.ts';
 
 export const MOCK_ACCOUNT = process.env.MOCK_ACCOUNT?.toLowerCase() === 'true';
 
@@ -14,7 +15,6 @@ export type ExamQuestion = {
 	parts: { label: string; content: string; solution?: string }[];
 	images: { url: string; alt?: string | null }[];
 	answer: string | boolean[];
-	station?: string;
 };
 
 export type ReviewFocus = { knowledge: string | null; reason: string | null; seconds_per_question: number };
@@ -222,16 +222,40 @@ export const startPath = () => post<Quest>('/quest/start');
 export const resetQuest = () => post<Quest>('/quest/reset');
 
 export async function submitExam(body: SubmitExamBody, onAccepted?: () => void) {
-	let status = (await api.post<GradingStatus>('/exams/submit', body)).data;
+	const status = (await api.post<GradingStatus>('/exams/submit', body)).data;
 	if (status.exam_id || status.result) onAccepted?.();
-	while (status.exam_id) {
-		await new Promise((resolve) => setTimeout(resolve, 2000));
-		status = (await api.get<GradingStatus>('/exams/grading-status', {
-			params: { attempt_id: body.attempt_id }, timeout: 10000,
-		})).data;
+	return pollGrading(body, status);
+}
+
+const gradingStatus = (attempt_id?: string, signal?: AbortSignal) =>
+	api.get<GradingStatus>('/exams/grading-status', { params: { attempt_id }, signal, timeout: 10000 }).then(response => response.data);
+
+export async function pollGrading(body: SubmitExamBody, status?: GradingStatus) {
+	while (!status || status.exam_id) {
+		if (status) await new Promise((resolve) => setTimeout(resolve, 2000));
+		status = await gradingStatus(body.attempt_id);
 	}
 	if (status.result?.exam_id !== body.exam_id) throw new Error(status.error || 'Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.');
 	return status.result;
+}
+
+export async function recoverCheck(examId: string, historyId: string, questionId: string, signal: AbortSignal, limit = 60000) {
+	// One deadline covers every request and pause, so a silent server cannot keep the room busy.
+	const deadline = AbortSignal.any([signal, AbortSignal.timeout(limit)]);
+	// The original check may still be writing its result. A failed read says nothing, so ask again.
+	while (!deadline.aborted) {
+		try {
+			const { exam_id } = await gradingStatus(undefined, deadline);
+			const history = await getHistory(historyId, deadline);
+			const result = history.questions.find(entry => entry.question_id === questionId);
+			if (result || exam_id !== examId) return result;
+		} catch {
+			signal.throwIfAborted();
+		}
+		await new Promise(resolve => setTimeout(resolve, 1000));
+	}
+	signal.throwIfAborted();
+	throw new Error('Chưa lấy được kết quả câu này. Em kiểm tra mạng rồi bấm Kiểm tra lại nhé.');
 }
 
 export async function getProcessingSnapshot(signal?: AbortSignal): Promise<ProcessingSnapshot> {
@@ -260,13 +284,14 @@ export const rejectIngestSource = (url: string, signal?: AbortSignal) =>
 export const requestPractice = (request: string, signal?: AbortSignal) =>
 	api.post<PracticeUpdate>('/practice/update', { request }, { signal }).then((response) => response.data);
 export const getPracticeSets = (query: string) => get<DocumentItem[]>('/practice/sets', { query });
-export const createHistory = (exam_id: string, mode: HistoryMode) =>
-	post<{ history_id: string }>('/history', { exam_id, mode });
+export const createHistory = (exam_id: string, mode: HistoryMode, attempt_id: string) =>
+	post<{ history_id: string }>('/history', { exam_id, mode, attempt_id });
 export const checkQuestion = (history_id: string, question_id: string, student_answer: AnswerPayload) =>
 	post<Evaluation>('/practice/check-question', { history_id, question_id, student_answer });
 
 export const getHistoryList = () => get<HistoryItem[]>('/history');
-export const getHistory = (id: string) => get<HistoryDetail>(`/history/${encodeURIComponent(id)}`);
+export const getHistory = (id: string, signal?: AbortSignal) =>
+	api.get<HistoryDetail>(`/history/${encodeURIComponent(id)}`, { signal }).then((response) => response.data);
 
 export const askHint = (question_id: string, level: number, student_answer: AnswerPayload | undefined, onChunk: (text: string) => void, previous_hint?: string) =>
 	stream('/hints', { question_id, level, student_answer, previous_hint: previous_hint?.slice(0, 4000) }, onChunk);
@@ -291,8 +316,35 @@ export async function transcribe(audio: Blob, signal?: AbortSignal) {
 	}
 }
 
-export const diagnose = (history_id: string, question_id: string, transcript: string) =>
-	post('/learner/diagnose', { history_id, transcripts: [{ question_id, transcript }] });
+export type ReviewGuidance = {
+	status: 'guided' | 'clarify';
+	title: string;
+	action: string;
+	concept: string | null;
+	prerequisite_for: string | null;
+	knowledge_id: string | null;
+	practice_question_id: string | null;
+	practice_reason: string | null;
+	arithmetic_checks: string[];
+};
+
+type DiagnosisResponse = {
+	diagnoses: Record<string, { confidence: number; knowledge_id: string | null } | null>;
+	feedback?: Record<string, ReviewGuidance>;
+};
+
+export async function diagnose(history_id: string, question_id: string, transcript: string) {
+	const data = await post<DiagnosisResponse>('/learner/diagnose', {
+		history_id, transcripts: [{ question_id, transcript }], include_feedback: true,
+	});
+	// The aggregate concept can be a mastery fallback for a different question.
+	const entry = data.feedback?.[question_id];
+	const diagnosis = data.diagnoses[question_id];
+	if (!entry || (entry.status === 'guided' && (!entry.knowledge_id || entry.knowledge_id !== diagnosis?.knowledge_id))) {
+		return null;
+	}
+	return { ...entry, confidence: diagnosis?.confidence };
+}
 
 export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) =>
 	stream('/teacher/chat', body, onChunk, onModel, cancel);
@@ -301,6 +353,9 @@ export const saveChatFeedback = (feedback: {
 	reply_id: string; question_id: string; prompt: string; response: string;
 	rating: 'up' | 'down' | null; reasons?: string[]; details?: string;
 }) => api.post('/teacher/feedback', feedback, { timeout: 10000 });
+
+const HINT_INTERRUPTED = 'Gợi ý bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.';
+const INTERRUPTED = 'Phản hồi bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.';
 
 async function stream(path: string, body: object, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) {
 	if (MOCK_ACCOUNT) {
@@ -319,28 +374,44 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 			body: JSON.stringify(body),
 			signal: cancel ? AbortSignal.any([signal, cancel]) : signal,
 		});
-		if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.detail ?? 'Trợ lý chưa trả lời được.');
+		if (!response.ok || !response.body) {
+			const data = await response.json().catch(() => null);
+			throw new Error(getApiErrorMessage({ response: { data, status: response.status } }, 'Trợ lý chưa trả lời được. Em thử lại nhé.'));
+		}
 
 		const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 		let buffer = '';
 		let replyId = '';
 		let complete = false;
+		let hasHint = false;
 		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
 			const events = (buffer + chunk.value).split('\n\n');
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
-				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? data.content : 'Trợ lý chưa trả lời được.');
+				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? RESPONSE_TOO_LONG : 'Trợ lý chưa trả lời được. Em thử lại nhé.');
+				if (path === '/hints') {
+					const valid = data.type === 'done' ? hasHint : data.type === 'content' && typeof data.content === 'string';
+					if (complete || !valid) throw new Error(HINT_INTERRUPTED);
+					if (data.type === 'content' && data.content.trim()) hasHint = true;
+				}
 				if (data.type === 'done') {
 					complete = true;
 					replyId = data.reply_id ?? '';
 				} else if (data.type === 'model') onModel?.(data.content);
-				else onChunk(data.content);
+				else if (data.type === 'content') onChunk(data.content);
 			}
 		}
-		if (path === '/hints' && !complete) throw new Error('Gợi ý bị gián đoạn. Em hãy thử lại.');
+		if (path === '/hints' && !complete) throw new Error(HINT_INTERRUPTED);
+		// Solutions end at EOF. Only question-specific chat has a signed final event.
+		if (buffer.trim() || (path === '/teacher/chat' && 'question_id' in body && body.question_id && !replyId)) throw new Error(INTERRUPTED);
 		return replyId;
 	} catch (error) {
-		throw signal.aborted ? new Error('Trợ lý chưa trả lời được.') : error;
+		if (cancel?.aborted) throw error;
+		if (signal.aborted) throw signal.reason;
+		if (error instanceof SyntaxError || error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) {
+			throw new Error(INTERRUPTED);
+		}
+		throw error;
 	}
 }

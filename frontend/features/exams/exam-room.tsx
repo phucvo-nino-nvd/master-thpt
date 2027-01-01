@@ -3,13 +3,12 @@
 import { useAuth } from '@clerk/clerk-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { useProcessing } from '@/components/processing-provider';
-import { CheckIcon, ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
+import { ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
-import { ATTEMPT_KEY, readPending, saveSession, writePending } from '@/lib/pending';
-import { questResultHref } from '@/lib/quest';
+import { ATTEMPT_KEY, clearAttempt, readPending, saveSession, writePending } from '@/lib/pending';
 import {
 	Evaluation,
 	Exam,
@@ -22,12 +21,14 @@ import {
 	askSolution,
 	checkQuestion,
 	createHistory,
-	diagnose,
-	transcribe,
+	getHistory,
+	recoverCheck,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { MathInline, MathText, SolutionText } from './components/math-text';
-import { AnswerValue, VoiceMeter, isAnswered, isCorrect, recordAnswer, voiceWav } from './lib/helpers';
+import { AnswerValue, isAnswered, isCorrect } from './lib/helpers';
+import { repeatsOpener } from './lib/confirmation';
+import { ReviewFeedback, type VoiceNote } from './review-feedback';
 import { Tutor, type TutorThread } from './tutor';
 import { PlanSheet } from '@/components/plans';
 import s from './exam-room.module.css';
@@ -53,7 +54,10 @@ function optionTone(question: ExamQuestion, label: string, answer: AnswerValue |
 	return !evaluation.correct && label === question.answer ? s.right : '';
 }
 
-type ExamRoomProps = { exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number };
+type ExamRoomProps = {
+	exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number;
+	focusedPractice?: boolean;
+};
 type ExamDraft = {
 	attemptId: string;
 	questions?: ExamQuestion[];
@@ -65,22 +69,25 @@ type ExamDraft = {
 	checked: Record<string, Evaluation>;
 	flags: Record<string, boolean>;
 	hints: Record<string, string[]>;
+	pendingHint?: string;
+	pendingCheck?: string;
 };
 
-export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
+export function ExamRoom({ exam, mode, review, retake, limit: questionLimit, focusedPractice }: ExamRoomProps) {
 	const router = useRouter();
 	const { account, reload } = useAccount();
-	const { submit: submitExam, submitting } = useProcessing();
+	const { submit: submitExam, submitting, savedAttempt, opening, href, discard } = useProcessing();
 	const { isSignedIn, userId } = useAuth();
 	const guest = !isSignedIn && !MOCK_ACCOUNT;
 	const readOnly = !!review;
 	const practice = !readOnly && PRACTICE_MODES.includes(mode);
 	const dynamic = practice || mode === 'skip';
-	const scope = dynamic ? questionLimit ?? 'all' : exam.questions.map(q => q.id).join(',');
+	const scope = dynamic && !focusedPractice ? questionLimit ?? 'all' : exam.questions.map(q => q.id).join(',');
 	const draftKey = `exam:${userId ?? 'guest'}:${mode}:${exam.exam_id}:${!!retake}:${scope}`;
 	const [draft] = useState(() => {
 		if (readOnly) return null;
-		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage');
+		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage') ??
+			(opening.current?.key === draftKey && opening.current.draft.attemptId === savedAttempt ? opening.current.draft as ExamDraft : null);
 		return saved?.attemptId && Number.isFinite(saved.startedAt) && (saved.questions ?? exam.questions)[saved.index] ? saved : null;
 	});
 	const questions = draft?.questions ?? exam.questions;
@@ -88,7 +95,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [attemptId] = useState(() => draft?.attemptId ?? crypto.randomUUID());
 	const [startedAt] = useState(() => draft?.startedAt ?? Date.now());
 	const [submittedAt, setSubmittedAt] = useState(draft?.submittedAt ?? null);
-	const [historyId, setHistoryId] = useState(review?.history_id ?? draft?.historyId ?? null);
+	const [historyId, setHistoryId] = useState(review?.history_id ?? (MOCK_ACCOUNT ? null : draft?.historyId ?? null));
 	const [index, setIndex] = useState(draft?.index ?? 0);
 	const [answers, setAnswers] = useState<ExamDraft['answers']>(() => draft?.answers ??
 		Object.fromEntries(review?.questions.map((entry) => [entry.question_id, entry.student_answer]) ?? []),
@@ -98,56 +105,100 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	);
 	const [flags, setFlags] = useState<ExamDraft['flags']>(draft?.flags ?? {});
 	const [hints, setHints] = useState<ExamDraft['hints']>(draft?.hints ?? {});
-	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(null);
+	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(() =>
+		draft?.pendingHint ? { id: draft.pendingHint, text: '', error: 'Gợi ý bị gián đoạn. Em thử lại ở mức này nhé.' } : null,
+	);
 	const [solutions, setSolutions] = useState<Record<string, string>>({});
 	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
 	const [notes, setNotes] = useState<Record<string, VoiceNote | undefined>>({});
 	const [tutorOpen, setTutorOpen] = useState(false);
-	const [working, setWorking] = useState<string | null>(null);
+	const [working, setWorking] = useState<string | null>(draft?.historyId ? draft.pendingCheck ?? null : null);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [storageError, setStorageError] = useState(false);
+	const [submitError, setSubmitError] = useState('');
 	const [confirmation, setConfirmation] = useState<'leave' | 'end' | 'submit' | null>(null);
 	const confirmationDialog = useRef<HTMLDialogElement>(null);
+	const opener = useRef<MouseEvent<HTMLButtonElement>['nativeEvent'] | null>(null);
+	const article = useRef<HTMLElement>(null);
+	const heading = useRef<HTMLDivElement>(null);
+	const shown = useRef(index);
 	const closed = useRef(false);
 	const sending = useRef(false);
 	const [now, setNow] = useState(Date.now());
 
 	const question = questions[index];
 	const thread = threads[question.id] ?? { chats: [[]], active: 0, ratings: {} };
-	const noteKey = `${review?.history_id}:${question.id}`;
+	const noteKey = `${userId}:${historyId}:${question.id}`;
 	const answer = answers[question.id];
 	const evaluation = checked[question.id];
+	const missedParts = question.type === 'true_false'
+		? question.parts.filter((_, i) => evaluation?.part_correct[i] === false).map(part => part.label) : [];
 	const elapsed = Math.floor(((submittedAt ?? now) - startedAt) / 1000);
 	const limit = exam.duration_minutes * 60;
 	const remaining = limit ? Math.max(0, limit - elapsed) : null;
 	const expired = !readOnly && !practice && remaining === 0;
 	const frozen = submittedAt !== null || expired;
-	const busy = !!working || (frozen && submitting);
+	const saved = savedAttempt === attemptId;
+	const busy = !!working || (!readOnly && !practice && submitting);
 	const locked = readOnly || !!evaluation || working === question.id || frozen;
 	const error = errors[question.id];
 	const answered = (entry: ExamQuestion) => isAnswered(answers[entry.id], entry.type === 'true_false' ? entry.parts.length : 0);
 	const answeredCount = questions.filter(answered).length;
-	const missingParts = questions.reduce((total, entry) => {
-		if (entry.type !== 'true_false') return total;
+	const missing = (entry: ExamQuestion) => {
+		if (entry.type !== 'true_false') return 0;
 		const value = answers[entry.id];
-		return total + entry.parts.length - (Array.isArray(value) ? value.filter(part => part !== null).length : 0);
-	}, 0);
+		return entry.parts.length - (Array.isArray(value) ? value.filter(part => typeof part === 'boolean').length : 0);
+	};
+	const missingParts = questions.reduce((total, entry) => total + missing(entry), 0);
 	const hintLevel = hints[question.id]?.length ?? 0;
 	const hintLoading = !!pendingHint && !pendingHint.error;
 	const shownPendingHint = pendingHint?.id === question.id ? pendingHint : null;
 
 	useEffect(() => {
-		if (readOnly || closed.current) return;
+		if (readOnly || saved || closed.current) return;
 		const current: ExamDraft = {
 			attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints,
+			pendingHint: pendingHint?.id,
+			pendingCheck: practice && historyId && working && !checked[working] ? working : undefined,
 			questions: dynamic ? questions : undefined,
 		};
 		setStorageError(!saveSession(draftKey, current));
-	}, [readOnly, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, dynamic, questions]);
+	}, [readOnly, saved, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, pendingHint?.id, practice, working, dynamic, questions]);
+
+	useEffect(() => {
+		if (saved) opening.current = undefined;
+	}, [saved, opening]);
+
+	useEffect(() => {
+		const id = draft?.pendingCheck;
+		if (!id || !draft.historyId) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		recoverCheck(exam.exam_id, draft.historyId, id, signal).then(result => {
+			if (signal.aborted || !result) return;
+			setAnswers(prev => ({ ...prev, [id]: result.student_answer }));
+			setChecked(prev => ({ ...prev, [id]: result.evaluation }));
+		}).catch(failure => {
+			if (!signal.aborted) setErrors(prev => ({ ...prev, [id]: getApiErrorMessage(failure, 'Em hãy kiểm tra lại câu này.') }));
+		}).finally(() => {
+			if (!signal.aborted) setWorking(null);
+		});
+		return () => controller.abort();
+	}, [draft, exam.exam_id]);
+
+	useEffect(() => {
+		if (!storageError || saved) return;
+		const warn = (event: BeforeUnloadEvent) => {
+			if (!closed.current) event.preventDefault();
+		};
+		window.addEventListener('beforeunload', warn);
+		return () => window.removeEventListener('beforeunload', warn);
+	}, [storageError, saved]);
 
 	const clearDraft = () => {
 		closed.current = true;
-		if (readPending<ExamDraft>(draftKey, 'sessionStorage')?.attemptId === attemptId) saveSession(draftKey, null);
+		clearAttempt(draftKey, attemptId);
+		discard(attemptId);
 	};
 
 	const run = async (task: () => Promise<void>, fallback: string) => {
@@ -162,10 +213,13 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		}
 	};
 
-	const confirmSubmit = () => {
+	const confirmSubmit = (event: MouseEvent<HTMLButtonElement>) => {
 		if (busy) return;
 		if (frozen || answeredCount === questions.length) submit();
-		else setConfirmation('submit');
+		else {
+			opener.current = event.nativeEvent;
+			setConfirmation('submit');
+		}
 	};
 
 	const exit = (end: boolean) => {
@@ -176,22 +230,44 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const leave = (end = false) => {
 		if (busy) return;
-		const unfinished = questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
-		if (readOnly || (!frozen && !unfinished)) exit(end);
+		const unfinished = pendingHint || questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
+		if (readOnly || saved || (!frozen && !unfinished)) exit(end);
 		else setConfirmation(end ? 'end' : 'leave');
 	};
 
 	useEffect(() => {
+		if (shown.current === index) return;
+		shown.current = index;
+		// Keyboard focus follows, or it can stay on a button far below the new question.
+		heading.current!.focus({ preventScroll: true });
+		if (article.current!.getBoundingClientRect().top < 0) article.current!.scrollIntoView();
+	}, [index]);
+
+	useEffect(() => {
 		const dialog = confirmationDialog.current;
-		if (confirmation && !busy) dialog?.showModal();
-		else {
+		if (dialog && confirmation && !busy) {
+			dialog.style.transform = '';
+			dialog.showModal();
+			const origin = opener.current;
+			// Keep both actions clear of the opening pointer when there is room.
+			if (confirmation === 'submit' && origin?.detail) {
+				const actions = dialog.querySelector('[data-actions]')!.getBoundingClientRect();
+				const top = dialog.getBoundingClientRect().top;
+				if (origin.clientY >= actions.top - 16 && origin.clientY <= actions.bottom + 16) {
+					const distance = Math.min(actions.bottom - origin.clientY + 24, Math.max(0, top - 24));
+					dialog.style.transform = `translateY(-${distance}px)`;
+				}
+			}
+		} else {
+			opener.current = null;
 			dialog?.close();
 			if (confirmation) setConfirmation(null);
 		}
 	}, [confirmation, busy]);
 
 	const submit = () => {
-		if (sending.current || readOnly) return;
+		if (sending.current || readOnly || saved) return;
+		setSubmitError('');
 		const sentAt = submittedAt ?? (expired ? startedAt + limit * 1000 : Date.now());
 		const body = {
 			exam_id: exam.exam_id,
@@ -202,20 +278,23 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		};
 		const quest = QUEST_MODES.includes(mode);
 		if (guest && quest) {
-			writePending(ATTEMPT_KEY, body);
+			try {
+				writePending(ATTEMPT_KEY, body);
+			} catch {
+				setSubmitError('Chưa lưu được bài. Em kiểm tra dung lượng và quyền lưu dữ liệu rồi nộp lại nhé.');
+				return;
+			}
 			clearDraft();
 			const wrong = questions.filter((entry, i) => !isCorrect(entry, body.answers[i].student_answer));
-			const start = mode === 'placement' ? `&start=${encodeURIComponent(wrong[0]?.station ?? '')}` : '';
-			router.push(`/onboarding?step=streak&correct=${questions.length - wrong.length}&total=${questions.length}${start}`);
+			router.push(`/onboarding?step=streak&correct=${questions.length - wrong.length}&total=${questions.length}`);
 			return;
 		}
 		sending.current = true;
 		setSubmittedAt(sentAt);
-		submitExam({
-			body,
-			link: quest ? response => questResultHref(exam.exam_id, response.correct_count, questions.length, retake) : undefined,
-			onSaved: clearDraft,
-		}, () => router.push(quest ? '/learning_path' : '/history')).catch(() => { sending.current = false; });
+		submitExam({ body, draftKey, quest, retake }, () => router.push(quest ? '/learning_path' : '/history')).catch(failure => {
+			sending.current = false;
+			setSubmitError(getApiErrorMessage(failure, 'Chưa xác nhận được bài nộp.'));
+		});
 	};
 
 	useEffect(() => {
@@ -238,9 +317,16 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const check = () =>
 		run(async () => {
-			const id = historyId ?? (await createHistory(exam.exam_id, mode)).history_id;
+			const id = historyId ?? (await createHistory(exam.exam_id, mode, attemptId)).history_id;
 			setHistoryId(id);
-			const verdict = await checkQuestion(id, question.id, answer);
+			const verdict = await checkQuestion(id, question.id, answer).catch(async failure => {
+				// A lost response can hide a check that already locked the answer on the server.
+				const history = await getHistory(id).catch(() => null);
+				const saved = history?.questions.find(entry => entry.question_id === question.id);
+				if (!saved) throw failure;
+				setAnswers(prev => ({ ...prev, [question.id]: saved.student_answer }));
+				return saved.evaluation;
+			});
 			setChecked((prev) => ({ ...prev, [question.id]: verdict }));
 			reload();
 		}, 'Chưa kiểm tra được câu này.');
@@ -291,7 +377,9 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 					: { label: 'Hoàn thành', action: () => leave(true) }
 			: index < last
 				? { label: 'Câu tiếp →', action: next }
-				: { label: 'Nộp bài', action: confirmSubmit, disabled: busy };
+				: saved
+					? { label: 'Xem kết quả', action: () => router.push(href) }
+					: { label: 'Nộp bài', action: confirmSubmit, disabled: busy };
 
 	return (
 		<main className={s.main}>
@@ -303,7 +391,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 					<div>
 						<h1 className={s.title}><MathInline text={exam.title} /></h1>
 						<div className={s.meta}>
-							<span className={s.tag}>{TAGS[mode]}</span>
+							<span className={s.tag}>{focusedPractice ? 'Luyện lại theo lỗi' : TAGS[mode]}</span>
 							<span>{questions.length} câu</span>
 							{exam.duration_minutes > 0 && <span>{exam.duration_minutes} phút</span>}
 						</div>
@@ -319,16 +407,17 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 					</span>
 				</div>
 
-				{storageError && <div role="alert" className={page.error}>Không lưu được bản nháp trên máy này. Đừng tải lại trang khi đang làm bài.</div>}
-				{submittedAt !== null && <div role="status" className={submitting ? s.note : page.error}>
-					{submitting ? 'Đang gửi bài…' : <>Chưa xác nhận được bài nộp. <button type="button" className={s.retry} onClick={submit}>Nộp lại</button></>}
+				{storageError && !saved && <div role="alert" className={page.error}>Không lưu được bản nháp trên máy này. Đừng tải lại trang khi đang làm bài.</div>}
+				{saved ? <div role="status" className={s.note}>Bài của em đã được chấm. <Link href={href}>Xem kết quả</Link></div>
+				: (submittedAt !== null || submitError) && <div role="status" className={submitting ? s.note : page.error}>
+					{submitting ? 'Đang gửi bài…' : <>{submitError || 'Chưa xác nhận được bài nộp.'} <button type="button" className={s.retry} onClick={submit}>Nộp lại</button></>}
 				</div>}
 				{error && <div role="alert" className={`${page.error} ${s.error}`}>{error}</div>}
 
 				<section className={s.layout}>
-					<article className={s.question}>
+					<article ref={article} className={s.question}>
 						<div className={s.questionHead}>
-							<div className={s.questionLabel}>
+							<div ref={heading} tabIndex={-1} className={s.questionLabel}>
 								<span className={s.questionNum}>{index + 1}</span>
 								CÂU {index + 1} / {questions.length}
 							</div>
@@ -382,12 +471,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 										{shownPendingHint.error ? (
 											<>
 												{shownPendingHint.error}{' '}
-												<button type="button" className={s.retry} disabled={frozen} onClick={hint}>
+												<button type="button" className={s.retry} disabled={busy || frozen || !!evaluation} onClick={hint}>
 													Thử lại
 												</button>
 											</>
-										) : shownPendingHint.text ? (
-											<MathText text={shownPendingHint.text} />
 										) : (
 											'Đang lấy gợi ý…'
 										)}
@@ -424,18 +511,20 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 							<div className={s.options}>
 								{question.parts.map((part, i) => {
 									const value = Array.isArray(answer) ? answer[i] : null;
-									const tone = evaluation ? (evaluation.part_correct[i] ? s.right : s.wrong) : '';
-									const graded = readOnly || !!evaluation;
+									const correct = evaluation?.part_correct[i];
+									const tone = correct === false ? s.wrong : '';
+									const selected = correct === undefined ? s.picked : correct ? s.yes : s.no;
 									return (
 										<div key={part.label} className={`${s.part} ${tone}`}>
 											<div>
 												<strong>{part.label})</strong> <MathText text={part.content} />
+												{correct === false && <span className={s.missed}>{value == null ? 'Em bỏ trống ý này' : 'Cần xem lại'}</span>}
 											</div>
-											<div className={s.truth}>
-												<button type="button" disabled={locked} aria-pressed={value === true} className={value === true ? (graded ? s.yes : s.picked) : ''} onClick={() => setPart(i, true)}>
+											<div className={s.truth} role="group" aria-label={`Mệnh đề ${part.label}${correct === undefined ? '' : correct ? ', em trả lời đúng' : ', em trả lời chưa đúng'}`}>
+												<button type="button" disabled={locked} aria-pressed={value === true} className={value === true ? selected : ''} onClick={() => setPart(i, true)}>
 													Đúng
 												</button>
-												<button type="button" disabled={locked} aria-pressed={value === false} className={value === false ? (graded ? s.no : s.picked) : ''} onClick={() => setPart(i, false)}>
+												<button type="button" disabled={locked} aria-pressed={value === false} className={value === false ? selected : ''} onClick={() => setPart(i, false)}>
 													Sai
 												</button>
 											</div>
@@ -457,8 +546,27 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 						{evaluation && (
 							<div className={`${s.feedback} ${evaluation.correct ? '' : s.miss}`}>
+								{focusedPractice && (
+									<strong role="status" className={s.recheck}>
+										{evaluation.correct
+											? hintLevel ? 'Em đã làm đúng với gợi ý. Lần sau thử tự giải nhé.' : 'Em đã làm đúng câu luyện mới.'
+											: 'Thử đối chiếu cách làm của em với lời giải nhé.'}
+									</strong>
+								)}
 								<MathText text={evaluation.feedback || (evaluation.correct ? 'Chính xác!' : 'Chưa đúng.')} />
 							</div>
+						)}
+
+						{(review || focusedPractice) && historyId && !guest && evaluation?.correct === false && (
+							<ReviewFeedback
+								key={noteKey}
+								historyId={historyId}
+								questionId={question.id}
+								answer={answer}
+								missedParts={missedParts}
+								note={notes[noteKey]}
+								onNote={(note) => setNotes((prev) => ({ ...prev, [noteKey]: note }))}
+							/>
 						)}
 
 						{solutions[question.id] !== undefined && (
@@ -496,6 +604,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 							<div className={s.grid}>
 								{questions.map((entry, i) => {
 									const verdict = checked[entry.id];
+									const left = missing(entry);
 									const tone =
 										i === index
 											? s.current
@@ -511,6 +620,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 									return (
 										<button key={entry.id} type="button" className={`${s.cell} ${tone}`} onClick={() => setIndex(i)}>
 											{String(i + 1).padStart(2, '0')}
+											{!readOnly && left > 0 && left < entry.parts.length && <small>còn {left} ý</small>}
 										</button>
 									);
 								})}
@@ -532,20 +642,12 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 							</div>
 						</div>
 
-						{review && !guest && evaluation?.correct === false && (
-							<VoiceShare
-								key={noteKey}
-								historyId={review.history_id}
-								questionId={question.id}
-								note={notes[noteKey]}
-								onNote={(note) => setNotes((prev) => ({ ...prev, [noteKey]: note }))}
-							/>
-						)}
-
 						{readOnly ? (
 							<Link href="/history" className={s.submit}>
 								VỀ LỊCH SỬ
 							</Link>
+						) : saved ? (
+							<Link href={href} className={s.submit}>XEM KẾT QUẢ</Link>
 						) : practice ? (
 							<button type="button" className={s.submit} disabled={busy} onClick={() => leave(true)}>
 								KẾT THÚC LUYỆN TẬP
@@ -557,19 +659,29 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 						)}
 
 						<div className={s.note}>
-							<strong>Mẹo nhỏ:</strong> Câu khó có thể bỏ qua và quay lại sau. Đừng để một câu giữ chân em quá lâu nhé.
+							{review
+								? review.correct_count === review.total_questions
+									? 'Em đã làm đúng tất cả các câu. Mở lời giải để so sánh với cách làm của em nhé.'
+									: 'Chọn một câu chưa đúng rồi kể lại cách em đã làm. Em có thể gõ hoặc ghi âm.'
+								: focusedPractice
+									? 'Thử tự giải trước khi xem gợi ý. Điểm bài trước của em vẫn được giữ nguyên.'
+									: <><strong>Mẹo nhỏ:</strong> Câu khó có thể bỏ qua và quay lại sau. Đừng để một câu giữ chân em quá lâu nhé.</>}
 						</div>
 					</aside>
 				</section>
 			</div>
 
-			<dialog ref={confirmationDialog} className={s.confirmDialog} aria-labelledby="exam-confirm-title" aria-describedby="exam-confirm-copy" onCancel={() => setConfirmation(null)} onClose={() => setConfirmation(null)}>
+			<dialog ref={confirmationDialog} className={s.confirmDialog} aria-labelledby="exam-confirm-title" aria-describedby="exam-confirm-copy"
+				onCancel={() => setConfirmation(null)} onClose={() => setConfirmation(null)}
+				onClickCapture={(event) => {
+					if (confirmation === 'submit' && repeatsOpener(opener.current, event)) event.stopPropagation();
+				}}>
 				<div className={s.confirmIcon}>{confirmation === 'submit' ? <ChecklistIcon size={24} /> : <LogoutIcon size={24} />}</div>
 				<h2 id="exam-confirm-title">{confirmation === 'submit' ? 'Nộp bài luôn nhé?' : 'Thoát bài làm?'}</h2>
 				<p id="exam-confirm-copy">{confirmation === 'submit'
 					? `Em còn ${questions.length - answeredCount} câu chưa hoàn tất.${missingParts ? ` Còn ${missingParts} ý đúng/sai chưa trả lời.` : ''} Em có thể quay lại làm tiếp trước khi nộp.`
 					: 'Thoát bài sẽ xóa bản nháp trên máy này. Em muốn tiếp tục làm bài chứ?'}</p>
-				<div className={s.confirmActions}>
+				<div className={s.confirmActions} data-actions>
 					<button type="button" className={s.primary} autoFocus onClick={() => setConfirmation(null)}>Làm tiếp</button>
 					<button type="button" className={s.secondary} disabled={busy} onClick={() => {
 						const action = confirmation;
@@ -595,179 +707,5 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 				/>
 			)}
 		</main>
-	);
-}
-
-type VoiceNote = 'sent' | 'unclear' | (VoiceMeter & {
-	transcript: string;
-	pending?: Blob | Blob[];
-	sending?: boolean;
-	error?: string;
-});
-
-function VoiceShare({ historyId, questionId, note, onNote }: {
-	historyId: string;
-	questionId: string;
-	note?: VoiceNote;
-	onNote: (note?: VoiceNote) => void;
-}) {
-	const session = useRef<AbortController | null>(null);
-	const [capture, setCapture] = useState<VoiceMeter | 'opening'>();
-	const [transcribing, setTranscribing] = useState(false);
-	const [error, setError] = useState('');
-	const draft = typeof note === 'object' ? note : undefined;
-	const meter = capture === 'opening' ? undefined : capture ?? draft;
-
-	useEffect(() => () => session.current?.abort('leave'), []);
-
-	const prepareTranscript = async ({ levels, seconds }: VoiceMeter, pending: Blob | Blob[], transcript = '') => {
-		const controller = new AbortController();
-		session.current = controller;
-		setTranscribing(true);
-		onNote({ levels, seconds, pending, transcript });
-		try {
-			if (pending instanceof Blob) pending = await voiceWav(pending);
-			while (pending.length) {
-				if (controller.signal.aborted) return;
-				const part = await transcribe(pending[0], controller.signal);
-				if (controller.signal.aborted) return;
-				if (part) transcript = [transcript, part].join(' ').trim();
-				pending = pending.slice(1);
-				if (pending.length) onNote({ levels, seconds, pending, transcript });
-			}
-			onNote(transcript ? { levels, seconds, transcript } : 'unclear');
-		} catch (failure) {
-			if (controller.signal.aborted) return;
-			if (failure instanceof DOMException) return onNote('unclear');
-			onNote({ levels, seconds, pending, transcript, error: getApiErrorMessage(failure, 'Chưa chuyển được giọng nói thành chữ.') });
-		} finally {
-			if (session.current === controller) {
-				session.current = null;
-				setTranscribing(false);
-			}
-		}
-	};
-
-	const start = async () => {
-		if (session.current) return;
-		if (note === 'unclear') onNote();
-		const controller = new AbortController();
-		session.current = controller;
-		setError('');
-		setCapture('opening');
-		try {
-			const recording = await recordAnswer(controller.signal, (value) => {
-				if (session.current === controller) setCapture(value);
-			});
-			if (session.current !== controller || !recording) return;
-			setCapture(undefined);
-			if (controller.signal.reason === 'leave') {
-				onNote({ levels: recording.levels, seconds: recording.seconds, pending: recording.audio, transcript: '' });
-			} else {
-				void prepareTranscript(recording, recording.audio);
-			}
-		} catch (failure) {
-			if (session.current !== controller) return;
-			if (failure instanceof DOMException) {
-				setError(failure.name === 'NotAllowedError' ? 'Em cho phép dùng micro để ghi âm nhé.' : 'Không mở được micro. Em kiểm tra lại nhé.');
-			} else {
-				setError(getApiErrorMessage(failure, 'Chưa ghi âm được. Em thử lại nhé.'));
-			}
-		} finally {
-			if (session.current === controller) {
-				session.current = null;
-				setCapture(undefined);
-			}
-		}
-	};
-
-	const cancel = () => {
-		session.current?.abort();
-		session.current = null;
-		setCapture(undefined);
-		setTranscribing(false);
-		setError('');
-		onNote();
-	};
-
-	const transcript = draft?.transcript.trim() ?? '';
-	const canSend = draft && !draft.pending && !draft.sending && transcript.length > 0 && transcript.length <= 12000;
-	const send = async () => {
-		if (!canSend) return;
-		onNote({ ...draft, sending: true, error: undefined });
-		try {
-			await diagnose(historyId, questionId, transcript);
-			onNote('sent');
-		} catch (failure) {
-			onNote({ ...draft, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
-		}
-	};
-
-	const sent = note === 'sent';
-	const opening = capture === 'opening';
-	const unclear = note === 'unclear';
-	const label = opening ? 'Đang mở micro…' : sent ? 'Đã chia sẻ' : unclear ? 'Chưa nghe rõ · Ghi lại' : 'Chia sẻ cách làm';
-	const sendLabel = draft?.sending ? 'Đang gửi' : 'Gửi lời giải thích';
-	const status = draft?.sending ? 'Đang gửi' : draft ? 'Em có thể sửa bản chép trước khi gửi.' : 'Đang ghi âm, tối đa 5 phút.';
-	return (
-		<div role="group" aria-label="Chia sẻ cách làm" onKeyDown={(event) => {
-			if (event.key === 'Escape' && event.target instanceof HTMLButtonElement && (capture || draft) && !draft?.sending) cancel();
-		}}>
-			<div className={`${s.voice} ${sent ? s.sent : unclear ? s.unclear : ''}`}>
-				{meter ? (
-					<div className={s.capture}>
-						<button type="button" aria-label="Hủy bản ghi" title="Hủy bản ghi" disabled={draft?.sending} onClick={cancel}>
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
-						</button>
-						<span className={s.wave} aria-hidden="true">
-							{meter.levels.map((level, i) => <i key={i} style={{ transform: `scaleY(${level})` }} />)}
-						</span>
-						<span className={s.elapsed}>{clock(meter.seconds)}</span>
-						{draft ? (
-							<button type="button" className={s.sendVoice} aria-label={sendLabel} disabled={!canSend} onClick={send}>
-								{transcribing || draft.sending ? <span className={s.spinner} /> : (
-									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 15 21l-4-8-8-4 18.5-6.5ZM11 13 21.5 2.5" /></svg>
-								)}
-							</button>
-						) : (
-							<button type="button" autoFocus className={s.stopVoice} aria-label="Dừng ghi âm" title="Dừng ghi âm" onClick={() => session.current?.abort()}>
-								<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" /></svg>
-							</button>
-						)}
-					</div>
-				) : (
-					<button type="button" className={s.record} onClick={start} disabled={sent || opening}>
-						{sent ? <CheckIcon /> : (
-							<svg viewBox="0 0 24 24" aria-hidden="true">
-								<rect x="8.5" y="2" width="7" height="13" rx="3.5" />
-								<path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6" />
-							</svg>
-						)}
-						{label}
-					</button>
-				)}
-			</div>
-			{draft && !draft.pending && (
-				<textarea
-					className={s.transcript}
-					aria-label="Bản chép lời giải thích"
-					rows={3}
-					maxLength={12000}
-					readOnly={draft.sending}
-					value={draft.transcript}
-					onChange={(event) => onNote({ ...draft, transcript: event.target.value, error: undefined })}
-				/>
-			)}
-			<span className={transcribing ? s.transcribing : s.voiceStatus} role="status">
-				{transcribing ? 'Đang chuyển giọng nói thành chữ…' : draft?.pending ? '' : meter ? status : label}
-			</span>
-			{(draft?.error || error) && <p className={s.voiceError} role="alert">{draft?.error || error}</p>}
-			{draft?.pending && !transcribing && (
-				<button type="button" className={s.retry} onClick={() => prepareTranscript(draft, draft.pending!, draft.transcript)}>
-					{draft.error ? 'Thử lại' : 'Xem bản chép'}
-				</button>
-			)}
-			{transcript.length > 12000 && <p className={s.voiceError} role="alert">Em rút gọn bản chép còn tối đa 12.000 ký tự nhé.</p>}
-		</div>
 	);
 }

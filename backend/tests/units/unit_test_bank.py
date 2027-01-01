@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import json
 import sys
 import pytest
 
@@ -7,7 +8,7 @@ BACKEND = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND))
 
 from common.schema import Document, Question, QuestionPart
-from knowledge.bank.main import Item, build_item_bank, document_to_items
+from knowledge.bank.main import Item, build_item_bank, document_to_items, unbalanced_math
 from main import tagger
 from roles.tagger.main import BATCH_SIZE, MAX_TAGS, node_names
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
@@ -30,8 +31,81 @@ def test_bank_questions_have_complete_parts_and_balanced_delimiters():
         if item.type == "true_false":
             assert [part.label for part in item.parts] == list("abcd"), item.id
             assert all(part.content.strip() for part in item.parts), item.id
-        for field in [item, *item.options, *item.parts]:
-            assert field.content.replace(r"\$", "").count("$") % 2 == 0, item.id
+
+    def check(value):
+        if isinstance(value, dict):
+            for v in value.values():
+                check(v)
+        elif isinstance(value, list):
+            for v in value:
+                check(v)
+        elif isinstance(value, str):
+            assert not unbalanced_math(value), value
+
+    for line in BANK_PATH.read_text().splitlines():
+        check(json.loads(line))
+    for path in (ROOT / "frontend/public/guest").glob("*.json"):
+        check(json.loads(path.read_text()))
+
+
+@pytest.mark.parametrize("text", [r"$$x", r"\(x", r"\[x", r"\[x\)", r"x\]", r"$x + $$y$$"])
+def test_import_rejects_unclosed_or_mismatched_math(text):
+    assert unbalanced_math(text)
+
+
+def test_import_reports_unpaired_math_including_solutions():
+    assert not unbalanced_math(r"Giá \$5 và $x$.")
+    assert not unbalanced_math(r"\(a\) và \[b\], $$x^2$$, $x$$y$.")
+    assert not unbalanced_math(r"$$\begin{array}{cc} $x$ & $y$ \\[2pt] 1 & 2 \end{array}$$")
+    assert unbalanced_math(r"x\\$")
+    q = Question(number="1", type="short_answer", content="Tính $x$.", solution=r"$\frac{1}{2}")
+    doc = Document(source_url="test", title="Test", questions=[q])
+    with pytest.warns(UserWarning, match="không thành cặp"):
+        assert not document_to_items(doc)
+    notices = []
+    assert document_to_items(doc, notices=notices) and notices
+
+
+def test_tien_giang_2024_q20_has_the_same_logarithm_in_stem_solution_and_source(tmp_path, monkeypatch):
+    from math import isclose, log
+    from knowledge.bank import main as bank
+    from knowledge.bank.dedup import make_fingerprint
+
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "f232ef11-70ee-5158-9f58-7c6035234f15")
+    source = ROOT / "artifacts" / "data" / item.source_title / "refined.json"
+    doc = Document.model_validate_json(source.read_bytes())
+    original = next(q for q in doc.questions if q.number == item.number)
+    assert original.content == item.content == item.solution.splitlines()[0]
+    assert r"\log_{a^2}(a^4 + a^3)" in item.content
+    assert original.solution == item.solution
+    assert r"\log_{a^2}(a^3(a+1))" in item.solution
+    assert item.fingerprint == make_fingerprint(item)
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "item_bank.jsonl")
+    single = doc.model_copy(update={"questions": [original]})
+    build_item_bank(single)
+    build_item_bank(single)
+    restored, = load_bank(bank.ITEM_BANK_PATH)
+    assert (restored.id, restored.content, restored.solution) == (item.id, item.content, item.solution)
+    assert restored.fingerprint == item.fingerprint
+    assert answer_of(item) == "D"
+    assert [key_evaluation(item, label).correct for label in "ABCD"] == [False, False, False, True]
+    for a in (2, 0.5):
+        value = log(a**4 + a**3, a**2)
+        term = log(a + 1, a) / 2
+        options = [2.5, 1.5 - term, 3.5, 1.5 + term]
+        assert [isclose(value, choice) for choice in options] == [False, False, False, True]
+
+
+def test_complex_number_formulas_match_the_printed_questions():
+    bank = {q.id: q for q in load_bank(BANK_PATH)}
+    first = bank["a7cb2d05-bae5-5888-92ee-1d9ce7f58ea8"]
+    second = bank["37f93af6-110f-5988-bf9c-124181e809b8"]
+    assert r"$T=|z_1^2+z_2^2|$" in first.content and "$T = 48$" in first.options[-1].content
+    assert r"$P=|z_1-z_2|+|z_2-3+i|+|z_2+3+4i|$" in second.content
+    assert r"$6 \sqrt 5$" in second.options[-1].content
+    assert all("</td>" not in option.content for item in bank.values() for option in item.options)
+    solution = bank["578c0e59-3d0a-526d-ba9d-a32bdc3e4137"].solution
+    assert r"$P\geq |z+3w|-4=12\sqrt{2}-4$" in solution
 
 
 def test_malformed_parts_stay_in_the_teacher_preview_only(tmp_path, monkeypatch):
@@ -43,10 +117,11 @@ def test_malformed_parts_stay_in_the_teacher_preview_only(tmp_path, monkeypatch)
                  parts=[QuestionPart(label=label, content=label) for label in labels])
         for number, labels in enumerate(["abbcd", "abcd"], 1)
     ])
+    document.questions[0].parts[1].content = "$P("
     notices = []
     assert len(document_to_items(document, notices=notices)) == 2
     assert len(notices) == 1 and "a, b, b, c, d" in notices[0]
-    with pytest.warns(UserWarning, match="Câu 1"):
+    with pytest.warns(UserWarning, match="Dòng 1: Câu 1 có nhãn a, b, b, c, d"):
         assert [item.number for item in build_item_bank(document)] == ["2"]
     assert [item["number"] for item in bank.load_items()] == ["2"]
 
@@ -78,6 +153,177 @@ def test_reviewed_bank_answers():
         "dcc8287a-001d-5606-b85d-4b9c95827ae3": "ĐĐSS",
     }.items():
         assert answer_of(bank[question_id]) == [label == "Đ" for label in key]
+
+
+def check_attempts(tmp_path, monkeypatch, item, cases):
+    from api.router import recorded
+    from api.schema import SubmitRequest
+    from history import db, main as history
+
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "history.db")
+    db.init_db()
+    for choice, score in cases.items():
+        answer = choice if len(choice) == 1 else [None if c == "-" else c == "Đ" for c in choice]
+        result = recorded(
+            SubmitRequest(exam_id="test", answers=[]),
+            [{"item": item, "student_answer": answer}],
+            {"final_evaluations": [key_evaluation(item, answer)]},
+            "student",
+        )
+        saved = history.get_history(result.history_id, user_id="student")
+        assert result.total_score == saved.total_score == score
+        assert saved.questions[0].student_answer == answer
+
+
+def test_minimum_triangle_area(tmp_path, monkeypatch):
+    from roles.teacher.main import reference_solution
+
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "79878691-e89f-5f1c-a070-b79d87a1ffc0")
+    assert "M(-1;-1;1)" in reference_solution(item)
+    assert "S=3" in item.solution
+    check_attempts(tmp_path, monkeypatch, item, {"D": 10, "B": 0})
+
+
+def test_power_quotient_matches_the_paper_and_solution():
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "c34f53ab-cd4c-50eb-9657-6b907637700d")
+    formula = r"\frac{a^{\frac{5}{2}} b^{\frac{1}{2}}}{a^{\frac{3}{2}} b^{-\frac{3}{2}}}"
+    assert formula in item.content and formula in item.solution
+    assert [o.content for o in item.options] == ["$a^{-1}b^2$.", "$ab^{-1}$.", "$ab^2$.", "$ab$."]
+    assert "= ab^2$" in item.solution
+
+
+def test_tangents_with_optional_third_answer(tmp_path, monkeypatch):
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "730d3ffe-e8c9-583e-90c5-44e50691afd5")
+    assert all("ít nhất một" in p.content for p in item.parts[2:])
+    check_attempts(tmp_path, monkeypatch, item, {"ĐĐĐS": 10, "ĐĐĐĐ": 5, "ĐĐ-S": 5, "ĐĐ-Đ": 2.5})
+
+
+def test_local_maximum_at_zero(tmp_path, monkeypatch):
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0")
+    assert "b) đúng" in item.solution and "cực đại tại $x=0$" in item.solution
+    check_attempts(tmp_path, monkeypatch, item, {"SĐĐĐ": 10, "SSĐĐ": 5})
+
+
+def test_growth_has_no_global_maximum():
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "062830bb-d8e8-5c5e-9cc5-c57b6e55040e")
+    assert r"[0; +\infty)" in item.content
+    assert r"\nearrow & +\infty" in item.content
+    assert r"N(t)\to+\infty" in item.solution
+    assert "cực đại địa phương" in item.solution
+
+
+@pytest.mark.parametrize("field", ["content", "option", "part", "solution", "part_solution"])
+def test_answer_tables_are_preview_only(tmp_path, monkeypatch, field):
+    from knowledge.bank import main as bank
+
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "bank.jsonl")
+    grid = "<table><tr><th>Câu</th><th>Mã 101</th></tr><tr><td>1</td><td>A</td></tr></table>"
+    items = load_bank(BANK_PATH)
+    control = next(q for q in items if q.id == "9aa618ac-43a6-5725-b722-69848d6f0783")
+    kind = "true_false" if field.startswith("part") else "multiple_choice"
+    suspect = Question.model_validate(next(q for q in items if q.type == kind).model_dump())
+    if field == "option":
+        suspect.options[-1].content += grid
+    elif field == "part":
+        suspect.parts[0].content += grid
+    elif field == "part_solution":
+        suspect.parts[0].solution = grid
+    else:
+        setattr(suspect, field, "|1|2|3|4|5|6|7|8|\n|A|C|B|D|B|D|C|A|")
+    doc = Document(source_url="test", title="Test", questions=[suspect, Question.model_validate(control.model_dump())])
+    notices = []
+    assert len(document_to_items(doc, notices=notices)) == 2
+    assert len(notices) == 1 and "bảng đáp án" in notices[0]
+    with pytest.warns(UserWarning, match="bảng đáp án"):
+        kept, = build_item_bank(doc)
+    assert kept.content == control.content and kept.content.count("<td>") == 14
+
+
+def test_bank_retains_variation_tables_without_answer_grids():
+    from knowledge.bank.main import question_issue
+
+    items = load_bank(BANK_PATH)
+    for item in items:
+        assert question_issue(item) is None, item.id
+    extrema = next(q for q in items if q.id == "3ce8b501-d236-5546-97bf-12810797491c")
+    assert extrema.content.count("$-4$") == 2 and answer_of(extrema) == "C"
+    minimum = next(q for q in items if q.id == "a32ba476-f2ef-5585-be50-07a7d62128dc")
+    assert minimum.content.count("<td>") == 3 * 8
+
+
+def test_answer_tables_need_context_in_the_same_table():
+    from knowledge.bank.main import answer_table
+
+    grades = "<table><tr>" + "".join(f"<td>{grade}</td>" for grade in "ABBCDABDAADA") + "</tr></table>"
+    blood = "| A | B | AB | O | A | B |\n|---|---|---|---|---|---|\n| A | B | B | A | AB | O |"
+    assert not answer_table("Tính tần suất loại A.\n" + grades)
+    assert not answer_table("Thống kê nhóm máu\n" + blood)
+    classes = "<table><tr><td>12A</td><td>12B</td><td>12C</td><td>12D</td></tr><tr><td>40</td><td>41</td><td>39</td><td>42</td></tr></table>"
+    assert not answer_table(classes)
+    assert not answer_table(classes.replace("A<", "-A<").replace("B<", "-B<").replace("C<", "-C<").replace("D<", "-D<"))
+    assert answer_table("ĐÁP ÁN\n<table><tr><td>1.A 2.C</td><td>3.B 4.D</td></tr></table>")
+    assert answer_table("| Mã đề | 1 | 2 | 3 | 4 |\n|---|---|---|---|---|\n| 101 | A | C | B | D |")
+    assert answer_table("<table><tr><td>1.A</td><td>2.C</td><td>3.B</td><td>4.D</td></tr></table>")
+    assert not answer_table("|Học sinh|1|2|3|4|\n|Xếp loại|A|B|B|A|")
+    assert not answer_table("<table><tr><th>Mã 123</th></tr></table>\n" + grades)
+    assert not answer_table("|Câu|1|2|3|\n\n" + blood)
+    assert answer_table("**ĐÁP ÁN**\n<table><tr><td>1</td><td>2</td></tr><tr><td>A</td><td>C</td></tr></table>")
+    grid = "| Câu | 1 | 2 | 3 | 4 |\n|---|---|---|---|---|\n| 834 | C | D | B | A |"
+    assert answer_table("ĐÁP ÁN MÃ ĐỀ 834\n" + grid)
+    assert answer_table(grid.strip("|").replace("|\n|", "\n"))
+    assert answer_table(grades + "\n" + grid)
+
+
+def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
+    items = [item for item in load_bank(BANK_PATH) if item.type == "true_false"]
+    assert len(items) == 34
+    for item in items:
+        key = answer_of(item)
+        assert len(key) == 4, item.id
+        assert all(not p.content.startswith(p.label + ")") for p in item.parts)
+        conclusion = ", ".join(
+            f"{p.label}) {'đúng' if correct else 'sai'}" for p, correct in zip(item.parts, key)
+        )
+        assert item.solution.endswith(conclusion + "."), item.id
+
+
+def test_key_can_be_repeated_before_the_explanation():
+    from knowledge.bank.main import question_issue
+
+    parts = [QuestionPart(label=c, content=c, solution="ĐÚNG.\n\nĐúng: theo định nghĩa.") for c in "abcd"]
+    parts[1].solution = "SAI.\n\n**Sai**: thiếu điều kiện."
+    question = Question(number="1", type="true_false", content="Xét các ý.", parts=parts)
+    assert question_issue(question) is None
+    assert answer_of(question) == [True, False, True, True]
+
+
+@pytest.mark.parametrize("fault,reason", [
+    ("empty", "thiếu nội dung ý c"),
+    ("key", "thiếu đáp án ý c"),
+    ("conflict", "có đáp án ý c khác với lời giải"),
+    ("markdown", "có đáp án ý c khác với lời giải"),
+    ("merged", "có lời giải ý c chứa đáp án ý d"),
+    ("duplicate", "có nhiều đáp án cho ý c"),
+])
+def test_statement_warning_names_the_line_and_label(fault, reason):
+    parts = [QuestionPart(label=c, content=c, solution="ĐÚNG.") for c in "abcd"]
+    question = Question(number="7", type="true_false", content="Xét các ý.", parts=parts)
+    if fault == "empty":
+        parts[2].content = " "
+    elif fault == "key":
+        parts[2].solution = None
+    elif fault == "duplicate":
+        parts[2].solution = "ĐÚNG. SAI."
+    elif fault == "markdown":
+        question.solution = "Kết luận: **c)** **sai**."
+    elif fault == "merged":
+        parts[2].solution = "ĐÚNG.\n\nd) Đúng: theo định nghĩa."
+    else:
+        question.solution = "Mệnh đề c) sai."
+    control = Question(number="6", type="short_answer", content="Tính $1+1$.")
+    doc = Document(source_url="test", title="Test", questions=[control, question])
+    with pytest.warns(UserWarning, match=f"Dòng 2: Câu 7 {reason}"):
+        assert [q.number for q in document_to_items(doc)] == ["6"]
 
 
 if __name__ == "__main__":

@@ -69,26 +69,26 @@
         {
           "label": "a",
           "content": "Khoảng cách từ $A$ đến mặt phẳng $(A'BD)$ bằng $\\frac{72}{\\sqrt{1044}}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Góc giữa đường thẳng $AC'$ và mặt phẳng $(ABCD)$ bằng $45^\\circ$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Thể tích khối hộp bằng $72$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Đường thẳng $A'C$ vuông góc với mặt phẳng $(AB'D)$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Chọn các trục theo $AB,AD,AA'$. Mặt phẳng $(A'BD)$ có phương trình $4x+3y+2z=12$ nên khoảng cách là $12/\\sqrt{29}=72/\\sqrt{1044}$. Góc giữa $AC'$ và đáy có tang bằng $6/5$. Thể tích bằng $3\\cdot4\\cdot6=72$. Vì $\\overrightarrow{A'C}\\cdot\\overrightarrow{AD}=16$, đường thẳng $A'C$ không vuông góc với $(AB'D)$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) sai.",
       "source_blocks": []
     },
     {
@@ -140,26 +140,26 @@
         {
           "label": "a",
           "content": "Thể tích khối lăng trụ bằng $\\frac{a^3\\sqrt{3}}{4}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Góc giữa đường thẳng $AB'$ và mặt phẳng $(ABC)$ bằng $45^\\circ$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "Khoảng cách từ $A$ đến mặt phẳng $(A'BC)$ bằng $\\frac{a\\sqrt{3}}{2}$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Đường thẳng $A'C$ vuông góc với mặt phẳng $(AB'C')$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Diện tích đáy bằng $a^2\\sqrt{3}/4$, chiều cao bằng $a$. Tam giác $ABB'$ vuông cân tại $B$ nên góc cần tìm bằng $45^\\circ$. Gọi $H$ là trung điểm $BC$. Khoảng cách từ $A$ đến $(A'BC)$ là đường cao từ $A$ trong tam giác vuông $AA'H$, bằng $AA'\\cdot AH/A'H=a\\sqrt{3/7}$. Vì $\\overrightarrow{A'C}\\cdot\\overrightarrow{AB'}=a^2/2-a^2\\ne0$, ý d sai.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": []
     }
   ]

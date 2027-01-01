@@ -730,26 +730,26 @@
         {
           "label": "a",
           "content": "Khoảng biến thiên của mẫu số liệu ghép nhóm là 250( km).",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Số trung bình của mẫu số liệu ghép nhóm là 145 .",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Khoảng tứ phân vị của mẫu số liệu ghép nhóm gần bằng 79,17.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Độ lệch chuẩn của mẫu số liệu ghép nhóm gần bằng 55,68.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Khoảng biến thiên là $300-50=250$ km. Dùng các giá trị đại diện $75,125,175,225,275$ với tổng tần số $30$, ta được $\\bar x=155$ và $s=\\sqrt{3100}\\approx55{,}68$. Ta có $Q_1=100+50\\cdot2{,}5/10=112{,}5$, $Q_3=150+50\\cdot7{,}5/9$, nên $Q_3-Q_1\\approx79{,}17$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/1/Text/12",
@@ -793,22 +793,22 @@
         {
           "label": "a",
           "content": "Gọi $M$ là giá trị cực đại và $m$ là giá trị cực tiểu của hàm số thì $M + m = 0$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Đường thẳng đi qua hai điểm cực trị có phương trình là $y = 2x + 1$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Hàm số nghịch biến trên khoảng $(-2, 2)$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Trong bốn giá trị $a, b, c, d$ có đúng hai giá trị dương.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [
@@ -825,7 +825,7 @@
           "alt": "Line chart: Graph of a cubic polynomial function with local extrema and x-intercepts."
         }
       ],
-      "solution": null,
+      "solution": "Đồ thị có hai điểm cực trị $(0;2)$ và $(2;-2)$ nên $M+m=0$, đường thẳng qua hai điểm này là $y=-2x+2$. Hàm số chỉ nghịch biến trên $(0;2)$. Từ $f'(0)=f'(2)=0$ suy ra $c=0$, $b=-3a$. Nhánh phải đi lên nên $a>0$, còn $d=2$. Chỉ có $a,d$ dương.\n\nKết luận: a) đúng, b) sai, c) sai, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/0",
@@ -898,7 +898,7 @@
         }
       ],
       "images": [],
-      "solution": "Ta có $y=x-4+\\frac{9}{x+1}$ nên tiệm cận đứng là $x=-1$, tiệm cận xiên là $y=x-4$. Đạo hàm $y'=1-\\frac{9}{(x+1)^2}$ âm trên $(-4;-1)$ và $(-1;2)$. Hai điểm cực trị $(-4;-11)$ và $(2;1)$ nằm trên đường thẳng $y=2x-3$. Do đó a, b, c sai và d đúng.",
+      "solution": "Ta có $y=x-4+\\frac{9}{x+1}$ nên tiệm cận đứng là $x=-1$, tiệm cận xiên là $y=x-4$. Đạo hàm $y'=1-\\frac{9}{(x+1)^2}$ âm trên $(-4;-1)$ và $(-1;2)$. Hai điểm cực trị $(-4;-11)$ và $(2;1)$ nằm trên đường thẳng $y=2x-3$.\n\nKết luận: a) sai, b) sai, c) sai, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/4",
@@ -932,22 +932,22 @@
         {
           "label": "a",
           "content": "Tâm đối xứng của đồ thị hàm số là $I(-1; 1)$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "$\\max_{[0;3]} f(x) = \\frac{1}{3}$ đạt được khi $x = 3$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Số đường thẳng cắt đồ thị $f(x)$ tại những điểm tọa độ nguyên là 6 .",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "$f'(x) > 0, \\forall x \\neq -1$ và hàm số không có điểm cực trị",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [
@@ -964,7 +964,7 @@
           "alt": "Graph of a rational function with a vertical asymptote at x = -1 and a horizontal asymptote at y = 1. The curve passes through (0, -1) and (1, 0)."
         }
       ],
-      "solution": null,
+      "solution": "Đồ thị đi qua $(0;-1)$ nên $f(x)=1-2/(x+1)$ có tâm đối xứng $(-1;1)$. Vì $f'(x)=2/(x+1)^2>0$ trên từng khoảng xác định, hàm số không có cực trị và giá trị lớn nhất trên $[0;3]$ bằng $f(3)=1/2$. Với tọa độ nguyên, $x+1$ phải là một trong bốn ước $\\pm1,\\pm2$ của $2$. Không có ba điểm nào thẳng hàng nên có $\\binom{4}{2}=6$ cát tuyến qua hai điểm nguyên.\n\nKết luận: a) đúng, b) sai, c) đúng, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/6",

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { initialsOf } from '@/components/account-provider';
 import { BookIcon, CheckIcon, ChecklistIcon, ChevronLeftIcon, PencilIcon, SearchIcon } from '@/components/icons';
 import { score } from '@/lib/format';
@@ -48,7 +48,8 @@ export function Face({ name, large = false }: { name: string; large?: boolean })
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	const id = useId();
-	useEffect(() => {
+	// Close before React removes the element, so focus returns to the opener.
+	useLayoutEffect(() => {
 		const dialog = ref.current!;
 		dialog.showModal();
 		return () => dialog.close();

@@ -22,6 +22,8 @@ class ErrorDiagnosis(BaseModel):
     error_type: ErrorType
     knowledge_id: str | None = None
     confidence: float = Field(ge=0.0, le=1.0)
+    # Only the opt-in review panel receives the verifier's actual calculations.
+    arithmetic_checks: list[str] = Field(default_factory=list, exclude=True)
 
 
 class Transcript(BaseModel):
@@ -32,3 +34,4 @@ class Transcript(BaseModel):
 class DiagnosisRequest(BaseModel):
     history_id: str
     transcripts: list[Transcript] = Field(max_length=3)
+    include_feedback: bool = False

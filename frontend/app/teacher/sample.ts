@@ -160,6 +160,13 @@ export type Question = {
 	topic?: number;
 };
 
+export const imageNote = /(\[Xem (?:hình|biểu đồ)(?: ở trang \d+)? trong bản gốc\])/g;
+
+export function imageNotes(q: Question) {
+	const fields = [q.text, ...(q.options ?? []), ...(q.parts ?? []).map(part => part.content)];
+	return fields.flatMap(field => field.match(imageNote) ?? []);
+}
+
 export function toQuestion(q: ExamQuestion & { source_title?: string }): Question {
 	let text = q.content;
 	for (const { url, alt } of q.images) {

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
 from roles.teacher.rubric import answer_of, apply_rubric, key_evaluation, match_answer, settled
 from common.schema import Evaluation
 from knowledge.bank.main import Item
@@ -132,9 +136,22 @@ def test_key_evaluation_grades_both_ways_without_the_llm():
 
 
 def test_short_answers_compare_exact_decimal_values():
-    for key, reply in (("1990", "1990,0"), ("43", "43.0"), ("5,91", "5,910"), ("-0.20", "$-,2$"), ("0", "-0.0")):
+    for key, reply, expected in json.loads(Path(__file__).with_name("answers.json").read_text()):
         item = ITEM.model_copy(update={"type": "short_answer", "parts": [], "solution": f"Kết quả: {key}"})
-        assert key_evaluation(item, reply).correct
-        assert not match_answer(item, "43,1").correct
-        for wrong in ("43,1", "43.0000000000000001", "43 cm", ""):
-            assert not key_evaluation(item, wrong).correct
+        assert key_evaluation(item, reply).correct is expected, (key, reply)
+
+
+def test_numeric_miss_still_reaches_diagnosis_with_feedback(monkeypatch):
+    import main
+
+    item = ITEM.model_copy(update={"type": "short_answer", "parts": [], "solution": "Kết quả: 43"})
+    monkeypatch.setattr(main, "evaluate", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(main, "verify", Mock(side_effect=AssertionError))
+    monkeypatch.setattr(main, "diagnose_answer", Mock(return_value=None))
+    monkeypatch.setattr(main, "run_learner", Mock(return_value={"knowledge_states": []}))
+    monkeypatch.setattr(main, "restock_concept", lambda *args, **kwargs: (None, None))
+    submission = {"item": item, "student_answer": "43,1"}
+    result = main.grade([submission], user_id="student")["final_evaluations"][0]
+    assert not result.correct and result.score == 0 and "43" in result.feedback
+    main.diagnose_answer.assert_called_once_with(item, "43,1", result, result)
+    assert not main.run_learner.call_args.kwargs["attempts"][0]["correct"]

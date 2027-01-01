@@ -5,6 +5,105 @@
   "questions": [
     {
       "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|cccccc} x & -\\infty & & -1 & & 1 & +\\infty \\\\ \\hline $f'(x)$ & & + & 0 & - & 0 & + \\\\ \\hline $f(x)$ & -\\infty & \\nearrow & 2 & \\searrow & -3 & \\nearrow & +\\infty \\end{array}\\]\n\nHàm số đã cho có bao nhiêu điểm cực trị?",
+      "options": [
+        {
+          "label": "A",
+          "content": "A. 1"
+        },
+        {
+          "label": "B",
+          "content": "B. 2"
+        },
+        {
+          "label": "C",
+          "content": "C. 3"
+        },
+        {
+          "label": "D",
+          "content": "D. 0"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "$f'(x)$ đổi dấu tại $x=-1$ và $x=1$ nên hàm số có hai điểm cực trị. Chọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|cccccc} x & -\\infty & & 1 & & 3 & +\\infty \\\\ \\hline $f'(x)$ & & - & 0 & + & 0 & - \\\\ \\hline $f(x)$ & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty \\end{array}\\]\n\nHàm số đã cho có bao nhiêu điểm cực trị?",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Bảng biến thiên sau đây mô tả sự biến thiên của số lượng vi khuẩn (đơn vị: nghìn con) trong một môi trường nuôi cấy theo thời gian $t$ (giờ). Hàm số $N(t)$ xác định trên $[0; +\\infty)$.\n\n\\[\\begin{array}{c|ccccccc} t & 0 & & 2 & & 5 & & +\\infty \\\\ \\hline $N'(t)$ & & + & 0 & - & 0 & + & \\\\ \\hline $N(t)$ & 0 & \\nearrow & 10 & \\searrow & 4 & \\nearrow & +\\infty \\end{array}\\]\n\nTại thời điểm nào thì số lượng vi khuẩn đạt giá trị lớn nhất?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$t = 0$"
+        },
+        {
+          "label": "B",
+          "content": "$t = 2$"
+        },
+        {
+          "label": "C",
+          "content": "$t = 5$"
+        },
+        {
+          "label": "D",
+          "content": "Không tồn tại thời điểm như vậy."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Chọn D. Khi $t\\to+\\infty$ thì $N(t)\\to+\\infty$, nên $N$ không có giá trị lớn nhất trên $[0;+\\infty)$. Tại $t=2$, đạo hàm đổi dấu từ dương sang âm nên $N(2)=10$ chỉ là giá trị cực đại địa phương.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "1",
+      "type": "true_false",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|ccccccccc} x & -\\infty & & -2 & & 0 & & 2 & & +\\infty \\\\ \\hline $f'(x)$ & & - & 0 & + & 0 & - & 0 & + & \\\\ \\hline $f(x)$ & +\\infty & \\searrow & 1 & \\nearrow & 3 & \\searrow & 0 & \\nearrow & +\\infty \\end{array}\\]\n\nXét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; -2)$.",
+          "solution": "SAI."
+        },
+        {
+          "label": "b",
+          "content": "Hàm số đạt cực đại tại $x = 0$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "c",
+          "content": "Hàm số đạt cực tiểu tại $x = 2$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "d",
+          "content": "Hàm số nghịch biến trên khoảng $(0; 2)$.",
+          "solution": "ĐÚNG."
+        }
+      ],
+      "images": [],
+      "solution": "Mệnh đề a) sai vì hàm số nghịch biến trên khoảng $(-\\infty; -2)$. Mệnh đề b) đúng vì hàm số đạt cực đại tại $x=0$. Đạo hàm âm trên $(0;2)$ rồi đổi dấu sang dương tại $x=2$.\n\nKết luận: a) sai, b) đúng, c) đúng, d) đúng.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
       "number": "3",
       "type": "multiple_choice",
       "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\n\\begin{array}{c|cccccc}\nx & -\\infty & & -1 & & 1 & +\\infty \\\\\n\\hline\n$f'(x)$ & & - & 0 & + & 0 & - \\\\\n\\hline\n$f(x)$ & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty\n\\end{array}\n\\]\n\nHàm số đã cho đồng biến trên khoảng nào dưới đây?",
@@ -40,27 +139,27 @@
       "parts": [
         {
           "label": "a",
-          "content": "a) Hàm số đạt cực đại tại $x = 1$.",
-          "solution": null
+          "content": "Hàm số đạt cực đại tại $x = 1$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "b) Hàm số có giá trị cực tiểu bằng $2$.",
-          "solution": null
+          "content": "Hàm số có giá trị cực tiểu bằng $2$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
-          "content": "c) Hàm số đồng biến trên khoảng $(-\\infty; -1)$.",
-          "solution": null
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; -1)$.",
+          "solution": "SAI."
         },
         {
           "label": "d",
-          "content": "d) Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
-          "solution": null
+          "content": "Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Dấu của đạo hàm lần lượt là $-,+,-$. Hàm số giảm trên $(-\\infty;-1)$ và $(1;+\\infty)$, đạt cực tiểu bằng $2$ tại $x=-1$ và đạt cực đại tại $x=1$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) đúng.",
       "source_blocks": []
     },
     {
@@ -111,27 +210,27 @@
       "parts": [
         {
           "label": "a",
-          "content": "a) Hàm số có tiệm cận đứng $x = 1$.",
-          "solution": null
+          "content": "Hàm số có tiệm cận đứng $x = 1$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "b) Hàm số có tiệm cận ngang $y = -2$.",
-          "solution": null
+          "content": "Hàm số có tiệm cận ngang $y = -2$.",
+          "solution": "SAI."
         },
         {
           "label": "c",
-          "content": "c) Hàm số đồng biến trên khoảng $(-\\infty; 1)$.",
-          "solution": null
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; 1)$.",
+          "solution": "SAI."
         },
         {
           "label": "d",
-          "content": "d) Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
-          "solution": null
+          "content": "Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Khi $x$ tiến đến $1$ từ hai phía, hàm số tiến đến vô cực nên $x=1$ là tiệm cận đứng. Giới hạn tại hai đầu vô cực đều bằng $2$, nên tiệm cận ngang là $y=2$. Đạo hàm âm trên từng khoảng xác định nên hàm số nghịch biến trên mỗi khoảng.\n\nKết luận: a) đúng, b) sai, c) sai, d) đúng.",
       "source_blocks": []
     },
     {

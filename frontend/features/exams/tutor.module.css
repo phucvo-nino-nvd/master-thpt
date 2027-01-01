@@ -699,7 +699,8 @@
 	background: var(--indigo-2);
 }
 
-.feedback button[type='submit']:disabled {
+.feedback button[type='submit']:disabled,
+.feedback button[type='submit'][aria-disabled='true'] {
 	color: var(--muted);
 	background: var(--line);
 }
