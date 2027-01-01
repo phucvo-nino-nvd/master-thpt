@@ -1,14 +1,19 @@
 'use client';
 
+import { useAuth } from '@clerk/nextjs';
+import { useState } from 'react';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
-import { ExamRoom, QUEST_MODES } from '@/features/exams/exam-room';
+import { ExamRoom, QUEST_MODES, type ExamDraft } from '@/features/exams/exam-room';
 import { useLoad } from '@/lib/api';
+import { gradingDraft } from '@/lib/pending';
 import { Exam, HistoryMode, getDocument, getQuestTest, getReview } from '@/shared/api/client';
 
 type ExamPageProps = { params: { id: string }; searchParams: { mode?: HistoryMode; limit?: string; retake?: string } };
 
 export default function ExamPage({ params, searchParams }: ExamPageProps) {
+	const { userId } = useAuth();
+	const [opening] = useState(() => gradingDraft<ExamDraft>(userId));
 	const id = decodeURIComponent(params.id);
 	const mode = searchParams.mode ?? 'exam';
 	const limit = Number(searchParams.limit) || undefined;
@@ -31,5 +36,5 @@ export default function ExamPage({ params, searchParams }: ExamPageProps) {
 	}
 
 	return <ExamRoom key={`${id}:${mode}:${limit}:${searchParams.retake}`} exam={limit ? { ...exam, questions: exam.questions.slice(0, limit) } : exam}
-		mode={mode} limit={limit} retake={!!searchParams.retake} />;
+		mode={mode} limit={limit} retake={!!searchParams.retake} opening={opening} />;
 }

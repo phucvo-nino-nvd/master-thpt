@@ -23,6 +23,7 @@ import {
 	createHistory,
 	diagnose,
 	getHistory,
+	recoverCheck,
 	transcribe,
 } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
@@ -53,8 +54,11 @@ function optionTone(question: ExamQuestion, label: string, answer: AnswerValue |
 	return !evaluation.correct && label === question.answer ? s.right : '';
 }
 
-type ExamRoomProps = { exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number };
-type ExamDraft = {
+type ExamRoomProps = {
+	exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number;
+	opening?: { key: string; draft: ExamDraft };
+};
+export type ExamDraft = {
 	attemptId: string;
 	questions?: ExamQuestion[];
 	startedAt: number;
@@ -66,9 +70,10 @@ type ExamDraft = {
 	flags: Record<string, boolean>;
 	hints: Record<string, string[]>;
 	pendingHint?: string;
+	pendingCheck?: string;
 };
 
-export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
+export function ExamRoom({ exam, mode, review, retake, limit: questionLimit, opening }: ExamRoomProps) {
 	const router = useRouter();
 	const { account, reload } = useAccount();
 	const { submit: submitExam, submitting, savedAttempt, href, discard } = useProcessing();
@@ -81,7 +86,8 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const draftKey = `exam:${userId ?? 'guest'}:${mode}:${exam.exam_id}:${!!retake}:${scope}`;
 	const [draft] = useState(() => {
 		if (readOnly) return null;
-		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage');
+		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage') ??
+			(opening?.key === draftKey && opening.draft.attemptId === savedAttempt ? opening.draft : null);
 		return saved?.attemptId && Number.isFinite(saved.startedAt) && (saved.questions ?? exam.questions)[saved.index] ? saved : null;
 	});
 	const questions = draft?.questions ?? exam.questions;
@@ -106,7 +112,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
 	const [notes, setNotes] = useState<Record<string, VoiceNote | undefined>>({});
 	const [tutorOpen, setTutorOpen] = useState(false);
-	const [working, setWorking] = useState<string | null>(null);
+	const [working, setWorking] = useState<string | null>(draft?.historyId ? draft.pendingCheck ?? null : null);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [storageError, setStorageError] = useState(false);
 	const [submitError, setSubmitError] = useState('');
@@ -150,10 +156,28 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		const current: ExamDraft = {
 			attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints,
 			pendingHint: pendingHint?.id,
+			pendingCheck: practice && historyId && working && !checked[working] ? working : undefined,
 			questions: dynamic ? questions : undefined,
 		};
 		setStorageError(!saveSession(draftKey, current));
-	}, [readOnly, saved, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, pendingHint?.id, dynamic, questions]);
+	}, [readOnly, saved, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, pendingHint?.id, practice, working, dynamic, questions]);
+
+	useEffect(() => {
+		const id = draft?.pendingCheck;
+		if (!id || !draft.historyId) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		recoverCheck(exam.exam_id, draft.historyId, id, signal).then(result => {
+			if (signal.aborted || !result) return;
+			setAnswers(prev => ({ ...prev, [id]: result.student_answer }));
+			setChecked(prev => ({ ...prev, [id]: result.evaluation }));
+		}).catch(failure => {
+			if (!signal.aborted) setErrors(prev => ({ ...prev, [id]: getApiErrorMessage(failure, 'Em hãy kiểm tra lại câu này.') }));
+		}).finally(() => {
+			if (!signal.aborted) setWorking(null);
+		});
+		return () => controller.abort();
+	}, [draft, exam.exam_id]);
 
 	useEffect(() => {
 		if (!storageError || saved) return;

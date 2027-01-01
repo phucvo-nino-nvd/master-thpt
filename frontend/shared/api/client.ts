@@ -210,15 +210,26 @@ export async function submitExam(body: SubmitExamBody, onAccepted?: () => void) 
 	return pollGrading(body, status);
 }
 
+const gradingStatus = (attempt_id?: string, signal?: AbortSignal) =>
+	api.get<GradingStatus>('/exams/grading-status', { params: { attempt_id }, signal, timeout: 10000 }).then(response => response.data);
+
 export async function pollGrading(body: SubmitExamBody, status?: GradingStatus) {
 	while (!status || status.exam_id) {
 		if (status) await new Promise((resolve) => setTimeout(resolve, 2000));
-		status = (await api.get<GradingStatus>('/exams/grading-status', {
-			params: { attempt_id: body.attempt_id }, timeout: 10000,
-		})).data;
+		status = await gradingStatus(body.attempt_id);
 	}
 	if (status.result?.exam_id !== body.exam_id) throw new Error(status.error || 'Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.');
 	return status.result;
+}
+
+export async function recoverCheck(examId: string, historyId: string, questionId: string, signal: AbortSignal) {
+	// History can still be empty while the original check is writing its result.
+	while ((await gradingStatus(undefined, signal).catch(() => null))?.exam_id === examId) {
+		await new Promise(resolve => setTimeout(resolve, 1000));
+	}
+	signal.throwIfAborted();
+	const history = await getHistory(historyId);
+	return history.questions.find(entry => entry.question_id === questionId);
 }
 
 export async function getProcessingSnapshot(signal?: AbortSignal): Promise<ProcessingSnapshot> {
