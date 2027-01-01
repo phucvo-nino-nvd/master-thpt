@@ -214,6 +214,23 @@ def test_bank_retains_variation_tables_without_answer_grids():
     assert minimum.content.count("<td>") == 3 * 8
 
 
+def test_answer_tables_need_context_in_the_same_table():
+    from knowledge.bank.main import answer_table
+
+    grades = "<table><tr>" + "".join(f"<td>{grade}</td>" for grade in "ABBCDABDAADA") + "</tr></table>"
+    blood = "| A | B | AB | O | A | B |\n|---|---|---|---|---|---|\n| A | B | B | A | AB | O |"
+    assert not answer_table("Tính tần suất loại A.\n" + grades)
+    assert not answer_table("Thống kê nhóm máu\n" + blood)
+    assert not answer_table("|Học sinh|1|2|3|4|\n|Xếp loại|A|B|B|A|")
+    assert not answer_table("<table><tr><th>Mã 123</th></tr></table>\n" + grades)
+    assert not answer_table("|Câu|1|2|3|\n\n" + blood)
+    assert answer_table("**ĐÁP ÁN**\n<table><tr><td>1</td><td>2</td></tr><tr><td>A</td><td>C</td></tr></table>")
+    grid = "| Câu | 1 | 2 | 3 | 4 |\n|---|---|---|---|---|\n| 834 | C | D | B | A |"
+    assert answer_table("ĐÁP ÁN MÃ ĐỀ 834\n" + grid)
+    assert answer_table(grid.strip("|").replace("|\n|", "\n"))
+    assert answer_table(grades + "\n" + grid)
+
+
 def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
     items = [item for item in load_bank(BANK_PATH) if item.type == "true_false"]
     assert len(items) == 34

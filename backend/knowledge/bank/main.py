@@ -125,16 +125,30 @@ def answer_table(text: str) -> bool:
     if "<t" not in text.lower() and "|" not in text:
         return False
 
-    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", text, re.I | re.S)
-    for line in text.splitlines():
-        if line.strip().startswith("|"):
-            cells.extend(line.strip().strip("|").split("|"))
+    tables = r"<table\b[^>]*>[\s\S]*?</table>|(?:^[^|<\n]*\|.*\|.*(?:\n|$))+"
+    for table in re.finditer(tables, text, re.I | re.M):
+        if table[0].startswith("<"):
+            cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", table[0], re.I | re.S)
+        else:
+            cells = re.split(r"[|\n]", table[0])
+        values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\r\t*$.") for cell in cells]
+        letters = sum(value in ("A", "B", "C", "D") for value in values)
+        if not letters:
+            continue
 
-    values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\t*$") for cell in cells]
-    letters = sum(value in ("A", "B", "C", "D") for value in values)
-    return letters >= 8 and letters * 2 >= len(values) or (
-        letters > 0 and any(re.match(r"(?:mã\s*(?:đề\s*)?\d+|đáp án\b)", value, re.I) for value in values)
-    )
+        heading = text[:table.start()].rstrip().rpartition("\n")[2].strip(" *#")
+        if any(re.match(r"m[ãā]\s*(?:đề\s*)?:?\s*\d+|đáp án\b", value, re.I) for value in [heading, *values]):
+            return True
+        if any(re.fullmatch(r"câu\s*\d*", value, re.I) for value in values):
+            return True
+
+        # Some answer grids have just two rows: question numbers, then letters.
+        labels = [value for value in values if value.strip(":-") and value not in ("A", "B", "C", "D")]
+        if letters >= len(labels) >= 3 and all(re.fullmatch(r"\d{1,3}", label) for label in labels):
+            start = int(labels[0])
+            if all(int(label) == start + i for i, label in enumerate(labels)):
+                return True
+    return False
 
 
 def unbalanced_math(text: str) -> bool:
