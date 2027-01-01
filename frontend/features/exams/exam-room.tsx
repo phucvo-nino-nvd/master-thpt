@@ -89,7 +89,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [attemptId] = useState(() => draft?.attemptId ?? crypto.randomUUID());
 	const [startedAt] = useState(() => draft?.startedAt ?? Date.now());
 	const [submittedAt, setSubmittedAt] = useState(draft?.submittedAt ?? null);
-	const [historyId, setHistoryId] = useState(review?.history_id ?? draft?.historyId ?? null);
+	const [historyId, setHistoryId] = useState(review?.history_id ?? (MOCK_ACCOUNT ? null : draft?.historyId ?? null));
 	const [index, setIndex] = useState(draft?.index ?? 0);
 	const [answers, setAnswers] = useState<ExamDraft['answers']>(() => draft?.answers ??
 		Object.fromEntries(review?.questions.map((entry) => [entry.question_id, entry.student_answer]) ?? []),
