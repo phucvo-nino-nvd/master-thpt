@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
+from secrets import token_bytes
 
 import sqlite3
 
@@ -63,6 +65,26 @@ def init_db() -> None:
                 CHECK (correct IN (0, 1))
             );
 
+            CREATE TABLE IF NOT EXISTS chat_feedback_key (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                secret BLOB NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS chat_feedback (
+                user_id TEXT NOT NULL,
+                reply_id TEXT NOT NULL,
+                question_id TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                response TEXT NOT NULL,
+                model TEXT NOT NULL,
+                rating TEXT NOT NULL CHECK (rating IN ('up', 'down')),
+                reasons TEXT NOT NULL,
+                details TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                PRIMARY KEY (user_id, reply_id)
+            );
+
             CREATE TABLE IF NOT EXISTS crawl_queue (
                 user_id TEXT NOT NULL,
                 url TEXT NOT NULL,
@@ -83,3 +105,11 @@ def init_db() -> None:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}
             if "max_score" not in columns:
                 conn.execute("ALTER TABLE history_question ADD COLUMN max_score REAL")
+
+
+@cache
+def feedback_key() -> bytes:
+    init_db()
+    with get_connection() as conn:
+        conn.execute("INSERT OR IGNORE INTO chat_feedback_key VALUES (1, ?)", (token_bytes(32),))
+        return conn.execute("SELECT secret FROM chat_feedback_key WHERE id = 1").fetchone()[0]

@@ -276,11 +276,17 @@ export const diagnose = (history_id: string, question_id: string, transcript: st
 export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) =>
 	stream('/teacher/chat', body, onChunk, onModel, cancel);
 
+export const saveChatFeedback = (feedback: {
+	reply_id: string; question_id: string; prompt: string; response: string;
+	rating: 'up' | 'down' | null; reasons?: string[]; details?: string;
+}) => api.post('/teacher/feedback', feedback, { timeout: 10000 });
+
 async function stream(path: string, body: object, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) {
 	if (MOCK_ACCOUNT) {
 		const reply = await post<{ model: string; content: string }>(path, body);
 		onModel?.(reply.model);
-		return onChunk(reply.content);
+		onChunk(reply.content);
+		return crypto.randomUUID();
 	}
 
 	const token = await getToken?.();
@@ -296,16 +302,19 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 
 		const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 		let buffer = '';
+		let replyId = '';
 		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
 			const events = (buffer + chunk.value).split('\n\n');
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
 				if (data.type === 'error') throw new Error('Trợ lý chưa trả lời được.');
-				if (data.type === 'model') onModel?.(data.content);
+				if (data.type === 'done') replyId = data.reply_id;
+				else if (data.type === 'model') onModel?.(data.content);
 				else onChunk(data.content);
 			}
 		}
+		return replyId;
 	} catch (error) {
 		throw signal.aborted ? new Error('Trợ lý chưa trả lời được.') : error;
 	}

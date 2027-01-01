@@ -27,6 +27,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "history.db")
+    db.feedback_key.cache_clear()
     monkeypatch.setattr(account, "datetime", FixedClock)
 
     from api import router
@@ -36,6 +37,7 @@ def client(tmp_path, monkeypatch):
     with TestClient(router.app) as http:
         yield http, creds
     router.app.dependency_overrides.clear()
+    db.feedback_key.cache_clear()
 
 
 def answer(user_id, history_id, question_id, when, value="A", correct=True):
@@ -162,6 +164,66 @@ def test_hint_never_streams_a_rejected_answer(monkeypatch, level, leak):
     assert leak not in messages[0]["content"]
     assert not any(char in messages[0]["content"] for char in "$=^+²")
     model.stream.assert_not_called()
+
+
+def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch):
+    from api import router
+    from roles.teacher import main as teacher
+
+    http, creds = client
+    creds.decoded["pla"] = "u:pro"
+    db.init_db()
+    monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid, type="short_answer", content="Tính tổng.", options=[], parts=[], solution=""))
+    monkeypatch.setattr(teacher, "streamed", lambda _: iter([{"type": "content", "content": text} for text in ("Cộng ", "lại.")]))
+    path = "/api/teacher/feedback"
+
+    def ask():
+        response = http.post("/api/teacher/chat", json={"message": "Làm sao?", "question_id": "q1"})
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+        assert [event["type"] for event in events] == ["model", "content", "content", "done"]
+        return events[-1]["reply_id"]
+
+    def rows():
+        with db.get_connection() as conn:
+            return [dict(row) for row in conn.execute("SELECT * FROM chat_feedback ORDER BY rowid")]
+
+    first, retry = ask(), ask()
+    assert first != retry and not rows()
+    db.feedback_key.cache_clear()
+    body = {"reply_id": first, "question_id": "q1", "prompt": "Làm sao?", "response": "Cộng lại.", "rating": "up"}
+    assert http.post(path, json=body).status_code == 200
+    down = {**body, "reply_id": retry, "rating": "down", "reasons": ["Lạc đề"]}
+    assert http.post(path, json=down).status_code == 200
+    assert http.post(path, json={**down, "details": "  Thiếu bước  "}).status_code == 200
+    liked, edited = rows()
+    assert liked["rating"] == "up" and liked["reply_id"] == first
+    assert edited["user_id"] == "user-a" and edited["model"] == teacher.TEACHER_MODEL
+    assert edited["reply_id"] == retry and edited["rating"] == "down" and edited["details"] == "Thiếu bước"
+    assert json.loads(edited["reasons"]) == ["Lạc đề"]
+    assert (edited["question_id"], edited["prompt"], edited["response"]) == ("q1", "Làm sao?", "Cộng lại.")
+    for field in ("question_id", "prompt", "response"):
+        assert http.post(path, json={**body, field: "Khác"}).status_code == 403
+    remove = {**body, "rating": None}
+    creds.decoded["sub"] = "user-b"
+    assert http.post(path, json=body).status_code == 403
+    assert http.post(path, json=remove).status_code == 200
+    assert rows() == [liked, edited]
+    creds.decoded["sub"] = "user-a"
+    assert http.post(path, json=remove).status_code == 200
+    assert rows() == [edited]
+    router.delete_user_history("user-a")
+    assert not rows()
+
+
+def test_chat_feedback_rejects_invalid_or_anonymous_input(client):
+    http, creds = client
+    path = "/api/teacher/feedback"
+    body = {"reply_id": "a" * 96, "question_id": "q", "prompt": "Em hỏi", "response": "Trợ lý", "rating": "down"}
+    for change in ({"details": " "}, {"reasons": ["Khác", "Khác"]}, {"reasons": ["lạ"]}, {"details": "x" * 2001},
+                   {"rating": "up", "details": "x"}, {"rating": "up", "user_id": "u"}, {"rating": "up", "model": "m"}):
+        assert http.post(path, json={**body, **change}).status_code == 422
+    creds.decoded = {}
+    assert http.post(path, json={**body, "details": "Thiếu bước"}).status_code == 401
 
 
 def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch):

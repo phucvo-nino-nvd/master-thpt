@@ -13,6 +13,7 @@ from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
 from common.schema import Evaluation
 from knowledge.bank.main import Item, load_items
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
+from roles.teacher.schema import ChatFeedback
 from .db import get_connection, init_db
 from .schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, Mode
 
@@ -484,11 +485,34 @@ def seconds_per_question(*, user_id: str | None = None) -> float | None:
     return row["seconds"] / row["answered"] if row["answered"] else None
 
 
+def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None:
+    init_db()
+
+    with get_connection() as conn:
+        if feedback.rating is None:
+            conn.execute("DELETE FROM chat_feedback WHERE user_id = ? AND reply_id = ?", (user_id, feedback.reply_id))
+            return
+
+        conn.execute(
+            """
+            INSERT INTO chat_feedback (user_id, reply_id, question_id, prompt, response, model, rating, reasons, details)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, reply_id) DO UPDATE SET
+                rating = excluded.rating,
+                reasons = excluded.reasons,
+                details = excluded.details
+            """,
+            (user_id, feedback.reply_id, feedback.question_id, feedback.prompt, feedback.response, model,
+             feedback.rating, json.dumps(feedback.reasons, ensure_ascii=False), feedback.details),
+        )
+
+
 def delete_user_history(user_id: str) -> None:
     init_db()
 
     with get_connection() as conn:
         conn.execute("DELETE FROM history_question WHERE history_id IN (SELECT id FROM history WHERE user_id = ?)", (user_id,))
         conn.execute("DELETE FROM history WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM chat_feedback WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM crawl_queue WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM account_profile WHERE user_id = ?", (user_id,))

@@ -88,6 +88,7 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 	const [now, setNow] = useState(Date.now());
 
 	const question = questions[index];
+	const thread = threads[question.id] ?? { chats: [[]], active: 0, ratings: {} };
 	const noteKey = `${review?.history_id}:${question.id}`;
 	const answer = answers[question.id];
 	const evaluation = checked[question.id];
@@ -512,8 +513,8 @@ export function ExamRoom({ exam, mode, review, retake }: ExamRoomProps) {
 					question={question}
 					number={index + 1}
 					answer={answer}
-					thread={threads[question.id] ?? { chats: [[]], active: 0, ratings: {} }}
-					onThread={(thread) => setThreads((prev) => ({ ...prev, [question.id]: thread }))}
+					thread={thread}
+					onThread={(update) => setThreads(prev => ({ ...prev, [question.id]: update(prev[question.id] ?? thread) }))}
 					onClose={() => setTutorOpen(false)}
 				/>
 			)}

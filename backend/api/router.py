@@ -33,13 +33,14 @@ from roles.learner.schema import DiagnosisRequest
 from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
 from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
-from roles.teacher.main import chat, explain, give_hint
+from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
-from roles.teacher.schema import ChatRequest, HintRequest, SolutionRequest, TTSRequest
+from roles.teacher.schema import ChatFeedback, ChatRequest, HintRequest, SolutionRequest, TTSRequest
 from roles.teacher.voice import synthesize
 from common.schema import Evaluation
 from common.utils import normalized
-from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
+from history.db import feedback_key
+from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRequest
 from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
@@ -685,17 +686,48 @@ def get_teacher_questions(
     return {"topics": [], "questions": questions}
 
 
+def reply_id_of(user_id: str, question_id: str, prompt: str, response: str, nonce: str) -> str:
+    payload = json.dumps([nonce, user_id, question_id, prompt, response, TEACHER_MODEL]).encode()
+    return nonce + hmac.digest(feedback_key(), payload, "sha256").hex()
+
+
 @app.post("/api/teacher/chat")
 def post_teacher_chat(
     request: ChatRequest,
     creds: HTTPAuthorizationCredentials = Depends(pro_guard),
 ) -> StreamingResponse:
+    user_id = credential_user_id(creds)
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(401, "Em cần đăng nhập lại.")
     item = find_item(request.question_id) if request.question_id else None
 
-    return StreamingResponse(
-        sse(chat(request.message, request.history, item, request.student_answer)),
-        media_type="text/event-stream",
-    )
+    def events() -> Iterator[dict]:
+        chunks = []
+        for event in chat(request.message, request.history, item, request.student_answer):
+            if event["type"] == "content":
+                chunks.append(event["content"])
+            yield event
+        if item and chunks:
+            reply_id = reply_id_of(user_id, item.id, request.message, "".join(chunks), os.urandom(16).hex())
+            yield {"type": "done", "content": "", "reply_id": reply_id}
+
+    return StreamingResponse(sse(events()), media_type="text/event-stream")
+
+
+@app.post("/api/teacher/feedback")
+def post_teacher_feedback(
+    request: ChatFeedback,
+    creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict:
+    user_id = credential_user_id(creds)
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(401, "Em cần đăng nhập lại.")
+    if request.rating is not None:
+        expected = reply_id_of(user_id, request.question_id, request.prompt, request.response, request.reply_id[:32])
+        if not hmac.compare_digest(request.reply_id, expected):
+            raise HTTPException(403, "Không xác nhận được câu trả lời. Em thử hỏi lại nhé.")
+    save_chat_feedback(user_id, request, TEACHER_MODEL)
+    return {"ok": True}
 
 
 @app.post("/api/voice/stt")

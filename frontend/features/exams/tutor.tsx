@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CheckIcon, ChevronLeftIcon } from '@/components/icons';
-import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, streamChat } from '@/shared/api/client';
+import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, saveChatFeedback, streamChat } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { MathText } from './components/math-text';
 import s from './tutor.module.css';
@@ -15,11 +15,11 @@ const PRESETS = [
 	['Câu tương tự', 'Cho em một câu tương tự để luyện thêm.'],
 ];
 
-type Reply = { content: string; at: number; followUps?: Turn[] };
+type Reply = { id: string; content: string; at: number; followUps?: Turn[] };
 type Turn = { prompt: string; replies: Reply[]; selected: number };
 type Feedback = { reasons: string[]; details: string };
 type Rating = 'up' | Feedback | undefined;
-export type TutorThread = { chats: Turn[][]; active: number; ratings: Record<number, Rating> };
+export type TutorThread = { chats: Turn[][]; active: number; ratings: Record<string, Rating> };
 
 function chatHistory(turns: Turn[]): ChatMessage[] {
 	return turns.flatMap<ChatMessage>(({ prompt, replies, selected }) => [
@@ -50,7 +50,7 @@ type TutorProps = {
 	number: number;
 	answer?: AnswerPayload;
 	thread: TutorThread;
-	onThread: (thread: TutorThread) => void;
+	onThread: (update: (current: TutorThread) => TutorThread) => void;
 	onClose: () => void;
 };
 
@@ -83,13 +83,13 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		if (stick.current) body.current?.scrollTo({ top: body.current.scrollHeight });
 	}, [turns, pending]);
 
-	const update = (next: Turn[]) => onThread({ ...thread, chats: chats.map((chat, i) => i === active ? next : chat) });
+	const update = (next: Turn[]) => onThread(current => ({ ...current, chats: current.chats.map((chat, i) => i === active ? next : chat) }));
 
 	const openChat = (index: number, branches = chats) => {
 		stop();
 		setError('');
 		stick.current = true;
-		onThread({ ...thread, chats: branches, active: index });
+		onThread(current => ({ ...current, chats: branches, active: index }));
 		input.current?.focus();
 	};
 
@@ -109,13 +109,13 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		setPending({ index, prompt, text });
 		try {
 			const history = chatHistory(turns.slice(0, index));
-			await streamChat({ message: prompt, history, question_id: question.id, student_answer: answer }, (chunk) => {
+			const id = await streamChat({ message: prompt, history, question_id: question.id, student_answer: answer }, (chunk) => {
 				text += chunk;
 				setPending({ index, prompt, text });
 			}, undefined, controller.signal);
 			if (controller.signal.aborted) return;
 			if (!text.trim()) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
-			const reply = { content: text, at: Date.now() };
+			const reply = { id, content: text, at: Date.now() };
 			update(retry ? selectReply(turns, index, reply) : [...turns, { prompt, replies: [reply], selected: 0 }]);
 		} catch (failure) {
 			if (controller.signal.aborted) return;
@@ -125,6 +125,17 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 			request.current = null;
 			setPending(null);
 		}
+	};
+
+	const rate = async (prompt: string, reply: Reply, rating: Rating) => {
+		if (!MOCK_ACCOUNT) {
+			await saveChatFeedback({
+				reply_id: reply.id, question_id: question.id, prompt, response: reply.content,
+				rating: rating === 'up' ? 'up' : rating ? 'down' : null,
+				...(typeof rating === 'object' ? rating : {}),
+			});
+		}
+		onThread(current => ({ ...current, ratings: { ...current.ratings, [reply.id]: rating } }));
 	};
 
 	const submit = (event: FormEvent) => {
@@ -177,10 +188,11 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 								<Message student={name} text={turn.prompt} />
 								<Message text={reply.content} />
 								<TutorActions
+									key={reply.id}
 									turn={turn}
 									disabled={!!pending}
-									rating={ratings[reply.at]}
-									onRate={(rating) => onThread({ ...thread, ratings: { ...ratings, [reply.at]: rating } })}
+									rating={ratings[reply.id]}
+									onRate={(rating) => rate(turn.prompt, reply, rating)}
 									voice={voice?.at === reply.at ? voice : null}
 									onSpeak={() => void toggle(reply)}
 									onRetry={() => void send(turn.prompt, i)}
@@ -208,6 +220,9 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 				</div>
 
 				<form className={s.foot} onSubmit={submit}>
+					{turns.length > 0 && !MOCK_ACCOUNT && (
+						<small>Khi em đánh giá, hệ thống lưu lượt hỏi đáp này và góp ý của em để huấn luyện trợ lý.</small>
+					)}
 					<div className={s.pills}>
 						{PRESETS.map(([title, message]) => (
 							<button key={title} type="button" className={s.pill} disabled={!!pending} onClick={() => void send(message)}>
@@ -321,7 +336,7 @@ type ActionProps = {
 	turn: Turn;
 	disabled: boolean;
 	rating: Rating;
-	onRate: (rating: Rating) => void;
+	onRate: (rating: Rating) => Promise<void>;
 	voice: Voice | null;
 	onSpeak: () => void;
 	onRetry: () => void;
@@ -331,9 +346,11 @@ type ActionProps = {
 
 function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
 	const { replies, selected } = turn;
-	const { content, at } = replies[selected];
+	const { id, content, at } = replies[selected];
 	const [notice, setNotice] = useState('');
 	const [feedback, setFeedback] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState('');
 	const menu = useRef<HTMLDialogElement>(null);
 	const [expanded, setExpanded] = useState(false);
 	const speaking = voice && !voice.error;
@@ -342,7 +359,6 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 	const previous = selected > 0 && !disabled;
 	const next = selected < replies.length - 1 && !disabled;
 
-	useEffect(() => setNotice(''), [at]);
 	useEffect(() => {
 		if (!notice) return;
 		const timer = setTimeout(() => setNotice(''), 2200);
@@ -355,6 +371,22 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 		window.addEventListener('resize', dismiss);
 		return () => window.removeEventListener('resize', dismiss);
 	}, [expanded]);
+
+	const save = async (value?: Rating) => {
+		if (saving) return;
+		setSaving(true);
+		setError('');
+		setNotice('');
+		try {
+			await onRate(value);
+			setFeedback(false);
+			setNotice(value ? (MOCK_ACCOUNT ? 'Đã lưu tạm' : 'Đã gửi góp ý') : 'Đã xóa góp ý');
+		} catch (failure) {
+			setError(getApiErrorMessage(failure, 'Chưa lưu được thay đổi. Em thử lại nhé.'));
+		} finally {
+			setSaving(false);
+		}
+	};
 
 	const copy = async (share = false) => {
 		try {
@@ -399,12 +431,12 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 					{notice === 'Đã sao chép' ? <CheckIcon /> : <ActionIcon name="copy" />}
 				</button>
 				{!disliked && (
-					<button type="button" aria-label="Hữu ích" aria-pressed={rating === 'up'} disabled={disabled} onClick={() => onRate(rating ? undefined : 'up')}>
+					<button type="button" aria-label="Hữu ích" aria-pressed={rating === 'up'} disabled={disabled || saving || !id} onClick={() => void save(rating ? undefined : 'up')}>
 						<ActionIcon name="thumb" />
 					</button>
 				)}
 				{rating !== 'up' && (
-					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={disabled} onClick={() => setFeedback(true)}>
+					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={disabled || saving || !id} onClick={() => { setError(''); setFeedback(true); }}>
 						<ActionIcon name="thumb" className={s.inverted} />
 					</button>
 				)}
@@ -417,6 +449,7 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 				</button>
 			</div>
 			{notice && <div className={s.notice} role="status">{notice}</div>}
+			{error && !feedback && <div className={s.voiceError} role="alert">{error}</div>}
 			{voice?.error && <div className={s.voiceError} role="alert">{voice.error}</div>}
 			<dialog
 				ref={menu}
@@ -433,16 +466,20 @@ function TutorActions({ turn, disabled, rating, onRate, voice, onSpeak, onRetry,
 			{feedback && (
 				<FeedbackDialog
 					initial={rating === 'up' ? undefined : rating}
-					onClose={() => setFeedback(false)}
-					onSave={(value) => { onRate(value); setFeedback(false); }}
+					saving={saving}
+					error={error}
+					onClose={() => { setError(''); setFeedback(false); }}
+					onSave={save}
 				/>
 			)}
 		</>
 	);
 }
 
-function FeedbackDialog({ initial, onClose, onSave }: {
+function FeedbackDialog({ initial, saving, error, onClose, onSave }: {
 	initial?: Feedback;
+	saving: boolean;
+	error: string;
 	onClose: () => void;
 	onSave: (value?: Feedback) => void;
 }) {
@@ -461,30 +498,33 @@ function FeedbackDialog({ initial, onClose, onSave }: {
 			ref={modal}
 			className={s.feedback}
 			aria-label="Chia sẻ góp ý"
-			onCancel={(event) => { event.stopPropagation(); onClose(); }}
-			onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); if (!saving) onClose(); }}
+			onClick={(event) => { if (!saving && event.target === event.currentTarget) onClose(); }}
 		>
 			<form onSubmit={(event) => { event.preventDefault(); onSave({ reasons, details: details.trim() }); }}>
 				<header>
 					<h3>Chia sẻ góp ý</h3>
-					<button type="button" aria-label="Đóng góp ý" onClick={onClose}>✕</button>
+					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={onClose}>✕</button>
 				</header>
 				<div className={s.reasons} role="group" aria-label="Lý do góp ý">
 					{REASONS.map((reason) => {
 						const picked = reasons.includes(reason);
 						return (
-							<button key={reason} type="button" aria-pressed={picked} onClick={() => setReasons(picked ? reasons.filter((item) => item !== reason) : [...reasons, reason])}>
+							<button key={reason} type="button" disabled={saving} aria-pressed={picked} onClick={() => setReasons(picked ? reasons.filter((item) => item !== reason) : [...reasons, reason])}>
 								{picked ? <CheckIcon /> : <span aria-hidden="true">+</span>}
 								{reason}
 							</button>
 						);
 					})}
 				</div>
-				<textarea aria-label="Chi tiết góp ý" placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} value={details} onChange={(event) => setDetails(event.target.value)} />
-				<p>Góp ý chỉ được giữ trong lần xem bài này và chưa gửi lên hệ thống.</p>
+				<textarea aria-label="Chi tiết góp ý" placeholder="Chia sẻ thêm chi tiết (không bắt buộc)" rows={4} maxLength={2000} disabled={saving} value={details} onChange={(event) => setDetails(event.target.value)} />
+				<p>{MOCK_ACCOUNT ? 'Góp ý chỉ được giữ trong lần xem bài này.' : 'Em đừng ghi tên, số điện thoại hay thông tin riêng tư vào góp ý nhé.'}</p>
+				{error && <div role="alert" className={s.error}>{error}</div>}
 				<footer>
-					{initial && <button type="button" onClick={() => onSave(undefined)}>Xóa góp ý</button>}
-					<button type="submit" disabled={!reasons.length && !details.trim()}>Lưu tạm</button>
+					{initial && <button type="button" disabled={saving} onClick={() => onSave(undefined)}>Xóa góp ý</button>}
+					<button type="submit" disabled={saving || (!reasons.length && !details.trim())}>
+						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : initial ? 'Cập nhật' : 'Gửi góp ý'}
+					</button>
 				</footer>
 			</form>
 		</dialog>
