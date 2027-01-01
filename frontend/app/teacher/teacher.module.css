@@ -352,6 +352,10 @@
 }
 .dialog::backdrop { background: #131c2c30; }
 .sheetEditor .dialog::backdrop { background: #f4f4f4; }
+@media print {
+	/* Saved as PDF, the covered editor would keep its answers as selectable text. */
+	.sheetEditor:has(> .dialog) > :not(.dialog) { display: none; }
+}
 .dialogHead {
 	position: sticky;
 	top: 0;
