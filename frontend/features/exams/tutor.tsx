@@ -18,7 +18,7 @@ const PRESETS = [
 type Reply = { id: string; content: string; at: number; followUps?: Turn[] };
 type Turn = { prompt: string; replies: Reply[]; selected: number };
 type Feedback = { reasons: string[]; details: string };
-type FeedbackState = { draft?: Feedback; saving?: boolean };
+type FeedbackState = { draft?: Feedback; saving?: boolean; error?: string };
 type Rating = 'up' | Feedback | undefined;
 export type TutorThread = {
 	chats: Turn[][];
@@ -80,6 +80,11 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	useLayoutEffect(() => {
 		const sheet = dialog.current!;
 		sheet.showModal();
+		const failed = body.current?.querySelector('[role="alert"]');
+		if (failed) {
+			stick.current = false;
+			failed.scrollIntoView({ block: 'center' });
+		}
 		return () => {
 			request.current?.abort();
 			sheet.close();
@@ -375,10 +380,9 @@ type ActionProps = {
 function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
 	const { replies, selected } = turn;
 	const { id, content, at } = replies[selected];
-	const { draft, saving = false } = state ?? {};
+	const { draft, saving = false, error = '' } = state ?? {};
 	const [notice, setNotice] = useState('');
 	const [feedback, setFeedback] = useState(false);
-	const [error, setError] = useState('');
 	const menu = useRef<HTMLDialogElement>(null);
 	const [expanded, setExpanded] = useState(false);
 	const speaking = voice && !voice.error;
@@ -405,15 +409,13 @@ function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice
 	const save = async (value?: Rating) => {
 		if (saving) return;
 		onFeedback({ draft, saving: true });
-		setError('');
 		setNotice('');
 		try {
 			await onRate(value);
 			setFeedback(false);
 			setNotice(value ? (MOCK_ACCOUNT ? 'Đã lưu tạm' : 'Đã gửi góp ý') : 'Đã xóa góp ý');
 		} catch (failure) {
-			onFeedback({ draft });
-			setError(getApiErrorMessage(failure, 'Chưa lưu được góp ý. Em kiểm tra kết nối rồi thử lại nhé.'));
+			onFeedback({ draft, error: getApiErrorMessage(failure, 'Chưa lưu được góp ý. Em kiểm tra kết nối rồi thử lại nhé.') });
 		}
 	};
 
@@ -465,7 +467,11 @@ function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice
 					</button>
 				)}
 				{rating !== 'up' && (
-					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={!canOpen} onClick={() => { setError(''); setFeedback(true); }}>
+					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={!canOpen}
+						onClick={() => {
+							if (error) onFeedback({ draft });
+							setFeedback(true);
+						}}>
 						<ActionIcon name="thumb" className={s.inverted} />
 					</button>
 				)}
@@ -498,7 +504,7 @@ function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice
 					editing={typeof rating === 'object'}
 					saving={saving}
 					error={error}
-					onClose={draft => { onFeedback({ draft }); setError(''); setFeedback(false); }}
+					onClose={draft => { onFeedback({ draft }); setFeedback(false); }}
 					onSave={save}
 				/>
 			)}
