@@ -106,20 +106,48 @@ def numbered(questions: list[Question], source_url: str) -> list[Question]:
     return ordered
 
 
+def answer_table(text: str) -> bool:
+    if "<t" not in text.lower() and "|" not in text:
+        return False
+
+    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", text, re.I | re.S)
+    for line in text.splitlines():
+        if line.strip().startswith("|"):
+            cells.extend(line.strip().strip("|").split("|"))
+
+    values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\t*$") for cell in cells]
+    letters = sum(value in ("A", "B", "C", "D") for value in values)
+    return letters >= 8 and letters * 2 >= len(values) or (
+        letters > 0 and any(re.match(r"(?:mã\s*(?:đề\s*)?\d+|đáp án\b)", value, re.I) for value in values)
+    )
+
+
+def question_issue(question: Question) -> str | None:
+    if question.type == "true_false":
+        labels = [part.label for part in question.parts]
+        if labels != list("abcd") or any(not part.content.strip() for part in question.parts):
+            return f"có nhãn {', '.join(labels) or 'trống'}. Cần đủ bốn ý a, b, c, d có nội dung."
+
+    for field in [question, *question.options, *question.parts]:
+        if answer_table(field.content) or answer_table(getattr(field, "solution", None) or ""):
+            return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
+    return None
+
+
 def document_to_items(document: Document, *, notices: list[str] | None = None) -> list[Item]:
     items: list[Item] = []
 
-    for question in document.questions:
+    for line, question in enumerate(document.questions, 1):
         if question.type not in SECTIONS:
             continue
-        if question.type == "true_false":
-            labels = [part.label for part in question.parts]
-            if labels != list("abcd") or any(not part.content.strip() for part in question.parts):
-                message = f"Câu {question.number} có nhãn {', '.join(labels) or 'trống'}. Cần đủ bốn ý a, b, c, d có nội dung."
-                if notices is None:
-                    warnings.warn(message)
-                    continue
-                notices.append(message)
+
+        issue = question_issue(question)
+        if issue:
+            message = f"Dòng {line}: Câu {question.number} {issue}"
+            if notices is None:
+                warnings.warn(message)
+                continue
+            notices.append(message)
 
         item = Item(
             id=make_item_id(

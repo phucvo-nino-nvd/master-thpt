@@ -311,7 +311,7 @@
       "section": null,
       "number": "7",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n<table>\n<tr><td>$x$</td><td>$-\\infty$</td><td>-1</td><td>0</td><td>1</td><td>$+\\infty$</td></tr>\n<tr><td>$f'(x)$</td><td>-</td><td>0</td><td>+</td><td>0</td><td>-</td></tr>\n<tr><td>$f(x)$</td><td>$+\\infty$</td><td></td><td>-3</td><td></td><td>$+\\infty$</td></tr>\n</table>\n\nGiá trị cực tiểu của hàm số đã cho bằng",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n<table>\n<tr><td>$x$</td><td>$-\\infty$</td><td></td><td>$-1$</td><td></td><td>$0$</td><td></td><td>$1$</td><td></td><td>$+\\infty$</td></tr>\n<tr><td>$f'(x)$</td><td></td><td>$-$</td><td>$0$</td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td><td></td></tr>\n<tr><td>$f(x)$</td><td>$+\\infty$</td><td>$\\searrow$</td><td>$-4$</td><td>$\\nearrow$</td><td>$-3$</td><td>$\\searrow$</td><td>$-4$</td><td>$\\nearrow$</td><td>$+\\infty$</td></tr>\n</table>\n\nGiá trị cực tiểu của hàm số đã cho bằng",
       "options": [
         {
           "label": "A",
@@ -332,7 +332,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Chọn C. Tại $x=-1$ và $x=1$, đạo hàm đổi dấu từ âm sang dương. Cả hai giá trị cực tiểu đều bằng $-4$.",
       "source_blocks": [
         {
           "id": "/page/0/Text/17",

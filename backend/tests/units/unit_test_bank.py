@@ -137,6 +137,45 @@ def test_growth_has_no_global_maximum():
     assert "cực đại địa phương" in item.solution
 
 
+@pytest.mark.parametrize("field", ["content", "option", "part", "solution", "part_solution"])
+def test_answer_tables_are_preview_only(tmp_path, monkeypatch, field):
+    from knowledge.bank import main as bank
+
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "bank.jsonl")
+    grid = "<table><tr><th>Câu</th><th>Mã 101</th></tr><tr><td>1</td><td>A</td></tr></table>"
+    items = load_bank(BANK_PATH)
+    control = next(q for q in items if q.id == "9aa618ac-43a6-5725-b722-69848d6f0783")
+    kind = "true_false" if field.startswith("part") else "multiple_choice"
+    suspect = Question.model_validate(next(q for q in items if q.type == kind).model_dump())
+    if field == "option":
+        suspect.options[-1].content += grid
+    elif field == "part":
+        suspect.parts[0].content += grid
+    elif field == "part_solution":
+        suspect.parts[0].solution = grid
+    else:
+        setattr(suspect, field, "|1|2|3|4|5|6|7|8|\n|A|C|B|D|B|D|C|A|")
+    doc = Document(source_url="test", title="Test", questions=[suspect, Question.model_validate(control.model_dump())])
+    notices = []
+    assert len(document_to_items(doc, notices=notices)) == 2
+    assert len(notices) == 1 and "bảng đáp án" in notices[0]
+    with pytest.warns(UserWarning, match="bảng đáp án"):
+        kept, = build_item_bank(doc)
+    assert kept.content == control.content and kept.content.count("<td>") == 14
+
+
+def test_bank_retains_variation_tables_without_answer_grids():
+    from knowledge.bank.main import question_issue
+
+    items = load_bank(BANK_PATH)
+    for item in items:
+        assert question_issue(item) is None, item.id
+    extrema = next(q for q in items if q.id == "3ce8b501-d236-5546-97bf-12810797491c")
+    assert extrema.content.count("$-4$") == 2 and answer_of(extrema) == "C"
+    minimum = next(q for q in items if q.id == "a32ba476-f2ef-5585-be50-07a7d62128dc")
+    assert minimum.content.count("<td>") == 3 * 8
+
+
 if __name__ == "__main__":
     refined_path = (
         Path(sys.argv[1])

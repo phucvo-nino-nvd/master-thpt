@@ -955,7 +955,7 @@
       "section": null,
       "number": "19",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như hình bên. Giá trị nhỏ nhất của hàm số $y = f(x) - 1$ trên $[-1; 3]$ bằng\n\n<table>\n<tr><td>$x$</td><td>$-\\infty$</td><td>$-1$</td><td>$1$</td><td>$+\\infty$</td></tr>\n<tr><td>$f'(x)$</td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td></tr>\n<tr><td>$f(x)$</td><td>$-\\infty$</td><td>$2$</td><td>$-2$</td><td>$+\\infty$</td></tr>\n</table>",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như hình bên. Giá trị nhỏ nhất của hàm số $y = f(x) - 1$ trên $[-1; 3]$ bằng\n\n<table>\n<tr><td>$x$</td><td>$-\\infty$</td><td></td><td>$-1$</td><td></td><td>$1$</td><td></td><td>$+\\infty$</td></tr>\n<tr><td>$f'(x)$</td><td></td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td><td></td></tr>\n<tr><td>$f(x)$</td><td>$-\\infty$</td><td>$\\nearrow$</td><td>$2$</td><td>$\\searrow$</td><td>$-2$</td><td>$\\nearrow$</td><td>$+\\infty$</td></tr>\n</table>",
       "options": [
         {
           "label": "A",
