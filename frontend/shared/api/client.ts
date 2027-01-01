@@ -15,7 +15,6 @@ export type ExamQuestion = {
 	parts: { label: string; content: string; solution?: string }[];
 	images: { url: string; alt?: string | null }[];
 	answer: string | boolean[];
-	station?: string;
 };
 
 export type ReviewFocus = { knowledge: string | null; reason: string | null; seconds_per_question: number };
@@ -222,20 +221,22 @@ export async function pollGrading(body: SubmitExamBody, status?: GradingStatus) 
 	return status.result;
 }
 
-export async function recoverCheck(examId: string, historyId: string, questionId: string, signal: AbortSignal) {
-	const saved = async () => (await getHistory(historyId)).questions.find(entry => entry.question_id === questionId);
+export async function recoverCheck(examId: string, historyId: string, questionId: string, signal: AbortSignal, limit = 60000) {
+	// One deadline covers every request and pause, so a silent server cannot keep the room busy.
+	const deadline = AbortSignal.any([signal, AbortSignal.timeout(limit)]);
 	// The original check may still be writing its result. A failed read says nothing, so ask again.
-	for (let tries = 0; tries < 30; tries++) {
-		signal.throwIfAborted();
+	while (!deadline.aborted) {
 		try {
-			const { exam_id } = await gradingStatus(undefined, signal);
-			const result = await saved();
+			const { exam_id } = await gradingStatus(undefined, deadline);
+			const history = await getHistory(historyId, deadline);
+			const result = history.questions.find(entry => entry.question_id === questionId);
 			if (result || exam_id !== examId) return result;
 		} catch {
 			signal.throwIfAborted();
 		}
 		await new Promise(resolve => setTimeout(resolve, 1000));
 	}
+	signal.throwIfAborted();
 	throw new Error('Chưa lấy được kết quả câu này. Em kiểm tra mạng rồi bấm Kiểm tra lại nhé.');
 }
 
@@ -271,7 +272,8 @@ export const checkQuestion = (history_id: string, question_id: string, student_a
 	post<Evaluation>('/practice/check-question', { history_id, question_id, student_answer });
 
 export const getHistoryList = () => get<HistoryItem[]>('/history');
-export const getHistory = (id: string) => get<HistoryDetail>(`/history/${encodeURIComponent(id)}`);
+export const getHistory = (id: string, signal?: AbortSignal) =>
+	api.get<HistoryDetail>(`/history/${encodeURIComponent(id)}`, { signal }).then((response) => response.data);
 
 export const askHint = (question_id: string, level: number, student_answer: AnswerPayload | undefined, onChunk: (text: string) => void, previous_hint?: string) =>
 	stream('/hints', { question_id, level, student_answer, previous_hint: previous_hint?.slice(0, 4000) }, onChunk);
