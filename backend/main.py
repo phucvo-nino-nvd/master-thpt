@@ -20,6 +20,7 @@ from roles.author.main import write_questions
 from roles.teacher.main import evaluate
 from roles.teacher.rubric import match_answer, settled
 from roles.verifier.main import calculation_checks, verify
+from roles.learner.db import init_db as init_learner_db
 from roles.learner.main import classify, diagnose_answer, restock_concept
 from roles.learner.schema import ErrorDiagnosis
 from roles.learner.service import MIN_QUESTIONS, crawl_requests, knowledge_of, run_learner, stocked_count
@@ -30,7 +31,7 @@ from common.utils import normalized, write_json
 from api.account import settings_of
 from history.db import get_connection
 from history.main import queue_docs, solved_question_ids, take_doc
-from knowledge.bank.main import GENERATED_PREFIX, Item, build_item_bank, numbered, save_solution, source_urls
+from knowledge.bank.main import GENERATED_PREFIX, Item, build_item_bank, items_of, numbered, save_solution, source_urls
 
 
 State = dict[str, Any]
@@ -267,9 +268,11 @@ def item_bank(state: State) -> State:
         # Deduplicates against the existing bank, so this is append-only.
         items.extend(build_item_bank(document))
 
-    # Only new items are tagged, so re-ingesting a document costs no LLM calls.
+    # A previous import may have saved questions before tagging failed.
+    init_learner_db()
+    missing = set(bank_coverage.coverage()["missing"])
     try:
-        tags = tagger([item for item in items if item.id not in bank_coverage.OUTSIDE])
+        tags = tagger([Item.model_validate(row) for row in items_of(missing)])
         return {"items": items, "tags": tags}
     finally:
         bank_coverage.report()
