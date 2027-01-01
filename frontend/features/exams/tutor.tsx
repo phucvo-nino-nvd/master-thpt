@@ -89,7 +89,11 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		if (stick.current) body.current?.scrollTo({ top: body.current.scrollHeight });
 	}, [turns, pending]);
 
-	const update = (next: Turn[]) => onThread(current => ({ ...current, chats: current.chats.map((chat, i) => i === active ? next : chat) }));
+	const update = (next: Turn[], sent?: string) => onThread(current => ({
+		...current,
+		chats: current.chats.map((chat, i) => i === active ? next : chat),
+		drafts: sent && current.drafts?.[active] === sent ? { ...current.drafts, [active]: '' } : current.drafts,
+	}));
 
 	const openChat = (index: number, branches = chats) => {
 		stop();
@@ -114,7 +118,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 		if (retry) {
 			stop();
 			input.current?.focus({ preventScroll: true });
-		} else setDraft('');
+		}
 		setError('');
 		setPending({ index, prompt, text });
 		try {
@@ -126,11 +130,12 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 			if (controller.signal.aborted) return;
 			if (!text.trim()) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
 			const reply = { id, content: text, at: Date.now() };
-			update(retry ? selectReply(turns, index, reply) : [...turns, { prompt, replies: [reply], selected: 0 }]);
+			if (retry) update(selectReply(turns, index, reply));
+			else update([...turns, { prompt, replies: [reply], selected: 0 }], raw);
 		} catch (failure) {
 			if (controller.signal.aborted) return;
 			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được.'));
-			if (!retry) onThread(current => current.drafts?.[active] ? current : {
+			if (!retry && !draft) onThread(current => current.drafts?.[active] ? current : {
 				...current, drafts: { ...current.drafts, [active]: raw },
 			});
 		} finally {

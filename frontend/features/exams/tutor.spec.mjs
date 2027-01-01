@@ -70,3 +70,29 @@ export async function feedbackDrafts(page) {
 	await triggers.last().click();
 	assert.equal(await details(page).inputValue(), 'Lượt khác');
 }
+
+export async function questionDrafts(page) {
+	const text = '  Nháp câu 1\nCông sai âm?  ';
+	const chat = '**/api/teacher/chat';
+	await input(page).fill(text);
+	await page.route(chat, async route => {
+		await button(page, 'Đóng trợ lý').click();
+		await route.abort();
+	}, { times: 1 });
+	await input(page).press('Enter');
+	await input(page).waitFor({ state: 'hidden' });
+	await button(page, 'Hỏi trợ lý').click();
+	assert.equal(await input(page).inputValue(), text);
+	await button(page, 'Lý thuyết').click();
+	await button(page, 'Hữu ích').waitFor();
+	assert.equal(await input(page).inputValue(), text);
+	await page.route(chat, async route => {
+		await input(page).fill('Nháp mới');
+		await route.abort();
+	}, { times: 1 });
+	await input(page).press('Enter');
+	await page.locator('dialog [role=alert]').waitFor();
+	assert.equal(await input(page).inputValue(), 'Nháp mới');
+	await ask(page, text);
+	assert.equal(await input(page).inputValue(), '');
+}
