@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
+from uuid import UUID
 from pydantic import BaseModel
 
 from common.schema import Evaluation
@@ -11,6 +12,7 @@ Mode = Literal["exam", "practice", "placement", "checkpoint", "obstacle", "revie
 
 class HistoryRequest(BaseModel):
     exam_id: str
+    attempt_id: UUID | None = None
     mode: Mode = "practice"
     duration_seconds: int | None = None
 

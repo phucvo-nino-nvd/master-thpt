@@ -304,6 +304,36 @@ def test_practice_verification_failure_allows_retry_without_saving_a_guess(monke
     router.save_answer.assert_called_once_with("h", "q", "A", result, max_score=0.25)
 
 
+@pytest.mark.parametrize("mode", ["practice", "review"])
+def test_practice_creation_reuses_one_history_per_attempt(history_db, mode):
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from fastapi import HTTPException
+    from api import router
+    from history.schema import HistoryRequest
+
+    user = SimpleNamespace(decoded={"sub": "student"})
+    request = HistoryRequest(exam_id="quiz", mode=mode, attempt_id=uuid4())
+    barrier = Barrier(2, timeout=5)
+
+    def create():
+        barrier.wait()
+        return router.post_history(request, user).history_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = [pool.submit(create) for _ in range(2)]
+    history_id = first.result()
+    assert second.result() == router.post_history(request, user).history_id == history_id
+    for change in ({"exam_id": "other"}, {"mode": "review" if mode == "practice" else "practice"}):
+        with pytest.raises(HTTPException) as conflict:
+            router.post_history(request.model_copy(update=change), user)
+        assert conflict.value.status_code == 409
+    assert len(history.list_history(user_id="student")) == 1
+    assert router.post_history(request, SimpleNamespace(decoded={"sub": "other"})).history_id != history_id
+    assert router.post_history(request.model_copy(update={"attempt_id": uuid4()}), user).history_id != history_id
+
+
 def test_practice_retry_returns_only_the_owners_saved_result(history_db, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock

@@ -271,7 +271,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const check = () =>
 		run(async () => {
-			const id = historyId ?? (await createHistory(exam.exam_id, mode)).history_id;
+			const id = historyId ?? (await createHistory(exam.exam_id, mode, attemptId)).history_id;
 			setHistoryId(id);
 			const verdict = await checkQuestion(id, question.id, answer).catch(async failure => {
 				// A lost response can hide a check that already locked the answer on the server.
