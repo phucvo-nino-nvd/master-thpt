@@ -539,6 +539,7 @@
 }
 
 .cell {
+	padding: 0;
 	height: 35px;
 	border: 2px solid var(--line);
 	border-radius: 9px;
@@ -546,6 +547,12 @@
 	color: var(--muted);
 	font: 700 12px var(--mono);
 	transition: all 0.1s ease;
+}
+
+.cell small {
+	display: block;
+	white-space: nowrap;
+	font: 700 10px/1.1 var(--sans);
 }
 
 .cell:hover {

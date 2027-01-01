@@ -76,3 +76,33 @@ test('a lost check response recovers the answer and verdict saved by the server'
 	assert.equal(await option('C').getAttribute('aria-pressed'), 'true');
 	assert.ok(await option('A').isDisabled());
 });
+
+test('partial true/false answers show what is missing even when every other question is complete', async t => {
+	const { page, button, option } = await room(t, 'exam');
+	const cell = page.locator('aside button').filter({ hasText: /^15/ });
+	await button('15').click();
+	const no = button('Sai');
+	await no.first().click();
+	assert.match(await cell.textContent(), /còn 3 ý/);
+	await button('21').click();
+	await page.locator('article input').fill('   ');
+	await page.getByText('0 / 22 câu', { exact: true }).waitFor();
+
+	for (let i = 1; i <= 22; i++) {
+		if (i === 15) continue;
+		await button(String(i).padStart(2, '0')).click();
+		if (i <= 12) await option('A').click();
+		else if (i <= 16) for (const part of await no.all()) await part.click();
+		else await page.locator('article input').fill('0');
+	}
+	await button('NỘP BÀI & CHẤM NGAY').click();
+	assert.match(await page.getByRole('dialog').innerText(), /1 câu chưa hoàn tất.*3 ý/);
+	await button('Làm tiếp').click();
+	await cell.click();
+	await no.nth(1).click();
+	await no.nth(2).click();
+	assert.match(await cell.textContent(), /còn 1 ý/);
+	await no.last().click();
+	assert.equal(await cell.textContent(), '15');
+	await page.getByText('22 / 22 câu', { exact: true }).waitFor();
+});

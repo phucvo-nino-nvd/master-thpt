@@ -128,11 +128,12 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const error = errors[question.id];
 	const answered = (entry: ExamQuestion) => isAnswered(answers[entry.id], entry.type === 'true_false' ? entry.parts.length : 0);
 	const answeredCount = questions.filter(answered).length;
-	const missingParts = questions.reduce((total, entry) => {
-		if (entry.type !== 'true_false') return total;
+	const missing = (entry: ExamQuestion) => {
+		if (entry.type !== 'true_false') return 0;
 		const value = answers[entry.id];
-		return total + entry.parts.length - (Array.isArray(value) ? value.filter(part => part !== null).length : 0);
-	}, 0);
+		return entry.parts.length - (Array.isArray(value) ? value.filter(part => typeof part === 'boolean').length : 0);
+	};
+	const missingParts = questions.reduce((total, entry) => total + missing(entry), 0);
 	const hintLevel = hints[question.id]?.length ?? 0;
 	const hintLoading = !!pendingHint && !pendingHint.error;
 	const shownPendingHint = pendingHint?.id === question.id ? pendingHint : null;
@@ -504,6 +505,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 							<div className={s.grid}>
 								{questions.map((entry, i) => {
 									const verdict = checked[entry.id];
+									const left = missing(entry);
 									const tone =
 										i === index
 											? s.current
@@ -519,6 +521,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 									return (
 										<button key={entry.id} type="button" className={`${s.cell} ${tone}`} onClick={() => setIndex(i)}>
 											{String(i + 1).padStart(2, '0')}
+											{!readOnly && left > 0 && left < entry.parts.length && <small>còn {left} ý</small>}
 										</button>
 									);
 								})}
