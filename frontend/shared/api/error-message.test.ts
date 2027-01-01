@@ -3,6 +3,17 @@ import test from 'node:test';
 import { AxiosError } from 'axios';
 import { getApiErrorMessage } from './error-message.ts';
 
+test('translates FastAPI validation lists without stringifying objects or echoing input', () => {
+	const invalid = (field: string) => getApiErrorMessage({ response: { status: 422, data: {
+		detail: [{ loc: ['body', field], type: 'string_too_long', input: 'private' }],
+	} } }, 'Lỗi mạng');
+	assert.match(invalid('message'), /16\.000/);
+	assert.equal(invalid('prompt'), invalid('message'));
+	assert.match(invalid('response'), /64\.000/);
+	assert.match(invalid('history'), /Lịch sử/);
+	assert.match(invalid('details'), /kiểm tra lại/);
+});
+
 test('reads API messages and safely falls back for malformed responses', () => {
 	const fallback = 'Không tải được dữ liệu.';
 	for (const [data, expected] of [

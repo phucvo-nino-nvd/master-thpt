@@ -1,4 +1,5 @@
 import axios, { AxiosAdapter } from 'axios';
+import { getApiErrorMessage, RESPONSE_TOO_LONG } from './error-message';
 
 export const MOCK_ACCOUNT = process.env.MOCK_ACCOUNT?.toLowerCase() === 'true';
 
@@ -301,7 +302,10 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 			body: JSON.stringify(body),
 			signal: cancel ? AbortSignal.any([signal, cancel]) : signal,
 		});
-		if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.detail ?? 'Trợ lý chưa trả lời được.');
+		if (!response.ok || !response.body) {
+			const data = await response.json().catch(() => null);
+			throw new Error(getApiErrorMessage({ response: { data, status: response.status } }, 'Trợ lý chưa trả lời được. Em thử lại nhé.'));
+		}
 
 		const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 		let buffer = '';
@@ -312,7 +316,7 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
-				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? data.content : 'Trợ lý chưa trả lời được.');
+				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? RESPONSE_TOO_LONG : 'Trợ lý chưa trả lời được.');
 				if (data.type === 'done') {
 					complete = true;
 					replyId = data.reply_id ?? '';

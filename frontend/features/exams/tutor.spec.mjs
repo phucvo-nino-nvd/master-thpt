@@ -96,3 +96,25 @@ export async function questionDrafts(page) {
 	await ask(page, text);
 	assert.equal(await input(page).inputValue(), '');
 }
+
+export async function chatLimits(page) {
+	const prompt = '🎓'.repeat(15998) + 'e\u0301';
+	const chat = '**/api/teacher/chat';
+	await ask(page, '  ' + prompt + '  ');
+	await button(page, 'Hữu ích').click();
+	await page.locator('[aria-label="Hữu ích"][aria-pressed=true]').waitFor();
+	const error = page.locator('dialog [role=alert]');
+	await input(page).fill(prompt + 'x');
+	await input(page).press('Enter');
+	assert.match(await error.innerText(), /16\.000/);
+	await page.route(chat, route => route.fulfill({
+		contentType: 'text/event-stream',
+		body: 'data: ' + JSON.stringify({ type: 'content', content: '🎓'.repeat(64001) }) +
+			'\n\ndata: {"type":"done","reply_id":"invalid"}\n\n',
+	}), { times: 1 });
+	await input(page).fill('Tiếp tục');
+	await input(page).press('Enter');
+	await error.filter({ hasText: '64.000' }).waitFor();
+	assert.equal(await input(page).inputValue(), 'Tiếp tục');
+	assert.equal(await button(page, 'Chưa hữu ích').count(), 0);
+}

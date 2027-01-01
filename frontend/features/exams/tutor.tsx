@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CheckIcon, ChevronLeftIcon } from '@/components/icons';
 import { AnswerPayload, ChatMessage, ExamQuestion, MOCK_ACCOUNT, readAloud, saveChatFeedback, streamChat } from '@/shared/api/client';
-import { getApiErrorMessage } from '@/shared/api/error-message';
+import { getApiErrorMessage, PROMPT_TOO_LONG, RESPONSE_TOO_LONG } from '@/shared/api/error-message';
 import { MathText } from './components/math-text';
 import s from './tutor.module.css';
 
@@ -87,7 +87,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 
 	useEffect(() => {
 		if (stick.current) body.current?.scrollTo({ top: body.current.scrollHeight });
-	}, [turns, pending]);
+	}, [turns, pending, error]);
 
 	const update = (next: Turn[], sent?: string) => onThread(current => ({
 		...current,
@@ -104,17 +104,17 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 	};
 
 	const send = async (raw: string, index = turns.length) => {
-		const prompt = raw.trim();
+		const prompt = raw.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
 		if (!prompt || request.current) return;
+		stick.current = true;
 		if (Array.from(prompt).length > 16000) {
-			setError('Câu hỏi dài quá 16.000 ký tự. Em hãy chia thành nhiều câu ngắn hơn nhé.');
+			setError(PROMPT_TOO_LONG);
 			return;
 		}
 		const retry = index < turns.length;
 		const controller = new AbortController();
 		request.current = controller;
 		let text = '';
-		stick.current = true;
 		if (retry) {
 			stop();
 			input.current?.focus({ preventScroll: true });
@@ -128,7 +128,8 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 				setPending({ index, prompt, text });
 			}, undefined, controller.signal);
 			if (controller.signal.aborted) return;
-			if (!text.trim()) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
+			if (!/\P{White_Space}/u.test(text)) throw new Error('Trợ lý chưa trả lời được. Em thử lại nhé.');
+			if (Array.from(text).length > 64000) throw new Error(RESPONSE_TOO_LONG);
 			const reply = { id, content: text, at: Date.now() };
 			if (retry) update(selectReply(turns, index, reply));
 			else update([...turns, { prompt, replies: [reply], selected: 0 }], raw);
@@ -267,7 +268,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 								if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
 							}}
 						/>
-						<button type="submit" className={s.send} disabled={!draft.trim() || !!pending}>
+						<button type="submit" className={s.send} disabled={!/\P{White_Space}/u.test(draft) || !!pending}>
 							GỬI
 						</button>
 					</div>
