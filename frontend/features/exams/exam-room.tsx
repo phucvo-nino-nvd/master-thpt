@@ -108,6 +108,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [storageError, setStorageError] = useState(false);
 	const [confirmation, setConfirmation] = useState<'leave' | 'end' | 'submit' | null>(null);
 	const confirmationDialog = useRef<HTMLDialogElement>(null);
+	const article = useRef<HTMLElement>(null);
 	const closed = useRef(false);
 	const sending = useRef(false);
 	const [now, setNow] = useState(Date.now());
@@ -180,6 +181,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		if (readOnly || (!frozen && !unfinished)) exit(end);
 		else setConfirmation(end ? 'end' : 'leave');
 	};
+
+	useEffect(() => {
+		if (article.current!.getBoundingClientRect().top < 0) article.current!.scrollIntoView();
+	}, [index]);
 
 	useEffect(() => {
 		const dialog = confirmationDialog.current;
@@ -326,7 +331,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 				{error && <div role="alert" className={`${page.error} ${s.error}`}>{error}</div>}
 
 				<section className={s.layout}>
-					<article className={s.question}>
+					<article ref={article} className={s.question}>
 						<div className={s.questionHead}>
 							<div className={s.questionLabel}>
 								<span className={s.questionNum}>{index + 1}</span>

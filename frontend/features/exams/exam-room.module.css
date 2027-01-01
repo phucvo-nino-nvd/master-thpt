@@ -102,6 +102,7 @@
 
 .question {
 	min-width: 0;
+	scroll-margin-top: 14px;
 	padding: 24px 26px;
 	border: 2px solid var(--line);
 	border-radius: 22px;
@@ -197,16 +198,6 @@
 	font-weight: 600;
 	line-height: 1.6;
 	letter-spacing: normal;
-}
-
-.question :global(.exam-table-scroll),
-.question :global(.katex-display) {
-	display: block;
-	overflow-x: auto;
-}
-
-.question :global(.katex-display > .katex) {
-	min-width: max-content;
 }
 
 .hints {

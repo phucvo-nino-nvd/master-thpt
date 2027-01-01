@@ -88,6 +88,16 @@ summary::-webkit-details-marker {
 	font-size: 1.1em;
 }
 
+.exam-table-scroll,
+.exam-math-text .katex-display {
+	display: block;
+	overflow-x: auto;
+}
+
+.exam-math-text .katex-display > .katex {
+	min-width: max-content;
+}
+
 .exam-image-inline img {
 	display: block;
 	max-width: 100%;
