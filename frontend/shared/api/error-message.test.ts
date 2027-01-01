@@ -38,3 +38,19 @@ test('reads API messages and safely falls back for malformed responses', () => {
 		assert.equal(getApiErrorMessage(value, fallback), fallback);
 	}
 });
+
+test('explains authentication, outages and timeouts without exposing technical errors', () => {
+	const fallback = 'Em thử lại nhé.';
+	const http = (status: number, detail: string) => getApiErrorMessage({ response: { status, data: { detail } } }, fallback);
+	assert.match(http(401, 'Unauthorized'), /đăng nhập/);
+	assert.match(http(402, 'Payment Required'), /Pro.*kiểm tra/);
+	assert.match(http(403, 'Not authenticated'), /đăng nhập/);
+	assert.match(http(503, 'Bad Gateway'), /thử lại/);
+	assert.match(http(503, 'Chưa cấu hình SmartReader. Hãy chọn Datalab.'), /Datalab/);
+	for (const error of [new DOMException('Timeout', 'TimeoutError'), new AxiosError('timeout', 'ECONNABORTED')]) {
+		assert.match(getApiErrorMessage(error, fallback), /quá lâu.*thử lại/);
+	}
+	for (const error of [new Error('Internal Server Error'), new SyntaxError('Unexpected token'), new DOMException('Failed')]) {
+		assert.equal(getApiErrorMessage(error, fallback), fallback);
+	}
+});

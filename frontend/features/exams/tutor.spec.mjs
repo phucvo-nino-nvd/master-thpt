@@ -118,3 +118,19 @@ export async function chatLimits(page) {
 	assert.equal(await input(page).inputValue(), 'Tiếp tục');
 	assert.equal(await button(page, 'Chưa hữu ích').count(), 0);
 }
+
+export async function interruptedChat(page) {
+	const question = 'Giải thích công sai âm?';
+	await page.route('**/api/teacher/chat', route => route.fulfill({
+		contentType: 'text/event-stream',
+		body: 'data: {"type":"content","content":"Đang tính…"}\n\n',
+	}), { times: 1 });
+	await input(page).fill(question);
+	await input(page).press('Enter');
+	assert.match(await page.locator('dialog [role=alert]').innerText(), /kiểm tra mạng/);
+	assert.equal(await input(page).inputValue(), question);
+	assert.equal(await button(page, 'Hữu ích').count(), 0);
+	await input(page).press('Enter');
+	await button(page, 'Hữu ích').waitFor();
+	assert.equal(await input(page).inputValue(), '');
+}

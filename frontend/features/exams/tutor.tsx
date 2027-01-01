@@ -135,7 +135,7 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 			else update([...turns, { prompt, replies: [reply], selected: 0 }], raw);
 		} catch (failure) {
 			if (controller.signal.aborted) return;
-			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được.'));
+			setError(getApiErrorMessage(failure, 'Trợ lý chưa trả lời được. Em thử lại nhé.'));
 			if (!retry && !draft) onThread(current => current.drafts?.[active] ? current : {
 				...current, drafts: { ...current.drafts, [active]: raw },
 			});
