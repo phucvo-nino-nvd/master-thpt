@@ -482,13 +482,14 @@ def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypat
     assert question.content.count("[Xem hình trong bản gốc]") == 1
 
 
+@pytest.mark.parametrize("heading", ["ĐẠO HÀM", "PHẦN I"])
 @pytest.mark.parametrize("leading", [True, False])
-def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading):
+def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading, heading):
     from roles.parser import main as parser
 
     blocks = [
         {"block_type": "Picture", "html": '<img src="logo.png">'},
-        {"block_type": "SectionHeader", "html": "ĐẠO HÀM"},
+        {"block_type": "SectionHeader", "html": heading},
         {"html": "Câu 1. Hình có mấy cạnh?"},
         {"html": "A. 3 B. 4 C. 5 D. 6"},
     ]

@@ -698,6 +698,8 @@ def parse_questions(
 
             current_section = section
             current_type = infer_question_type(text, section)
+            # An image above the heading is a logo. SmartReader reminders stay, its order is unreliable.
+            leading_figures = [entry for entry in leading_figures if not entry[2]]
             in_inline_solution = False
             continue
 
