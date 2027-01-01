@@ -2,9 +2,16 @@ import type { AnswerPayload, ExamQuestion } from '@/shared/api/client';
 
 export type AnswerValue = string | Array<boolean | null>;
 
-function canonical(value: string) {
-	const text = value.replace(/[\s$]/g, '').replaceAll(',', '.').toUpperCase();
-	if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return text;
+function canonical(value: string, grouped = false) {
+	let input = value.trim().replace(/^\$([\s\S]*)\$$/, '$1').trim().replaceAll('−', '-').replaceAll('{,}', ',');
+	// A single dot can mean either decimal or thousands, but 0.043 never means 43.
+	if (grouped || input.includes(',') || input.indexOf('.') !== input.lastIndexOf('.')) {
+		if (/^[+-]?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(input)) input = input.replaceAll('.', '');
+	}
+	const number = /^[+-]?\s*(?:(?:\d+|\d{1,3}(?:\s+\d{3})+)(?:\s*[.,]\s*\d*)?|[.,]\s*\d+)$/;
+	const compact = input.replace(/\s/g, '');
+	if (!number.test(input)) return 'text:' + compact.toUpperCase().replace(/\.+$/, '');
+	const text = compact.replace(',', '.');
 	const [integer, decimal = ''] = text.replace(/^[+-]/, '').split('.');
 	const whole = integer.replace(/^0+/, '') || '0';
 	const fraction = decimal.replace(/0+$/, '');
@@ -14,7 +21,9 @@ function canonical(value: string) {
 
 export function isCorrect(question: Pick<ExamQuestion, 'answer'>, answer: AnswerPayload) {
 	if (Array.isArray(question.answer)) return Array.isArray(answer) && question.answer.every((value, i) => answer[i] === value);
-	return !Array.isArray(answer) && !!question.answer && canonical(answer) === canonical(question.answer);
+	if (Array.isArray(answer) || !question.answer) return false;
+	const expected = canonical(question.answer);
+	return canonical(answer) === expected || (answer.includes('.') && canonical(answer, true) === expected);
 }
 
 export function isAnswered(value?: AnswerValue, parts?: number) {

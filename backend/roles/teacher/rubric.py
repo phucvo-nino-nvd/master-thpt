@@ -126,17 +126,27 @@ def settled(item: Item) -> bool:
     return item.type in KEYED_TYPES and bool(answer_of(item))
 
 
-def normalize_answer(text: str) -> str | Decimal:
-    value = "".join(text.split()).casefold().replace(",", ".").replace("$", "")
-    if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", value):
-        return Decimal(value)
-    return value.rstrip(".")
+def normalize_answer(text: str, *, grouped: bool = False) -> str | Decimal:
+    value = text.strip().replace("−", "-").replace("{,}", ",")
+    if value.startswith("$") and value.endswith("$"):
+        value = value[1:-1].strip()
+    # A single dot can mean either decimal or thousands, but 0.043 never means 43.
+    if grouped or "," in value or value.count(".") > 1:
+        if re.fullmatch(r"[+-]?[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?", value):
+            value = value.replace(".", "")
+    number = r"[+-]?\s*(?:(?:[0-9]+|[0-9]{1,3}(?:\s+[0-9]{3})+)(?:\s*[.,]\s*[0-9]*)?|[.,]\s*[0-9]+)"
+    compact = "".join(value.split())
+    if re.fullmatch(number, value):
+        return Decimal(compact.replace(",", "."))
+    return compact.casefold().rstrip(".")
 
 
 def matches_key(key: str, student_answer: str | list[bool | None]) -> bool:
-    return (
-        not isinstance(student_answer, list)
-        and normalize_answer(student_answer) == normalize_answer(key)
+    if isinstance(student_answer, list):
+        return False
+    expected = normalize_answer(key)
+    return normalize_answer(student_answer) == expected or (
+        "." in student_answer and normalize_answer(student_answer, grouped=True) == expected
     )
 
 

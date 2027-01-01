@@ -1,5 +1,5 @@
-import axios, { AxiosAdapter } from 'axios';
-import { getApiErrorMessage, RESPONSE_TOO_LONG } from './error-message';
+import axios, { type AxiosAdapter } from 'axios';
+import { getApiErrorMessage, RESPONSE_TOO_LONG } from './error-message.ts';
 
 export const MOCK_ACCOUNT = process.env.MOCK_ACCOUNT?.toLowerCase() === 'true';
 
@@ -285,6 +285,7 @@ export const saveChatFeedback = (feedback: {
 	rating: 'up' | 'down' | null; reasons?: string[]; details?: string;
 }) => api.post('/teacher/feedback', feedback, { timeout: 10000 });
 
+const HINT_INTERRUPTED = 'Gợi ý bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.';
 const INTERRUPTED = 'Phản hồi bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.';
 
 async function stream(path: string, body: object, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) {
@@ -313,12 +314,18 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 		let buffer = '';
 		let replyId = '';
 		let complete = false;
+		let hasHint = false;
 		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
 			const events = (buffer + chunk.value).split('\n\n');
 			buffer = events.pop() ?? '';
 			for (const event of events) {
 				const data = JSON.parse(event.replace(/^data: /, ''));
 				if (data.type === 'error') throw new Error(data.code === 'response_too_long' ? RESPONSE_TOO_LONG : 'Trợ lý chưa trả lời được. Em thử lại nhé.');
+				if (path === '/hints') {
+					const valid = data.type === 'done' ? hasHint : data.type === 'content' && typeof data.content === 'string';
+					if (complete || !valid) throw new Error(HINT_INTERRUPTED);
+					if (data.type === 'content' && data.content.trim()) hasHint = true;
+				}
 				if (data.type === 'done') {
 					complete = true;
 					replyId = data.reply_id ?? '';
@@ -326,7 +333,7 @@ async function stream(path: string, body: object, onChunk: (text: string) => voi
 				else if (data.type === 'content') onChunk(data.content);
 			}
 		}
-		if (path === '/hints' && !complete) throw new Error('Gợi ý bị gián đoạn. Em kiểm tra mạng rồi thử lại nhé.');
+		if (path === '/hints' && !complete) throw new Error(HINT_INTERRUPTED);
 		// Solutions end at EOF. Only question-specific chat has a signed final event.
 		if (buffer.trim() || (path === '/teacher/chat' && 'question_id' in body && body.question_id && !replyId)) throw new Error(INTERRUPTED);
 		return replyId;

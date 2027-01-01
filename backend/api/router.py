@@ -24,6 +24,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import main
 import os
 import re
@@ -323,17 +324,20 @@ def release_submission(user_id: str) -> None:
 
 
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
-    pool = ThreadPoolExecutor(max_workers=1)
+    pool = None
     try:
+        pool = ThreadPoolExecutor(max_workers=1)
         state = pool.submit(grade, submissions, user_id=user_id, mode=request.mode).result(timeout=300)
         result = recorded(request, submissions, state, user_id)
         graded[user_id] = GradingStatus(result=result)
     except Exception:
         graded[user_id] = GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
-        raise
+        logging.exception("Exam grading failed")
+        return
     finally:
-        pool.shutdown(wait=False)
         release_submission(user_id)
+        if pool is not None:
+            pool.shutdown(wait=False)
 
     if request.mode == "exam" and not request.guest and state.get("concept"):
         stock_practice(state["concept"], user_id, history_id=result.history_id, knowledge_id=state["knowledge_id"])
@@ -908,21 +912,23 @@ def post_exam_submit(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> GradingStatus:
     user_id = creds.decoded["sub"]
+    answers = {a.question_id: a.student_answer for a in request.answers}
+    if len(answers) != len(request.answers):
+        raise HTTPException(422, "Bài nộp có câu hỏi bị lặp. Em hãy kiểm tra lại.")
 
     with submit_lock:
         active = submitting.get(user_id)
         if active and request.attempt_id and active.attempt_id == request.attempt_id:
-            if (active.exam_id, active.mode, active.answers) != (request.exam_id, request.mode, request.answers):
+            if (active.exam_id, active.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in active.answers}:
                 raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
             return GradingStatus(exam_id=request.exam_id)
-        if user_id in main.grading:
-            raise HTTPException(status_code=409, detail="Em đang có bài đang chấm, chờ chấm xong rồi nộp tiếp nha.")
         saved = get_history(attempt_history_id(request.attempt_id, user_id), user_id=user_id) if request.attempt_id else None
         if saved:
-            answers = {q.question_id: q.student_answer for q in saved.questions}
-            if (saved.exam_id, saved.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in request.answers}:
+            if (saved.exam_id, saved.mode) != (request.exam_id, request.mode) or answers != {q.question_id: q.student_answer for q in saved.questions}:
                 raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
             return saved_grading(saved)
+        if user_id in main.grading:
+            raise HTTPException(409, "Em đang có bài đang chấm. Hãy thử lại sau.")
         submitting[user_id] = request
         main.grading[user_id] = request.exam_id
 
@@ -980,7 +986,7 @@ def post_practice_check(
     except IntegrityError:
         raise HTTPException(status_code=404, detail="Không tìm thấy lượt làm bài.")
     finally:
-        main.grading.pop(user_id, None)
+        release_submission(user_id)
 
     return evaluation
 
