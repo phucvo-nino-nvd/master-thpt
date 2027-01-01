@@ -2,7 +2,7 @@
 
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
@@ -15,6 +15,7 @@ import { STREAK_MILESTONES, WEEKDAYS, dayKey, score, weekdayIndex } from '@/lib/
 import { historyTitle } from '@/lib/history';
 import { readPending, saveSession } from '@/lib/pending';
 import { HistoryMode, KnowledgeGraph, Quest, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
+import { historyLoader } from './refresh';
 import s from './history.module.css';
 
 type Kind = 'quest' | 'exam' | 'self';
@@ -108,15 +109,8 @@ export default function HistoryPage() {
 	const { result, snapshot } = useProcessing();
 	const mounted = useMounted();
 	const [revision, setRevision] = useState(0);
-	const pending = useRef<Promise<unknown>>();
-	const loadHistory = () => {
-		const request = getHistoryList();
-		pending.current = request;
-		return request.finally(() => {
-			if (pending.current === request) pending.current = undefined;
-		});
-	};
-	const { data: history, loading, error } = useLoad(loadHistory, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
+	const loader = useMemo(() => historyLoader(getHistoryList), [userId]);
+	const { data: history, loading, error } = useLoad(loader.read, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
 	const { data: documents } = useLoad(getDocuments, []);
 	const { data: quest } = useLoad<Quest | null>(getQuest, null);
 	const { data: graph } = useLoad<KnowledgeGraph | null>(getKnowledgeGraph, null);
@@ -130,15 +124,19 @@ export default function HistoryPage() {
 
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
+		let left = false;
 		const leave = () => {
 			clearTimeout(timer);
-			// A request started before leaving may miss work done in another tab.
-			pending.current = undefined;
+			left = true;
 		};
 		const refresh = () => {
 			if (document.hidden) return leave();
 			clearTimeout(timer);
-			if (!pending.current) timer = setTimeout(() => setRevision(value => value + 1), 100);
+			if (loader.pending && !left) return;
+			timer = setTimeout(() => {
+				left = false;
+				setRevision(value => value + 1);
+			}, 100);
 		};
 		document.addEventListener('visibilitychange', refresh);
 		window.addEventListener('focus', refresh);
@@ -149,7 +147,7 @@ export default function HistoryPage() {
 			window.removeEventListener('focus', refresh);
 			window.removeEventListener('blur', leave);
 		};
-	}, []);
+	}, [loader]);
 
 	const titles = new Map([...(graph?.nodes ?? []).map((node): [string, string] => [node.id, node.label]), ...documents.map((doc): [string, string] => [doc.id, doc.title])]);
 
@@ -208,7 +206,7 @@ export default function HistoryPage() {
 					{error && (
 						<div className={page.error} role="alert">
 							{history.length > 0 && 'Lịch sử có thể chưa cập nhật. '}{error}{' '}
-							<button type="button" className={s.retry} onClick={() => !pending.current && setRevision(value => value + 1)}>Tải lại</button>
+							<button type="button" className={s.retry} onClick={() => !loader.pending && setRevision(value => value + 1)}>Tải lại</button>
 						</div>
 					)}
 
