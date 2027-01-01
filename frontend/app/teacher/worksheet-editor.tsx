@@ -34,6 +34,7 @@ type Props = {
 	onClose: () => void;
 	notify: (message: string) => void;
 };
+const DRAFT_REMINDER = 'Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy trước khi lưu đề.';
 const formats = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
 const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
@@ -205,6 +206,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	const [showBank, setShowBank] = useState(false);
 	const [preview, setPreview] = useState(false);
 	const [showKeys, setShowKeys] = useState(false);
+	const [reminder, setReminder] = useState({ text: '', shown: 0 });
 	const answers = useRef<Partial<Record<Question['type'], Question>>>({});
 	const paneSwitch = useRef<HTMLDivElement>(null);
 	const questionText = useRef<HTMLTextAreaElement>(null);
@@ -230,15 +232,27 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 		if (paneSwitch.current?.offsetHeight) window.scrollTo(0, 0);
 	}
 
+	// Shown beside the question being edited: a toast would cover its buttons on a phone.
+	function remind(text = DRAFT_REMINDER) {
+		pane(false);
+		setReminder(({ shown }) => ({ text, shown: shown + 1 }));
+	}
+
+	const clearReminder = () => setReminder(({ shown }) => ({ text: '', shown }));
+
+	useEffect(() => {
+		if (reminder.text) draftActions.current?.scrollIntoView({ block: 'nearest' });
+	}, [reminder]);
+
 	function canLeaveDraft() {
 		if (!draft || draft.item === draft.original) return true;
-		pane(false);
-		draftActions.current?.scrollIntoView({ block: 'nearest' });
+		remind();
 		return false;
 	}
 
 	function select(index: number, copy?: Question) {
 		answers.current = {};
+		clearReminder();
 		setDraft(copy ? { original: copy, item: copy } : null);
 		setActive(index);
 		pane(false);
@@ -246,6 +260,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 
 	function edit(patch: Partial<Question>) {
 		const item = { ...question, ...patch };
+		clearReminder();
 		if (draft) setDraft({ ...draft, item });
 		else setQuestions(questions.map((q, i) => i === active ? item : q));
 	}
@@ -263,7 +278,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 			if (!next.some(q => sameQuestion(q, item))) next.push(item);
 		}
 		const count = next.length - questions.length;
-		if (!count) return notify('Câu hỏi đã có trong đề.');
+		if (!count) return fromDraft ? remind('Câu hỏi đã có trong đề.') : notify('Câu hỏi đã có trong đề.');
 		if (fromDraft) select(questions.length);
 		else if (draft) setDraft(null);
 		setQuestions(next);
@@ -271,8 +286,8 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	}
 
 	function storeQuestion() {
-		if (!validQuestion(question)) return notify('Nhập đủ nội dung, phương án và đáp án trước khi lưu.');
-		if (mine.some(q => sameQuestion(q, question))) return notify('Câu này đã có trong Câu của tôi.');
+		if (!validQuestion(question)) return remind('Nhập đủ nội dung, phương án và đáp án trước khi lưu.');
+		if (mine.some(q => sameQuestion(q, question))) return remind('Câu này đã có trong Câu của tôi.');
 		onStore(question);
 		if (draft) select(active);
 		setTab('mine');
@@ -281,7 +296,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 
 	function submit(previewOnly: boolean) {
 		pane(false);
-		if (draft) return draftActions.current?.scrollIntoView({ block: 'nearest' });
+		if (draft) return remind();
 		if (!title.trim()) return notify('Nhập tên đề.');
 		if (!Number.isInteger(Number(duration)) || Number(duration) < 1) return notify('Nhập thời gian theo số phút nguyên dương.');
 		if (!questions.length) return notify('Thêm ít nhất một câu vào đề.');
@@ -406,10 +421,10 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 								)}
 							</div>
 							<div className={`${s.between} ${s.bottomEdit}`} ref={draftActions}>
-								{draft && <small>Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy trước khi lưu đề.</small>}
+								{reminder.text ? <small key={reminder.shown} role="alert" className={s.incomplete}>{reminder.text}</small> : draft && <small>{DRAFT_REMINDER}</small>}
 								<button className={s.btn} onClick={storeQuestion}><Icon name="book" /> Lưu vào kho</button>
 								{draft && <button className={`${s.btn} ${s.primary}`} onClick={() => {
-									if (!validQuestion(question)) return notify('Nhập đủ nội dung, phương án và đáp án trước khi thêm.');
+									if (!validQuestion(question)) return remind('Nhập đủ nội dung, phương án và đáp án trước khi thêm.');
 									add([question], true);
 								}}><Icon name="plus" /> Thêm vào đề</button>}
 							</div>

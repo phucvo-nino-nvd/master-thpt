@@ -726,7 +726,7 @@
 .ansGrid input:not([type="radio"]) { border: 0; padding: 8px 2px; background: transparent; border-radius: 3px; }
 .sheetEdit input[type="radio"] { accent-color: #0676d4; margin: 0; flex: none; width: 16px; height: 16px; }
 .answerOption:has(input:checked) { background: #f1f8ff; border-color: #77b8f5; color: #065fad; }
-.bottomEdit { padding-top: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.bottomEdit { padding-top: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; scroll-margin-bottom: 24px; }
 .bottomEdit small { flex-basis: 100%; }
 
 .bank {
