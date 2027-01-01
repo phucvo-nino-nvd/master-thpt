@@ -56,9 +56,8 @@ function optionTone(question: ExamQuestion, label: string, answer: AnswerValue |
 
 type ExamRoomProps = {
 	exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean; limit?: number;
-	opening?: { key: string; draft: ExamDraft };
 };
-export type ExamDraft = {
+type ExamDraft = {
 	attemptId: string;
 	questions?: ExamQuestion[];
 	startedAt: number;
@@ -73,10 +72,10 @@ export type ExamDraft = {
 	pendingCheck?: string;
 };
 
-export function ExamRoom({ exam, mode, review, retake, limit: questionLimit, opening }: ExamRoomProps) {
+export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
 	const router = useRouter();
 	const { account, reload } = useAccount();
-	const { submit: submitExam, submitting, savedAttempt, href, discard } = useProcessing();
+	const { submit: submitExam, submitting, savedAttempt, opening, href, discard } = useProcessing();
 	const { isSignedIn, userId } = useAuth();
 	const guest = !isSignedIn && !MOCK_ACCOUNT;
 	const readOnly = !!review;
@@ -87,7 +86,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit, ope
 	const [draft] = useState(() => {
 		if (readOnly) return null;
 		const saved = readPending<ExamDraft>(draftKey, 'sessionStorage') ??
-			(opening?.key === draftKey && opening.draft.attemptId === savedAttempt ? opening.draft : null);
+			(opening.current?.key === draftKey && opening.current.draft.attemptId === savedAttempt ? opening.current.draft as ExamDraft : null);
 		return saved?.attemptId && Number.isFinite(saved.startedAt) && (saved.questions ?? exam.questions)[saved.index] ? saved : null;
 	});
 	const questions = draft?.questions ?? exam.questions;
@@ -161,6 +160,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit, ope
 		};
 		setStorageError(!saveSession(draftKey, current));
 	}, [readOnly, saved, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, pendingHint?.id, practice, working, dynamic, questions]);
+
+	useEffect(() => {
+		if (saved) opening.current = undefined;
+	}, [saved, opening]);
 
 	useEffect(() => {
 		const id = draft?.pendingCheck;

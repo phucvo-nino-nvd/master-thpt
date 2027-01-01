@@ -3,8 +3,8 @@
 import { useAuth } from '@clerk/clerk-react';
 import { isAxiosError } from 'axios';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { clearAttempt, gradingKeyFor, readPending, saveSession } from '@/lib/pending';
+import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { clearAttempt, gradingDraft, gradingKeyFor, readPending, saveSession } from '@/lib/pending';
 import { pendingSources } from '@/lib/processing';
 import { questResultHref } from '@/lib/quest';
 import { useAccount } from './account-provider';
@@ -25,6 +25,7 @@ type ProcessingContextValue = {
 	snapshot: ProcessingSnapshot | null;
 	submitting: boolean;
 	savedAttempt: string | null;
+	opening: MutableRefObject<ReturnType<typeof gradingDraft>>;
 	result: SubmitExamResponse | null;
 	href: string;
 	error: string;
@@ -68,6 +69,7 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 	const generation = useRef(0);
 	const latestRequest = useRef(0);
 	const failed = useRef<Submission | null>(null);
+	const opening = useRef<ReturnType<typeof gradingDraft>>();
 	const gradingKey = gradingKeyFor(userId);
 
 	async function read(signal: AbortSignal) {
@@ -86,6 +88,8 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 		setSavedAttempt(null);
 		setSnapshot(null); setResult(null); setHref(''); setError(''); setConnectionError(''); setSubmitting(false); setBusy(false); setRemaining(0);
 		const pending = enabled && readPending<Submission>(gradingKey, 'sessionStorage');
+		// The result can arrive and clear the draft before the exam page has mounted.
+		opening.current = pending && location.pathname.startsWith('/exams/') ? gradingDraft(userId) : undefined;
 		if (pending && pending.body?.attempt_id) queueMicrotask(() => {
 			if (owner === generation.current) void submit(pending, undefined, true).catch(() => {});
 		});
@@ -211,7 +215,7 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 
 	const retry = failed.current && !submitting ? () => { void submit(failed.current!).catch(() => {}); } : null;
 
-	return <ProcessingContext.Provider value={{ snapshot, submitting, savedAttempt, result, href, error: error || connectionError, busy, remaining, enabled, refresh, submit, discard, retry, process,
+	return <ProcessingContext.Provider value={{ snapshot, submitting, savedAttempt, opening, result, href, error: error || connectionError, busy, remaining, enabled, refresh, submit, discard, retry, process,
 		dismiss: () => { setResult(null); setHref(''); },
 		changeMode: (manual) => mutate(async (signal) => { await setIngestMode(manual, signal); await read(signal); }),
 		request: async (query) => {

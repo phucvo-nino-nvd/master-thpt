@@ -34,9 +34,9 @@ export function clearAttempt(key: string, attemptId: string) {
 }
 
 // Grading can finish and clear session storage before the paper has loaded.
-export function gradingDraft<T extends { attemptId: string }>(userId?: string | null) {
+export function gradingDraft(userId?: string | null) {
 	const pending = readPending<{ draftKey: string; body: { attempt_id: string } }>(gradingKeyFor(userId), 'sessionStorage');
 	if (!pending?.draftKey || !pending.body?.attempt_id) return;
-	const draft = readPending<T>(pending.draftKey, 'sessionStorage');
+	const draft = readPending<{ attemptId: string }>(pending.draftKey, 'sessionStorage');
 	if (draft?.attemptId === pending.body.attempt_id) return { key: pending.draftKey, draft };
 }
