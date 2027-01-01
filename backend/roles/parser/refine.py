@@ -21,6 +21,7 @@ from common.schema import (
 
 PART_RE = re.compile(r"\bPHẦN\s+(I{1,3}|IV|V)\b", re.IGNORECASE)            # PHẦN I, PHẦN II, PHẦN III, PHẦN IV, PHẦN V
 QUESTION_RE = re.compile(r"^\s*Câu\s+(\d+)\s*[.:]?\s*", re.IGNORECASE)      # Câu 1, Câu 2, Câu 3, ...
+FIGURE_REMINDER_RE = re.compile(r"\[Xem (?:hình|biểu đồ) ở trang \d+ trong bản gốc\]")
 MERGED_QUESTION_RE = re.compile(r"(?:^|[.!?;])\s*[$(]?c\wu\s*(?:số\s+|:\s*)?(?:\d+|[ZIlOS])\b", re.I | re.M)
 OPTION_RE = re.compile(r"(?<!\w)([A-D])\.\s*")                              # A. ..., B. ..., C. ..., D. ...
 PART_ITEM_RE = re.compile(r"(?<!\S)([a-d])[).](?=\s|$)\s*", re.IGNORECASE)
@@ -1088,6 +1089,8 @@ def mathified(question: Question) -> Question:
 
 def rescued(question: Question) -> Question:
     """Pull A/B/C/D or a)/b)/c)/d) back out of a stem an author left them in."""
+    reminders = FIGURE_REMINDER_RE.findall(question.content)
+    question.content = FIGURE_REMINDER_RE.sub("", question.content).strip()
     if not question.options and question.type in ("unknown", "multiple_choice"):
         options = extract_options(question.content)
         marker = OPTION_RE.search(question.content)
@@ -1104,6 +1107,10 @@ def rescued(question: Question) -> Question:
         if parts and marker is not None:
             question.content = question.content[: marker.start()].strip()
             question.parts = parts
+
+    # SmartReader sends a figure as text. It belongs to the question, not to its last answer.
+    for reminder in reminders:
+        append_content(question, reminder)
 
     return mathified(question)
 

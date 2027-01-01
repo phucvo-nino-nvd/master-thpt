@@ -541,6 +541,20 @@ def test_smartreader_preview_identifies_page_with_missing_figures(client, monkey
     assert "biểu đồ ở trang 2" in b and "trang 1" not in b
     assert c == "Tính tổng."
 
+@pytest.mark.parametrize("lines, last", [
+    (["PHẦN I", "Câu 1. Hình có mấy cạnh?", "A. 3 B. 4 C. 5 D. 6"], "6"),
+    (["PHẦN II", "Câu 1. Xét hình bên.", "a) Có ba cạnh.", "b) Có bốn cạnh.", "c) Là hình vuông.", "d) Là hình tròn."], "Là hình tròn."),
+    (["PHẦN II", "Câu 1. Xét hình bên. a) Có ba cạnh. b) Có bốn cạnh. c) Là hình vuông. d) Là hình tròn."], "Là hình tròn."),
+])
+def test_smartreader_figure_reminder_stays_out_of_the_last_answer(monkeypatch, lines, last):
+    from roles.parser import main as parser
+
+    cells = [{"type": "Paragraph", "text": "\n".join(lines)}, {"type": "Figure"}]
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [{"cells": cells}]}))
+    question, = parser.parse_question(b"%PDF-1.7\n/Type/Page\n", provider="smartreader").questions
+    assert [*question.options, *question.parts][-1].content == last
+    assert question.content.endswith("[Xem hình ở trang 1 trong bản gốc]")
+
 
 def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypatch):
     from roles.parser import main as parser
