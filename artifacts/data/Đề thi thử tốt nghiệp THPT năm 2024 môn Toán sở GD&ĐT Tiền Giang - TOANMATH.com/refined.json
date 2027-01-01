@@ -1014,7 +1014,7 @@
       "section": null,
       "number": "20",
       "type": "multiple_choice",
-      "content": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2} a^4 + a^3$ bằng",
+      "content": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2}(a^4 + a^3)$ bằng",
       "options": [
         {
           "label": "A",
@@ -1035,7 +1035,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2}(a^4 + a^3)$ bằng\n\nA. $\\frac{5}{2}$.\n\nB. $\\frac{3}{2} - \\frac{1}{2}\\log_a(a+1)$.\n\nC. $\\frac{7}{2}$.\n\nD. $\\frac{3}{2} + \\frac{1}{2}\\log_a(a+1)$.\n\nLời giải\n\nChọn D\n\n$$\\text{Ta có: } \\log_{a^2}(a^4 + a^3) = \\log_{a^2} a^3(a+1) = \\frac{3}{2} + \\frac{1}{2}\\log_a(a+1).$$",
+      "solution": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2}(a^4 + a^3)$ bằng\n\nA. $\\frac{5}{2}$.\n\nB. $\\frac{3}{2} - \\frac{1}{2}\\log_a(a+1)$.\n\nC. $\\frac{7}{2}$.\n\nD. $\\frac{3}{2} + \\frac{1}{2}\\log_a(a+1)$.\n\nLời giải\n\nChọn D\n\n$$\\text{Ta có: } \\log_{a^2}(a^4 + a^3) = \\log_{a^2}(a^3(a+1)) = \\frac{3}{2} + \\frac{1}{2}\\log_a(a+1).$$",
       "source_blocks": [
         {
           "id": "/page/2/Text/0",

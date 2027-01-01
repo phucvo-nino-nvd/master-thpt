@@ -66,6 +66,36 @@ def test_import_reports_unpaired_math_including_solutions():
     assert document_to_items(doc, notices=notices) and notices
 
 
+def test_tien_giang_2024_q20_has_the_same_logarithm_in_stem_solution_and_source(tmp_path, monkeypatch):
+    from math import isclose, log
+    from knowledge.bank import main as bank
+    from knowledge.bank.dedup import make_fingerprint
+
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "f232ef11-70ee-5158-9f58-7c6035234f15")
+    source = ROOT / "artifacts" / "data" / item.source_title / "refined.json"
+    doc = Document.model_validate_json(source.read_bytes())
+    original = next(q for q in doc.questions if q.number == item.number)
+    assert original.content == item.content == item.solution.splitlines()[0]
+    assert r"\log_{a^2}(a^4 + a^3)" in item.content
+    assert original.solution == item.solution
+    assert r"\log_{a^2}(a^3(a+1))" in item.solution
+    assert item.fingerprint == make_fingerprint(item)
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "item_bank.jsonl")
+    single = doc.model_copy(update={"questions": [original]})
+    build_item_bank(single)
+    build_item_bank(single)
+    restored, = load_bank(bank.ITEM_BANK_PATH)
+    assert (restored.id, restored.content, restored.solution) == (item.id, item.content, item.solution)
+    assert restored.fingerprint == item.fingerprint
+    assert answer_of(item) == "D"
+    assert [key_evaluation(item, label).correct for label in "ABCD"] == [False, False, False, True]
+    for a in (2, 0.5):
+        value = log(a**4 + a**3, a**2)
+        term = log(a + 1, a) / 2
+        options = [2.5, 1.5 - term, 3.5, 1.5 + term]
+        assert [isclose(value, choice) for choice in options] == [False, False, False, True]
+
+
 def test_complex_number_formulas_match_the_printed_questions():
     bank = {q.id: q for q in load_bank(BANK_PATH)}
     first = bank["a7cb2d05-bae5-5888-92ee-1d9ce7f58ea8"]
