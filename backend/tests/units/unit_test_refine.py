@@ -47,6 +47,22 @@ def test_end_marker_with_instructions_keeps_the_data_table_but_not_the_answer_sh
     assert [option.label for option in question.options] == list("ABCD")
 
 
+def test_option_grid_keeps_math_without_table_tags():
+    blocks = [
+        {"html": "PHẦN I"},
+        {"html": "Câu 11. Chọn nguyên hàm."},
+        {"block_type": "ListGroup", "html": (
+            "<table><tr><td><b>A.</b> <math>x+C</math>.</td><td>B. <math>x^2+C</math>.</td></tr>"
+            "<tr><td>C. <math>x^3+C</math>.</td><td>D. <math>x^4+C</math>.</td></tr></table>"
+        )},
+    ]
+    question, = refine({"children": [{"block_type": "Page", "children": blocks}]}, "qa", "QA").questions
+    assert question.content == "Chọn nguyên hàm."
+    assert [(o.label, o.content) for o in question.options] == [
+        ("A", "$x+C$."), ("B", "$x^2+C$."), ("C", "$x^3+C$."), ("D", "$x^4+C$."),
+    ]
+
+
 def test_two_exams_with_repeated_numbers_keep_separate_solutions(tmp_path, monkeypatch):
     monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
     pages = []

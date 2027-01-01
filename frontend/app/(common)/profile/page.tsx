@@ -1,6 +1,6 @@
 'use client';
 
-import { useClerk, useUser } from '@clerk/nextjs';
+import { useClerk, useUser } from '@clerk/clerk-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AVATARS, MINUTE_OPTIONS, avatarBg, initialsOf, useAccount } from '@/components/account-provider';

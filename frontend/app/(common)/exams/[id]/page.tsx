@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '@clerk/nextjs';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
@@ -9,13 +10,12 @@ import { useLoad } from '@/lib/api';
 import { gradingDraft } from '@/lib/pending';
 import { Exam, HistoryMode, getDocument, getQuestTest, getReview } from '@/shared/api/client';
 
-type ExamPageProps = { params: { id: string }; searchParams: { mode?: HistoryMode; limit?: string; retake?: string } };
-
-export default function ExamPage({ params, searchParams }: ExamPageProps) {
+export default function ExamPage() {
 	const { userId } = useAuth();
 	const [opening] = useState(() => gradingDraft<ExamDraft>(userId));
-	const id = decodeURIComponent(params.id);
-	const mode = searchParams.mode ?? 'exam';
+	const id = decodeURIComponent(usePathname().split('/')[2]);
+	const searchParams = Object.fromEntries(useSearchParams());
+	const mode = (searchParams.mode ?? 'exam') as HistoryMode;
 	const limit = Number(searchParams.limit) || undefined;
 	const guestExam = () =>
 		fetch(`/guest/12-${mode}.json`).then((res) => (res.ok ? (res.json() as Promise<Exam>) : Promise.reject(res)));

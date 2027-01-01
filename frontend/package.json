@@ -8,10 +8,13 @@
 		"dev": "next dev -p 3000 --turbo",
 		"prebuild": "npm run guest:images",
 		"build": "next build",
+		"build:worker": "WORKERS_BUILD=1 MOCK_ACCOUNT=False npm run build",
+		"deploy:pages": "cd cloudflare-pages && mkdir -p out && ln worker.js out/_worker.js && trap 'unlink out/_worker.js' EXIT && npx wrangler@4 pages deploy --project-name masterthpt --branch refine",
 		"start": "next start -p 3000",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@clerk/clerk-react": "^5.61.10",
 		"@clerk/localizations": "^3.37.9",
 		"@clerk/nextjs": "^6.37.0",
 		"axios": "^1.8.4",

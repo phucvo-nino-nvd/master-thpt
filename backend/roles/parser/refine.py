@@ -264,6 +264,10 @@ def html_table(rows: list[list[tuple[str, int, int, bool]]]) -> str:
     if not rows:
         return ""
 
+    cells = [text for row in rows for text, *_ in row]
+    if len(cells) == 4 and all(text.startswith(f"{label}.") and len(text) > 2 for label, text in zip("ABCD", cells)):
+        return "\n" + "\n".join(cells) + "\n"
+
     rows = mark_undefined_derivative(rows)
 
     lines = ["<table>"]

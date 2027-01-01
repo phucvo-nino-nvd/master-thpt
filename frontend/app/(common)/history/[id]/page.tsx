@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
 import { ExamRoom } from '@/features/exams/exam-room';
@@ -20,8 +21,8 @@ async function loadReview(id: string) {
 	return { detail, exam: { ...exam, title, questions: exam.questions.filter((question) => answered.has(question.id)) } };
 }
 
-export default function HistoryDetailPage({ params }: { params: { id: string } }) {
-	const id = decodeURIComponent(params.id);
+export default function HistoryDetailPage() {
+	const id = decodeURIComponent(usePathname().split('/')[2]);
 	const { data, loading, error } = useLoad(() => loadReview(id), null, [id]);
 
 	if (loading) return <CamelLoading title="Đang mở bài làm…" />;

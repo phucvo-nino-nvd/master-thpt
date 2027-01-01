@@ -154,6 +154,15 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     (1, "C là đáp án."),
     (2, "B mới là phương án phù hợp."),
     (3, r"Em có chọn $\textbf{C}$ không?"),
+
+
+    (1, "Em nên chọn luôn C."),
+    (1, "Em cứ lấy C nhé."),
+    (1, "Khoanh ngay vào chữ cái **D**."),
+    (2, "Em hãy chọn vị trí thứ ba."),
+    (2, "Em hãy khoanh vị trí số hai."),
+    (3, "Em có chọn vị trí thứ ba?"),
+    (3, "Em có đánh dấu vào vị trí cuối cùng?"),
     (2, "Em hãy khoanh ô thứ ba."),
     (3, "Em có khoanh ô thứ ba?"),
     (2, "Hãy chọn ý cuối cùng."),
@@ -213,6 +222,50 @@ def test_hints_against_bank_options_parts_and_keys(monkeypatch, level):
                 model.invoke.return_value = {"hint": hint}
                 expected = hint if label == "good" else teacher.HINT_QUESTIONS[level - 1]
                 assert list(teacher.give_hint(items[question], level)) == [{"type": "content", "content": expected}], hint
+
+
+@pytest.mark.parametrize("hint", [
+    "Hãy chọn một quy tắc phù hợp với biểu thức.",
+    "Xét vị trí thứ ba trong dãy số.",
+    "Hãy lấy a làm hệ số của số hạng bậc hai.",
+])
+def test_hint_keeps_math_instructions(monkeypatch, hint):
+    from roles.teacher import main as teacher
+
+    model = Mock()
+    model.invoke.return_value = {"hint": hint}
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    item = SimpleNamespace(type="multiple_choice", content="Tính tổng.", options=[], parts=[], solution=None)
+    assert list(teacher.give_hint(item)) == [{"type": "content", "content": hint}]
+
+
+def test_hint_checks_the_known_result_without_revealing_the_key_to_the_model(monkeypatch):
+    from knowledge.bank.main import Item
+    from roles.teacher import main as teacher
+
+    item = Item(id="q", number="1", source_title="QA", source_url="qa", type="multiple_choice",
+                content="Tính đạo hàm.", options=[{"label": "C", "content": "$x + x^2$."}], solution="Chọn C.")
+    model = Mock()
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    for text, safe in [
+        ("Áp dụng $(u+v)'=u'+v'$.", True),
+        ("Em sẽ có $y'=x+x^2$.", False),
+        ("Em thử đối chiếu $x+x^{2}$.", False),
+        ("Đạo hàm là x + x^2.", False),
+        ("c.", False),
+    ]:
+        model.invoke.return_value = {"hint": text}
+        assert (next(teacher.give_hint(item))["content"] == text) is safe
+        assert "Chọn C." not in model.invoke.call_args.args[0]
+    item = item.model_copy(update={"type": "short_answer", "options": [], "solution": "Kết quả: 42"})
+    for text in ["Em sẽ có $42,0$.", "Ta được 42."]:
+        model.invoke.return_value = {"hint": text}
+        assert "42" not in next(teacher.give_hint(item))["content"]
+    assert not teacher.reveals_answer(item, "Đối chiếu các cận từ $0$ đến $42,1$.")
+    parts = [{"label": label, "content": label, "solution": verdict}
+             for label, verdict in zip("abcd", ["Đúng", "Đúng", "Sai", "Sai"])]
+    item = Item.model_validate({**item.model_dump(), "type": "true_false", "solution": None, "parts": parts})
+    assert teacher.reveals_answer(item, "Đ. Đ. S. S.")
 
 
 def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch):

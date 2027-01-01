@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuth } from '@clerk/nextjs';
+import { useAuth } from '@clerk/clerk-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
