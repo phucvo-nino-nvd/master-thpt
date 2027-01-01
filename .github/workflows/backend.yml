@@ -8,6 +8,11 @@ on:
         options: [start, stop]
         required: true
 
+permissions:
+  contents: read
+
+concurrency: lightsail-backend
+
 env:
   HOST: ubuntu@18.143.40.148
   DOMAIN: masterthpt-api.duckdns.org
@@ -16,15 +21,42 @@ jobs:
   toggle:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout backend
+        if: inputs.action == 'start'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: backend
+          persist-credentials: false
+
       - name: ${{ inputs.action }}
         env:
+          ACTION: ${{ inputs.action }}
           SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          CMD: ${{ inputs.action == 'start' && 'up -d' || 'stop' }}
         run: |
-          install -m 600 /dev/null key
-          echo "$SSH_KEY" > key
-          ssh -i key -o StrictHostKeyChecking=accept-new "$HOST" \
-            "cd ~/master-thpt/backend && sudo DOMAIN=$DOMAIN docker compose $CMD && sudo DOMAIN=$DOMAIN docker compose ps"
+          : "${SSH_KEY:?Missing LIGHTSAIL_SSH_KEY}"
+          key=$(mktemp)
+          trap 'rm -f "$key" "$key.hosts"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          unset SSH_KEY
+          ssh-keyscan -T 10 -t ed25519 "${HOST#*@}" 2>/dev/null > "$key.hosts"
+          fingerprint=$(ssh-keygen -lf "$key.hosts" | awk '{print $2}')
+          [[ "$fingerprint" == 'SHA256:UCeehODP9TCKFp5sCIUAP9AjjFsRiQ2z/3qXB5odpmA' ]]
+          ssh_opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key.hosts")
+
+          case "$ACTION" in
+            start)
+              rsync -rcz --delete-delay -e "ssh ${ssh_opts[*]}" \
+                --exclude='.env*' --exclude='.venv/' --exclude='*.db*' \
+                --exclude='artifacts/' --exclude='/knowledge/graph/data/' \
+                backend/ "$HOST:master-thpt/backend/"
+              cmd='up -d --build --timeout 310'
+              ;;
+            stop) cmd='stop' ;;
+            *) exit 1 ;;
+          esac
+
+          ssh "${ssh_opts[@]}" "$HOST" \
+            "cd ~/master-thpt/backend && sudo DOMAIN=$DOMAIN docker compose $cmd && sudo DOMAIN=$DOMAIN docker compose ps"
 
       - name: health check
         if: inputs.action == 'start'
