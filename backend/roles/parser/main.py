@@ -13,12 +13,13 @@ import json
 import os
 import re
 import requests
+import zlib
 
 from common.schema import Document
 from common.utils import write_json
 from ..crawler.refine import page_count
 from ..crawler.schema import CrawledDoc, CrawlerResponse
-from .refine import image_markers, refine, refine_exams, smartreader_blocks
+from .refine import image_markers, parse_html, refine, refine_exams, smartreader_blocks
 
 
 load_dotenv(override=True)
@@ -121,6 +122,34 @@ def file_format(data: bytes) -> str | None:
     return None
 
 
+def upload_page_count(data: bytes) -> int:
+    count = page_count(data)
+    if b"/ObjStm" not in data:
+        return count
+
+    # PDF page objects may be stored alongside other objects in a compressed stream.
+    # Bound the work across the whole upload, including malformed overlapping streams.
+    remaining = MAX_PDF_BYTES
+    for stream in re.finditer(rb"<<([^<>]{0,1024}/Type\s*/ObjStm\b[^<>]{0,1024})>>\s*stream(?:\r\n?|\n)", data):
+        length = re.search(rb"/Length\s+(\d{1,8})\b", stream[1])
+        if not length or b"/FlateDecode" not in stream[1]:
+            continue
+        size = int(length[1])
+        remaining -= size
+        if remaining <= 0:
+            break
+        decoder = zlib.decompressobj()
+        try:
+            objects = decoder.decompress(memoryview(data)[stream.end():stream.end() + size], remaining)
+        except zlib.error:
+            continue
+        if not decoder.eof:
+            break
+        count += page_count(objects)
+        remaining -= len(objects)
+    return count
+
+
 def parse_question(
     crawled: CrawlerResponse | bytes, *, provider: Literal["datalab", "smartreader"] = "datalab",
     title: str = "Đề tải lên", grade: int | None = None,
@@ -164,23 +193,19 @@ def parse_question(
             elif isinstance(ocr, str):
                 ocr = json.loads(ocr)
             pages = [page for page in ocr["children"] if page.get("block_type") == "Page"]
-            expected = page_count(upload) if upload.startswith(b"%PDF-") else 1
+            expected = upload_page_count(upload) if upload.startswith(b"%PDF-") else 1
             if len(pages) < expected:
                 notices.append(f"OCR chỉ đọc được {len(pages)}/{expected} trang. Hãy kiểm tra các trang còn thiếu.")
             elif not expected and b"/ObjStm" in upload:
                 notices.append("Không xác định được số trang trong PDF gốc. Hãy kiểm tra lại số trang.")
             for index, page in enumerate(pages, 1):
-                if not page.get("children"):
-                    notices.append(f"OCR không đọc được nội dung ở trang {index}.")
-            refined = refine(ocr, doc.url, doc.title, "images", grade)
-            previous = {}
+                if not any(
+                    parse_html(block.get("html"))[0] for block in page.get("children") or []
+                    if block.get("block_type") not in {"PageHeader", "PageFooter"}
+                ):
+                    notices.append(f"OCR không đọc được chữ ở trang {index}. Hãy đối chiếu đề gốc.")
+            refined = refine(ocr, doc.url, doc.title, "images", grade, notices=notices)
             for question in refined.questions:
-                number = int(question.number)
-                if question.section in previous and number != previous[question.section] + 1:
-                    notices.append(f"Số thứ tự bị ngắt ở câu {number}. Hãy đối chiếu đề gốc.")
-                previous[question.section] = number
-                if re.search(r"^\s*\$?c\wu\s*\d+\b", question.content, re.I | re.M):
-                    notices.append(f"Câu {number} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
                 for image in question.images:
                     encoded = images.get(image.id, "")
                     kind = file_format(base64.b64decode(encoded[:16]))

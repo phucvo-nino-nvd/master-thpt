@@ -358,13 +358,13 @@ def flatten_blocks(ocr: dict[str, Any]) -> list[dict[str, Any]]:
     """
     blocks: list[dict[str, Any]] = []
 
-    for page in ocr.get("children", []):
+    for index, page in enumerate(ocr.get("children", [])):
         if page.get("block_type") != "Page":
             continue
 
-        page_number = page.get("page", 0)
+        page_number = page.get("page", index)
 
-        for block in page.get("children", []):
+        for block in page.get("children") or []:
             if block.get("block_type") in {"PageHeader", "PageFooter"}:
                 continue
 
@@ -1098,12 +1098,50 @@ def rescued(question: Question) -> Question:
     return mathified(question)
 
 
+def numbering_warnings(texts: list[str], records: list[tuple[str | None, Question]]) -> list[str]:
+    notices = []
+    previous = {}
+    for section, question in records:
+        number = int(question.number)
+        page = question.source_blocks[0].page + 1
+        expected = previous.get(section, 0) + 1
+        if number != expected:
+            notices.append(f"Trang {page} có câu {number} ở vị trí dự kiến là câu {expected}. Hãy đối chiếu đề gốc.")
+        previous[section] = number
+        # A label may be inside a paragraph or an option. Ignore prose like "dùng kết quả của câu 1".
+        fields = [question.content, *(part.content for part in question.options + question.parts)]
+        if re.search(r"(?:^\s*\$?(?i:c\wu)|\bC[âa4]u)\s*(?:\d+|[ZzIlOS])\b", "\n".join(fields), re.M):
+            notices.append(f"Câu {number} ở trang {page} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
+
+    # Only infer a missing final question from an explicit count in the instructions.
+    section = None
+    header = True
+    for text in texts:
+        if is_end_marker(text):
+            break
+        if heading := detect_section(text):
+            section, header = heading, True
+        elif QUESTION_RE.match(text):
+            header = False
+        if not header:
+            continue
+        match = re.search(r"\btừ\s+câu\s+0?1\s+đến\s+câu\s+(\d+)\b", text, re.I) or re.search(r"\b(\d+)\s+câu\b", text, re.I)
+        if match:
+            total = int(match[1])
+            count = sum(s == section for s, _ in records) if section else len(records)
+            if count < total:
+                name = f"Phần {section}" if section else "Đề"
+                notices.append(f"{name} có {total} câu nhưng OCR chỉ tách được {count} câu. Hãy đối chiếu đề gốc.")
+    return notices
+
+
 def refine(
     ocr: dict[str, Any] | str,
     source_url: str,
     title: str,
     image_path_prefix: str = "",
     grade: int | None = None,
+    *, notices: list[str] | None = None,
 ) -> Document:
     """
     Datalab OCR JSON -> structured Document.
@@ -1143,7 +1181,7 @@ def refine(
         - If "HƯỚNG DẪN GIẢI" exists, attaches solutions back to
           the corresponding (section, question number).
     """
-    first, *others = refine_exams(ocr, source_url, title, image_path_prefix, grade)
+    first, *others = refine_exams(ocr, source_url, title, image_path_prefix, grade, notices=notices)
     if not others:
         return first
 
@@ -1164,6 +1202,7 @@ def refine_exams(
     title: str,
     image_path_prefix: str = "",
     grade: int | None = None,
+    *, notices: list[str] | None = None,
 ) -> list[Document]:
     if isinstance(ocr, str):
         ocr = json.loads(ocr)
@@ -1191,6 +1230,8 @@ def refine_exams(
     for index, (start, stop) in enumerate(zip(starts, starts[1:] + [len(blocks)]), 1):
         split = next((i for i in range(start, stop) if "HUONG DAN GIAI" in fold(texts[i])), stop)
         records = parse_questions(blocks[start:split], image_path_prefix)
+        if notices is not None:
+            notices.extend(numbering_warnings(texts[start:split], records))
         solutions, parts = parse_solutions(blocks[split + 1:stop])
         for section, question in records:
             rescued(question)

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 import json
 import socket
+import zlib
 
 import pytest
 from fastapi.testclient import TestClient
@@ -315,7 +316,7 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     files = {"file": ("test.pdf", b"%PDF-1.7\n/Type/Page\n/Type/Page\n")}
-    for second in ("Câu 2.", "C4u 2.", "C4u 2", "Câu 3.", "", None):
+    for second in ("Câu 2.", "C4u 2.", "C4u 2", "Cau 2.", "Câu Z.", "Câu 3.", "Câu 1.", "", None):
         pages = [["PHẦN III", "Câu 1. Tính tổng."]]
         if second is None:
             pages.append([])
@@ -329,8 +330,64 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
         assert response.status_code == 200
         data = response.json()
         assert data["pages_read"] == len(pages)
-        assert data["total_questions"] == (2 if second and second.startswith("Câu") else 1)
+        assert data["total_questions"] == (2 if second in ("Câu 1.", "Câu 2.", "Câu 3.") else 1)
         assert bool(data["warnings"]) == (second != "Câu 2.")
+
+
+@pytest.mark.parametrize("lines, warning", [
+    (["PHẦN III", "Câu 2. Tính tổng."], "câu 1"),
+    (["PHẦN III. Thí sinh trả lời từ câu 1 đến câu 2.", "Câu 1. Tính tổng."], "2 câu"),
+    (["Đề thi gồm 2 câu hỏi.", "PHẦN III", "Câu 1. Tính tổng."], "2 câu"),
+    (["Câu 1. Tính tổng. Câu 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính tổng.", "Câu 2. Dùng kết quả của câu 1 để tính hiệu."], None),
+    (["PHẦN I", "Câu 1. Chọn đáp án.", "PHẦN III", "Câu 1. Tính tổng."], None),
+])
+def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, lines, warning):
+    from roles.parser import main as parser
+
+    page = {"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]}
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [page]}))
+    preview = parser.parse_question(b"%PDF-1.7\n/Type/Page\n", provider="smartreader")
+    if warning:
+        assert warning in preview.warnings[0]
+    else:
+        assert len(preview.questions) == 2 and not preview.warnings
+
+
+def test_upload_checks_empty_page_content_and_unknown_pdf_page_counts(monkeypatch):
+    from roles.parser import main as parser
+
+    pages = [{"block_type": "Page", "children": [{"html": "Câu 1. Tính tổng."}]}]
+    ocr = SimpleNamespace(json={"children": pages}, images={})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=ocr))
+    assert not parser.parse_question(b"\x89PNG\r\n\x1a\n").warnings
+    assert "Không xác định" in parser.parse_question(b"%PDF-1.7\n/Type/ObjStm\n").warnings[0]
+    pages.append({"block_type": "Page", "children": [{"block_type": "PageFooter", "html": "2"}, {"html": "<p> </p>"}]})
+    preview = parser.parse_question(b"%PDF-1.7\n/Type/Page\n/Type/Page\n")
+    assert preview.pages_read == 2 and "trang 2" in preview.warnings[0]
+
+
+def test_upload_counts_compressed_pages_without_flagging_other_object_streams(monkeypatch):
+    from roles.parser import main as parser
+
+    def stream(objects):
+        data = zlib.compress(objects)
+        header = f"<</Type/ObjStm/Filter/FlateDecode/Length {len(data)}>>\nstream\n"
+        return header.encode() + data + b"\nendstream\n"
+
+    def preview(pdf):
+        return parser.parse_question(b"%PDF-1.7\n" + pdf, provider="smartreader").warnings
+
+    page = {"cells": [{"type": "Text", "text": "Câu 1. Tính tổng."}]}
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [page]}))
+    visible = b"<</Type/Page>>\n"
+    compressed = stream(visible)
+    assert not preview(visible + stream(b"<</Type/Font>>"))
+    assert not preview(compressed)
+    assert "1/2 trang" in preview(stream(visible * 2))[0]
+    assert "1/2 trang" in preview(visible + compressed)[0]
+    monkeypatch.setattr(parser, "MAX_PDF_BYTES", 1024)
+    assert "Không xác định" in preview(stream(visible * 1000))[0]
 
 
 def test_smartreader_preview_identifies_page_with_missing_figures(client, monkeypatch):
