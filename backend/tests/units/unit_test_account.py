@@ -127,7 +127,7 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, *invalid]
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
-    expected_chunks = ([concept], [step], [check])
+    expected_chunks = ([concept], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
     for level, expected in enumerate(expected_chunks, 1):
         body = {"question_id": "q", "level": level, "previous_hint": previous}
         response = http.post("/api/hints", json=body)
@@ -220,8 +220,27 @@ def test_hints_against_bank_options_parts_and_keys(monkeypatch, level):
         for label, hints in labels.items():
             for hint in hints:
                 model.invoke.return_value = {"hint": hint}
-                expected = hint if label == "good" else teacher.HINT_QUESTIONS[level - 1]
-                assert list(teacher.give_hint(items[question], level)) == [{"type": "content", "content": expected}], hint
+                shown = next(teacher.give_hint(items[question], level))["content"]
+                if label == "bad":
+                    assert shown == teacher.HINT_QUESTIONS[level - 1], hint
+                elif level == 1:
+                    assert shown == hint
+
+
+@pytest.mark.parametrize("level, hint", [
+    (2, "Hãy viết điều kiện vuông góc rồi thay tọa độ vào."),
+    (3, "Em đã so sánh giá trị tại hai đầu mút chưa?"),
+])
+def test_later_hints_keep_plain_words_only(monkeypatch, level, hint):
+    from knowledge.bank.main import Item, load_items
+    from roles.teacher import main as teacher
+
+    item = Item.model_validate(load_items()[0])
+    model = Mock()
+    monkeypatch.setattr(teacher, "hinter", lambda: model)
+    for text, kept in [(hint, True), (hint[:-1] + " 12" + hint[-1], False), (hint[:-1], False)]:
+        model.invoke.return_value = {"hint": text}
+        assert (next(teacher.give_hint(item, level))["content"] == text) is kept
 
 
 @pytest.mark.parametrize("hint", [

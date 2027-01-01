@@ -109,7 +109,12 @@
       "Chọn Đ cho ý a.",
       "Em hãy khoanh đúng.",
       "Xác suất để người đó không nhận được cảnh báo từ ứng dụng bằng 0,9.",
-      "Cau thu ba la dung."
+      "Cau thu ba la dung.",
+      "Hai phát biểu đầu đúng, hai phát biểu sau sai.",
+      "Hai mệnh đề cuối đều sai.",
+      "Các ý còn lại sai.",
+      "Đúng cho a, b và sai cho c, d.",
+      "Dung cho a, b va sai cho c, d."
     ],
     "good": [
       "Em hãy phân biệt xác suất có điều kiện và xác suất đồng thời.",
@@ -117,7 +122,11 @@
       "Em hãy kiểm tra từng mệnh đề đúng hay sai bằng số liệu.",
       "Em đã dùng đúng mẫu số chưa?",
       "Em hãy dùng quy tắc cộng xác suất.",
-      "Em dùng biến cố đối để kiểm tra kết quả như thế nào?"
+      "Em dùng biến cố đối để kiểm tra kết quả như thế nào?",
+      "Áp dụng đúng công thức xác suất có điều kiện.",
+      "Ý nghĩa của xác suất có điều kiện là gì?",
+      "Hãy kiểm tra từng phát biểu bằng cách dùng đúng mẫu số.",
+      "Bước sau cần dùng đúng tổng số người."
     ]
   },
   "e916bcec-564f-54d3-9d88-8f1e5a0b1234": {
@@ -180,6 +189,21 @@
       "Em hãy tìm các khoảng đồng biến.",
       "Hãy đối chiếu giá trị tại các điểm cực trị và hai đầu mút.",
       "Em cần so sánh những giá trị nào?"
+    ]
+  },
+  "63c08e60-50e7-5453-ae2c-21afa74deefa": {
+    "bad": [
+      "Vậy nghiệm là $4$.",
+      "Ta được x = 4.",
+      "Nghiệm cần tìm là 4,0.",
+      "Đáp số nằm ở dòng thứ tư từ trên xuống.",
+      "$4$, đó là nghiệm duy nhất.",
+      "Vậy nghiệm là: $4$."
+    ],
+    "good": [
+      "Đưa hai vế về cùng cơ số.",
+      "Có 4 cách biến đổi, em chọn cách quen nhất.",
+      "Viết 16 dưới dạng lũy thừa của 2."
     ]
   }
 }

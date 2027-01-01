@@ -24,17 +24,22 @@ HINT_QUESTIONS = (
     "Em có thể dùng điều kiện nào trong đề để kiểm tra lại bước vừa làm?",
 )
 HINT_CHOICE = (
-    r"\b(?:(?:đáp án|đáp số|kết quả) (?:là|bằng|[a-d]|\d+)|sẽ là|"
+    r"\b(?:đáp án|đáp số|kết quả (?:là|bằng|nằm|[a-d]|\d+)|sẽ là|(?<!các )(?<!những )phương án|"
     r"(?:ta|em|sẽ|thu) (?:có )?được(?! (?:yêu cầu|gì|bao nhiêu))|"
-    r"(?:chọn|khoanh|đánh dấu|loại|chốt|nghiêng về|không phải|chỉ còn|là|thử|chữ cái) (?:vào |luôn )?[a-d]|"
-    r"(?<!các )(?<!những )phương án|(?:mệnh đề|ý|ô|mục|(?<!ở )(?<!từ )câu) [a-d]|"
-    r"(?:chọn|khoanh|đánh dấu) (?:(?:ngay|luôn|vào) )*vị trí|lấy (?:(?:ngay|luôn) )?[a-d](?: nhé| đi| thôi)?$|"
-    r"(?:chọn|khoanh|câu|ý|ô|mục|phương án|mệnh đề|chữ cái) "
-    r"(?:(?:thứ |số )(?:một|nhất|hai|ba|bốn|tư|[1-4])|đầu|cuối|[1-4]|hai|ba|bốn|(?<!chọn )một)|"
-    r"[a-d] (?:(?:mới |chính )?là )?(?:đúng|sai|chính xác|hợp lý|lựa chọn|đáp án|phương án)|"
+    r"(?:chọn|khoanh|đánh dấu|chốt|loại|mệnh đề|ý|ô|mục|chữ cái|(?<!ở )(?<!từ )câu) "
+    r"(?:(?:ngay|luôn|vào|là|ở) ){0,2}(?:(?:vị trí|chữ cái) )?"
+    r"(?:[a-d]|[1-4]|(?:thứ |số )(?:một|nhất|hai|ba|bốn|tư|[1-4])|đầu|cuối)|"
+    r"(?:câu|ý|ô|mục|mệnh đề) (?:một|hai|ba|bốn)|"
+    r"lấy (?:(?:ngay|luôn) )?(?:[a-d1-4](?: nhé| đi| thôi)?$|(?:vị trí|chữ cái|thứ|đầu|cuối))|"
+    r"(?:nghiêng về|không phải|chỉ còn|là|thử|thứ) (?:luôn )?[a-d]|"
+    r"[a-d] (?:(?:mới |chính )?là )?(?:chính xác|hợp lý|lựa chọn)|"
     r"^(?:[a-d]|\d+|thứ (?:nhất|hai|ba|tư))(?: nhé)?$|(?:^|hãy |em )tích (?:vào )?[a-d1-4](?= nhé| đi|$))\b"
 )
-HINT_VERDICT = r"\b(?:(?:chọn|khoanh|đều|là) (?:đúng|sai)|[a-d] [đs]|[đs](?: ?[đs])+|(?:đúng|sai) (?:đúng|sai)|^(?:đúng|sai)$)\b"
+# "Đúng" and "sai" give a true/false question away, except in "dùng đúng công thức" or "đúng hay sai".
+HINT_VERDICT = (
+    r"\b(?:(?<!dùng )(?<!dụng )(?<!xét )(?<!tính )(?<!viết )(?<!đọc )(?<!hiểu )(?<!đã )đúng(?! hay | hoặc )|"
+    r"(?<!hay )(?<!hoặc )sai(?! số)|[a-d] [đs]|[đs](?: ?[đs])+)\b"
+)
 CONTROL_ESCAPES = {"\b": "\\b", "\f": "\\f", "\t": "\\t", "\r": "\\r", "\n": "\\n"}
 CONTROL_PATTERN = re.compile(r"[\b\f\t]|\r(?!\n)|\n(?=(?:eq|e|abla|otin|exists|u|leq|geq|ot|mid|parallel)\b)")
 
@@ -232,8 +237,19 @@ def reveals_answer(item: Item, hint: str) -> bool:
     content = tokens(text)
     numbers = re.findall(r"(?<![\w^_])[+-]?\d+(?:[.,]\d+| +\d{3})*(?!\d| s[ốo]\b)", text)
     targets = [entry.content for entry in item.options + item.parts]
-    if item.type == "short_answer" and (key := answer_of(item)):
+    key = answer_of(item)
+    if item.type == "short_answer" and key:
         targets.append(key)
+    # "x = 4" is also given away by its value. Other uses of the same number are fine.
+    result = next((option.content for option in item.options if option.label == key), "")
+    if "=" in result:
+        value = hint_text(result).rsplit("=", 1)[-1].strip(" .")
+        stated = re.findall(r"(?:^|[=:]|\b(?:là|bằng|được|ra|có)) *([+-]?\d+(?:[.,]\d+)?)(?= *(?:[.,;!?](?!\d)|là\b|$))", text, re.I)
+        if isinstance(normalize_answer(value), Decimal):
+            if any(matches_key(value, number) for number in stated):
+                return True
+        else:
+            targets.append(value)
     for target in targets:
         value = hint_text(target).strip().rstrip(".")
         if isinstance(normalize_answer(value), Decimal):
@@ -253,7 +269,15 @@ def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None
     if not isinstance(hint, str) or not any(char.isalnum() for char in hint):
         raise RuntimeError("Chưa nhận được gợi ý. Em thử lại nhé.")
     hint = restore_latex(hint.strip())
-    if reveals_answer(item, hint):
+    unsafe = reveals_answer(item, hint)
+    if level > 1:
+        # These levels ask for plain words. A number or a symbol means the model went further than that.
+        if level == 2:
+            hint = re.sub(r"\$[^$]+\$", "___", hint)
+        ending = "." if level == 2 else "?"
+        words = hint.replace("___", " ").removesuffix(ending).replace(",", " ").split()
+        unsafe = unsafe or not hint.endswith(ending) or len(words) < 3 or not all(word.isalpha() for word in words)
+    if unsafe:
         hint = HINT_QUESTIONS[level - 1]
     yield {"type": "content", "content": hint}
 
