@@ -25,27 +25,23 @@ https://github.com/user-attachments/assets/2606fdbd-995f-4990-b83e-8f04e6b545c5
 
 ## Overview and Core Value Proposition
 
-Vietnamese students preparing for the national maths exam do not lack exercises — they lack
-exercises aimed at the exact thing they get wrong. MASTER THPT closes that loop end to end. Every
-submitted answer is graded, re-checked when no answer key can settle it, classified by error type,
-and turned into a mastery number for the concepts it touches on the curriculum graph; the weakest
-concept immediately becomes the system's next crawl target. The practice stock is a consequence of
-the learner's own mistakes rather than a fixed syllabus.
+MASTER THPT helps students preparing for Vietnam's national maths exam decide what to practise next.
+After each exam, the Learner updates mastery and picks the weakest concept among the questions the
+student got wrong. Practice preparation starts as soon as results are available. Students can later
+explain a mistake by voice to help the Learner identify another concept worth practising.
 
 On top of that loop sits a daily habit: a placement test that seeds a grade 12 learning path, a
 stage map of stations to clear, a spaced-repetition review set every day, streaks and XP.
 
-The whole system runs as two Python pipelines plus a Next.js front end. There is no orchestrator
-service and no message broker: grading fans out over one attempt's questions, and restocking runs in
-a background thread as soon as grading names a weak concept.
+The system runs two Python pipelines behind a Next.js front end. The backend grades questions
+in parallel and checks practice stock in the background after saving the results.
 
 ## Key Features
 
 - **Answer key before any model call.** An answer that matches the reference key is marked by
   `match_answer` alone — no teacher call, no verifier call, no cost.
-- **Self-checking where it buys something.** A multiple-choice or true/false item that has a key is
-  already settled. Evaluations no key can settle are flagged and re-run by the verifier, which has
-  SymPy on hand to decide algebraic equivalence.
+- **Selective verification.** The Verifier rechecks flagged evaluations and can use SymPy to
+  test algebraic equivalence or check a calculation in a student's explanation.
 - **Error diagnosis.** Every wrong answer is classified by the learner (wrong formula, missed
   condition, algebra slip, misread question, …) with a confidence score; recurring errors surface in
   the daily review as the reason a question was picked.
@@ -54,9 +50,8 @@ a background thread as soon as grading names a weak concept.
   station is cleared at `STATION_PASS_RATE`; obstacles and skip tests guard the jumps.
 - **Spaced repetition.** Daily reviews are scheduled with FSRS and capped by `REVIEW_DAILY_LIMIT`.
   Cards are not stored: they are replayed from the answer history on every request.
-- **Practice that restocks itself.** Weak concept in, Tavily search out; new papers are OCR'd,
-  deduplicated against the item bank, and tagged against the knowledge graph. If nothing is found
-  online, the author writes the missing questions.
+- **Practice that restocks itself.** The system checks how many questions the student still has
+  available for the selected concept. It searches for more papers only when the bank falls short.
 - **Approval gate for ingest.** In manual mode crawled URLs queue up in the exam bank and wait for a
   human to approve them before anything is parsed.
 - **Hints while working, solutions after grading.** Staged hints are streamed during an attempt; the
@@ -75,56 +70,61 @@ a background thread as soon as grading names a weak concept.
 | `/practice` | The day's spaced-repetition review. |
 | `/exams/[id]` | Sitting an exam or practice set, with hints and the tutor chat. |
 | `/history`, `/history/[id]` | Attempt timeline; one graded attempt with per-option marking and solutions. |
+| `/teacher` | Teacher dashboard and worksheet editor with shared questions and file uploads. |
 | `/profile` | Profile, study settings, plan, learning-path reset. |
 
 ## How one attempt travels through the system
 
-![Workflow](assets/workflow.png)
+![Exam grading, optional voice review and practice selection based on mastery](assets/workflow.png)
 
 The figure is generated from [`assets/workflow.html`](assets/workflow.html) — open it in a browser
 for the vector version.
 
-Two pipelines, and they only touch through the item bank and the learner's mastery table:
+**Grading.** The Teacher first tries `match_answer()`. A match needs no model call. Otherwise
+the Teacher grades the answer and the Verifier rechecks only flagged evaluations. Both paths
+send final evaluations to the Learner and count towards the score. For guest placement tests,
+`grade_by_key()` skips the models entirely when every item has a key.
 
-**Grading.** `grade()` runs the teacher, the verifier and the learner in that order. The teacher
-tries the answer key first (`match_answer`): an answer that matches it is marked with no LLM call
-at all. Otherwise the teacher grades with a model and `settled()` decides what follows. A
-multiple-choice or true/false item that has a key is settled; everything else is flagged. The
-verifier re-checks *only* the flagged ones, with SymPy available as a tool for algebraic
-equivalence. Short answers are deliberately never settled: `1/2`, `0.5` and `0,5` are the same
-number, and string comparison cannot say so. A verifier verdict on a wrong answer is cached back
-into the item bank as that item's solution. The learner diagnoses each wrong answer, writes one
-mastery update per concept mapped to each graded question, then picks the weakest concept touched
-by the attempt and kicks off restocking in a background thread. A guest placement test, submitted
-after sign-up, skips the models entirely when every item has a key (`grade_by_key`).
+**Practice selection.** For a signed-in student's exam, the Learner diagnoses incorrect answers
+and updates mastery for every tagged question. It picks the weakest concept among the questions
+the student missed. The backend saves the attempt to `history.db` and returns the score before
+checking practice stock. A perfect exam triggers no restock.
 
-**Ingest.** Restocking asks the crawler for material on that concept. Tavily searches, already-known
-URLs are skipped. Found documents go through Datalab OCR in the parser; if nothing is found at all
-the author writes the missing questions instead. Either way the result is deduplicated against
-`item_bank.jsonl` by fingerprint, and only genuinely new items are sent to the tagger — so
-re-ingesting a document costs no LLM calls. The tagger maps each item to one to
-`TAGGER_MAX_TAGS` knowledge nodes, in batches of `TAGGER_BATCH_SIZE`.
+**Optional voice review.** In History, the student can record why they missed a question,
+edit the transcript and send it to the Learner. If a calculation needs checking, the Learner
+asks the Verifier and uses the result to refine its diagnosis. A confident diagnosis can add
+another concept, including a prerequisite. The score and mastery stay unchanged.
+
+**Restocking and ingest.** Both paths use `stock_practice()`, which skips concepts already
+processed for that attempt. It compares the number of unsolved questions with `PRACTICE_MIN_QUESTIONS`.
+If there are too few, the Crawler searches across years. If there are enough overall but too
+few from the previous year, it searches that year only. Otherwise the existing stock is sufficient.
+
+The Parser extracts questions from new papers, after approval in manual mode. If a search
+without a year filter finds no papers, the Author writes the missing questions. The item bank
+filters duplicates by fingerprint and the Tagger maps only new questions to the knowledge graph.
 
 ## Roles
 
 | Role | Code | Decided by | What it does |
 | --- | --- | --- | --- |
-| **Teacher** | `backend/roles/teacher` | LLM | Answer key first, LLM evaluation second; also streams hints, solutions and the tutor chat. |
-| **Verifier** | `backend/roles/verifier` | LLM + SymPy | Re-checks flagged evaluations only, with SymPy tools. |
-| **Learner** | `backend/roles/learner` | LLM + arithmetic | Error diagnosis via TypeSafe on OpenRouter; mastery, FSRS reviews, learning path and weakest-concept selection are deterministic. |
-| **Author** | `backend/roles/author` | LLM | Writes items from scratch when the crawler comes back empty, or on a Pro topic request. |
+| **Teacher** | `backend/roles/teacher` | LLM | Checks the answer key first, grades answers and provides hints, solutions and chat replies with optional audio. |
+| **Verifier** | `backend/roles/verifier` | LLM | Rechecks flagged answers and verifies calculations in transcripts when needed. |
+| **Learner** | `backend/roles/learner` | LLM | Diagnoses mistakes from answers and optional transcripts, tracks mastery and selects practice topics. |
+| **Author** | `backend/roles/author` | LLM | Writes questions when a search without a year filter finds no papers, or on a Pro topic request. |
 | **Tagger** | `backend/roles/tagger` | LLM | Maps each new item to its knowledge nodes. |
-| **Crawler** | `backend/roles/crawler` | Tavily API | Search + fetch for a concept, excluding URLs already in the bank. |
-| **Parser** | `backend/roles/parser` | Datalab OCR | PDF/Word → OCR → one `refined.json` per document. |
+| **Crawler** | `backend/roles/crawler` | Web search | Finds exam papers by topic and skips known URLs. |
+| **Parser** | `backend/roles/parser` | OCR | Extracts questions from exam papers and teacher uploads. |
 
-Each role reads its model from `OPENROUTER_<ROLE>_MODEL`. Grading fans out across questions with a
-thread pool (`MAX_GRADING_WORKERS`), and every LLM call is traced to LangSmith.
+Teacher, Verifier, Learner and Author read their models from `OPENROUTER_<ROLE>_MODEL`.
+Tagger uses `OPENROUTER_CANONICAL_MODEL`. Grading runs across questions in a thread pool
+(`MAX_GRADING_WORKERS`), with tracing through LangSmith.
 
 ## Data stores
 
 | Store | Kind | Contents |
 | --- | --- | --- |
-| `artifacts/history/history.db` | SQLite (WAL) | `account_profile` (profile and settings as JSON), `history` (attempts), `history_question` (answers, scores, feedback, error type, grading trace) and `crawl_queue` (URLs waiting for approval). |
+| `artifacts/history/history.db` | SQLite (WAL) | `account_profile` (profile and settings), `history` (attempts), `history_question` (answers, scores and grading feedback), `chat_feedback` (rated tutor replies), `history_stock` (concepts processed per attempt) and `crawl_queue` (URLs awaiting approval). |
 | `artifacts/learner/learner.db` | SQLite (WAL) | `knowledge_state` (mastery and attempt counts per user, concept and question type), `question_knowledge` (item → concept) and `error_state` (diagnosed error counts). |
 | `artifacts/item_bank.jsonl` | JSONL | The practice pool, deduplicated by fingerprint. New items are appended; cached solutions are written back under a file lock. |
 | `artifacts/data/<document>/` | JSON + images | `raw.json`, `refined.json` and extracted images per source document, served at `/api/images`. |
@@ -158,22 +158,54 @@ learning path.
 
 ## API
 
-FastAPI, everything under `/api`, every route behind a Clerk bearer token. Routes marked Pro
-return `402` on the free plan.
+See the [FastAPI routes](backend/api/router.py) or open `/docs` on the backend for request and
+response schemas. The OpenAPI specification is available at `/openapi.json`.
+
+Use a Clerk bearer token for the routes below, except for the signed Clerk webhook.
+**Pro** routes return `402` on the free plan. **Teacher** actions require the teacher role.
 
 | Route | Purpose |
 | --- | --- |
-| `GET/PATCH /api/me` | Account: profile, settings, XP, streak, plan. |
-| `GET /api/documents`, `GET /api/documents/{id}` | Exam bank and one exam's items. |
-| `GET/DELETE /api/ingest`, `POST /api/ingest/mode`, `POST /api/ingest/approve` | The manual crawl queue: inspect, switch auto/manual, drop or approve a URL. |
-| `GET /api/quest`, `GET /api/quest/{id}`, `POST /api/quest/start`, `POST /api/quest/reset` | Learning path, one station/obstacle test, start or reset the path. |
-| `GET /api/review` | Today's FSRS review set and its focus concept. |
-| `GET /api/practice/sets`, `GET /api/practice/status`, `POST /api/practice/update` (Pro) | Practice sets, background stocking progress, request a topic. |
-| `POST /api/exams/submit`, `GET /api/exams/grading-status` | Submit an attempt, poll grading. |
-| `POST /api/practice/check-question` | Grade a single practice question. |
-| `POST /api/hints`, `POST /api/solutions`, `POST /api/teacher/chat` (Pro) | Streamed (SSE) hints, worked solutions and tutor chat. |
-| `POST /api/history`, `GET /api/history`, `GET /api/history/{id}` | Attempt history. |
-| `GET /api/knowledge_graph` | The graph overlaid with the learner's mastery. |
+| `GET /api/me` | Read the profile, role, settings, plan, XP and streak. |
+| `PATCH /api/me` | Update profile fields, settings or saved exams. Choose a role during onboarding. |
+| `GET /api/documents` | List exam papers and the student's completion status. |
+| `GET /api/documents/{document_id}` | Load an exam or practice set. Pass `history_id` to revisit a previous set. |
+| `GET /api/teacher/questions` | **Teacher** · List topics and question counts, or pass `knowledge_id` to browse shared questions for a topic. |
+| `GET /api/ingest` | Read the approval mode and queued papers. |
+| `POST /api/ingest/mode` | Set the `manual` query parameter to `true` or `false`. |
+| `DELETE /api/ingest` | Remove a queued paper by `url`. |
+| `POST /api/ingest/approve` | Approve a queued `url` for background ingestion or upload a `file` to the editor (**Teacher** only). See upload options below. |
+| `GET /api/quest` | Read placement status and learning path progress. |
+| `POST /api/quest/start` | Start the learning path. |
+| `POST /api/quest/reset` | Reset placement and return the updated path. |
+| `GET /api/quest/{item_id}` | Load an available placement, station, stage, obstacle or skip test. |
+| `GET /api/review` | Get today's FSRS review questions and focus concept. |
+| `GET /api/knowledge_graph` | Read the knowledge graph with mastery and streak. |
+| `GET /api/practice/sets` | Find practice sets by topic using the `query` parameter. |
+| `GET /api/practice/status` | Check background progress while the system prepares practice questions. |
+| `POST /api/practice/update` | **Pro** · Request a topic and generate missing questions if needed. |
+| `POST /api/practice/check-question` | Grade one question and save the result to the attempt. |
+| `POST /api/exams/submit` | Submit an attempt for grading. |
+| `GET /api/exams/grading-status` | Poll for the active exam, grading result or error. |
+| `POST /api/history` | Start an attempt and receive a `history_id`. |
+| `GET /api/history` | List the signed-in user's attempts. |
+| `GET /api/history/{history_id}` | Read one attempt with answers and per-question evaluations. |
+| `POST /api/hints` | Stream a hint for the requested level via server-sent events (SSE). |
+| `POST /api/solutions` | Stream a worked solution for a graded question (SSE). |
+| `POST /api/teacher/chat` | **Pro** · Stream a tutor reply (SSE). For a question-specific reply, the final event includes a `reply_id` for feedback. |
+| `POST /api/teacher/feedback` | Rate a reply with `up` or `down`, update the feedback or set `rating` to `null` to remove it. |
+| `POST /api/voice/stt` | Transcribe multipart `audio` and return `transcript`. Accepts mono 16-bit PCM WAV up to 5 minutes and 10 MiB. |
+| `POST /api/voice/tts` | Convert `text` of up to 5,000 characters into speech and return `audio_url`. |
+| `POST /api/learner/diagnose` | Submit `history_id` and up to three confirmed transcripts for different missed questions. Returns diagnoses and the selected concept. |
+| `POST /api/clerk/webhook` | Verify the Svix signature and handle Clerk's `user.deleted` event to clear the user's local data. |
+
+**Teacher uploads.** Send a multipart `file` of up to 32 MiB to `/api/ingest/approve` and omit
+the `url` query parameter. The default `provider=datalab` accepts PDF, JPEG, PNG and WebP.
+Use `provider=smartreader` for VNPT SmartReader on PDFs. Both return an editable draft without
+adding questions to the shared bank.
+
+**Static files.** When `artifacts/data/` exists, FastAPI also mounts it at `/api/images/{path}`
+for `GET` and `HEAD` requests without a bearer token.
 
 ## Local development
 
@@ -185,10 +217,15 @@ Two processes: FastAPI on port 8000 and Next.js on port 3000. The browser only e
 cp .env.example .env
 cp frontend/.env.example frontend/.env.local
 ```
-Fill `.env` with your Tavily, Datalab, OpenRouter, LangSmith and Clerk JWKS settings. Every tuning
-knob lives there too — crawler limits, grading concurrency, mastery rates and thresholds, review and
-learning-path sizes. Fill `frontend/.env.local` with the Clerk keys and the Pro plan id; set
-`MOCK_ACCOUNT=True` to run the UI without signing in.
+Fill `.env` with your Tavily, Datalab, OpenRouter, LangSmith and Clerk settings. For VNPT
+SmartVoice (`VNPT_STT_*`, `VNPT_TTS_*`) and SmartReader (`VNPT_SMARTREADER_*`), set the
+token ID, token key and access token for each service.
+
+The optional `VNPT_SMARTBOT_*` fields in [`.env.example`](.env.example) cover the token ID,
+token key, access token and bot ID. Teacher chat still uses OpenRouter even when these fields are set.
+
+Set the Clerk keys and Pro plan ID in `frontend/.env.local`. Use `MOCK_ACCOUNT=True` to run
+the UI without signing in.
 
 2. **Backend:**
 ```bash
@@ -229,7 +266,7 @@ The frontend deploys as a regular Next.js app with `API_PROXY_TARGET` pointed at
 | --- | --- |
 | **Frontend** | Next.js 14 App Router, React 18, TypeScript, Clerk, KaTeX, Rive |
 | **Backend** | Python, FastAPI, Uvicorn, Pydantic, `fastapi-clerk-auth` |
-| **Roles** | OpenRouter (per-role models), TypeSafe, LangSmith tracing, SymPy, Tavily, Datalab OCR, FSRS |
+| **Roles** | LLMs, symbolic maths, web search, OCR, STT, TTS, FSRS |
 | **Storage** | SQLite (`history.db`, `learner.db`), JSONL item bank, JSON documents and knowledge graph, Clerk (users and billing), browser `localStorage`, Neo4j Aura (optional export) |
 | **Deploy** | Docker, Caddy |
 
@@ -283,5 +320,6 @@ The frontend deploys as a regular Next.js app with `API_PROXY_TARGET` pointed at
 
 ## License
 
-MIT, covering the code in this repository. Exam papers, textbook extracts and anything else under
-`artifacts/` stay with their original owners and are not licensed here.
+The code in this repository is licensed under the [Apache License 2.0](LICENSE).
+Exam papers, textbook extracts and other material under `artifacts/` remain with their
+original owners and are excluded from this license.
