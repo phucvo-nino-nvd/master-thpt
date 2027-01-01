@@ -47,7 +47,7 @@ from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRe
 from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
-from .account import account_of, assignment_of, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
+from .account import account_of, assignment_of, class_dashboard, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
 from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -461,6 +461,23 @@ def class_user(creds: HTTPAuthorizationCredentials, role: str | None = None) -> 
 def get_classes(creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> list[dict]:
     user_id, profile = class_user(creds)
     return classes_of(user_id, profile)
+
+
+@app.get("/api/classes/{class_id}/dashboard")
+def get_class_dashboard(
+    class_id: str, week: str | None = None, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict:
+    user_id, _ = class_user(creds, "teacher")
+    try:
+        monday = date.fromisoformat(week) if week is not None else None
+        if monday and (monday.strftime("%G-W%V") != week or monday.year in (1, 9999)):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(422, "Tuần không hợp lệ.") from None
+    dashboard = class_dashboard(user_id, class_id, monday)
+    if dashboard is None:
+        raise HTTPException(404, "Không tìm thấy lớp.")
+    return dashboard
 
 
 @app.post("/api/classes")
