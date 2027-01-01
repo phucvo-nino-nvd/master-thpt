@@ -51,27 +51,27 @@
       "parts": [
         {
           "label": "a",
-          "content": "a) Diện tích toàn phần của hộp là $S = 2\\pi r^2 + 2\\pi rh$.",
-          "solution": null
+          "content": "Diện tích toàn phần của hộp là $S = 2\\pi r^2 + 2\\pi rh$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "b) Thể tích hộp là $V = \\pi r^2 h = 1000$, suy ra $h = \\frac{1000}{\\pi r^2}$.",
-          "solution": null
+          "content": "Thể tích hộp là $V = \\pi r^2 h = 1000$, suy ra $h = \\frac{1000}{\\pi r^2}$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
-          "content": "c) Hàm số $S(r) = 2\\pi r^2 + \\frac{2000}{r}$ đạt giá trị nhỏ nhất khi $r = \\sqrt[3]{\\frac{500}{\\pi}}$.",
-          "solution": null
+          "content": "Hàm số $S(r) = 2\\pi r^2 + \\frac{2000}{r}$ đạt giá trị nhỏ nhất khi $r = \\sqrt[3]{\\frac{500}{\\pi}}$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
-          "content": "d) Khi đó chiều cao $h$ bằng bán kính $r$.",
-          "solution": null
+          "content": "Khi đó chiều cao $h$ bằng bán kính $r$.",
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Diện tích toàn phần là $2\\pi r^2+2\\pi rh$. Thay $h=1000/(\\pi r^2)$ từ công thức thể tích ta được $S(r)=2\\pi r^2+2000/r$. Đạo hàm $4\\pi r-2000/r^2$ đổi dấu từ âm sang dương tại $r=\\sqrt[3]{500/\\pi}$. Khi đó $h=2r$.\n\nKết luận: a) đúng, b) đúng, c) đúng, d) sai.",
       "source_blocks": []
     }
   ]

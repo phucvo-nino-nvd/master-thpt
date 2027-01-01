@@ -129,15 +129,37 @@ def unbalanced_math(text: str) -> bool:
 def question_issue(question: Question) -> str | None:
     if question.type == "true_false":
         labels = [part.label for part in question.parts]
-        if labels != list("abcd") or any(not part.content.strip() for part in question.parts):
-            return f"có nhãn {', '.join(labels) or 'trống'}. Cần đủ bốn ý a, b, c, d có nội dung."
+        if labels != list("abcd"):
+            missing = ", ".join(label for label in "abcd" if label not in labels)
+            detail = f" Thiếu nhãn {missing}." if missing else ""
+            return f"có nhãn {', '.join(labels) or 'trống'}.{detail} Cần đủ bốn ý theo thứ tự a, b, c, d."
 
     for field in [question, *question.options, *question.parts]:
+        location = f" ở ý {field.label}" if isinstance(field, QuestionPart) else ""
         for text in (field.content, getattr(field, "solution", None) or ""):
             if answer_table(text):
                 return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
             if unbalanced_math(text):
-                return "có dấu $ không thành cặp. Hãy kiểm tra lại công thức."
+                return f"có dấu $ không thành cặp{location}. Hãy kiểm tra lại công thức."
+
+    if question.type == "true_false":
+        from roles.teacher.rubric import VERDICT_RE as part_verdict
+
+        keyed = any(part.solution for part in question.parts)
+        for part in question.parts:
+            if not part.content.strip():
+                return f"thiếu nội dung ý {part.label}."
+            if not keyed:
+                continue
+            verdict = part_verdict.match(part.solution or "")
+            if not verdict:
+                return f"thiếu đáp án ý {part.label}."
+            if part_verdict.match(part.solution[verdict.end():].lstrip(" .:*\n")):
+                return f"có nhiều đáp án cho ý {part.label}."
+            conclusions = re.findall(rf"\b{part.label}\)\s*(đúng|sai)\b", question.solution or "", re.I)
+            if any(word.upper() != verdict[1].upper() for word in conclusions):
+                return f"có đáp án ý {part.label} khác với lời giải."
+
     return None
 
 

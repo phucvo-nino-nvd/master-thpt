@@ -80,10 +80,11 @@ def test_malformed_parts_stay_in_the_teacher_preview_only(tmp_path, monkeypatch)
                  parts=[QuestionPart(label=label, content=label) for label in labels])
         for number, labels in enumerate(["abbcd", "abcd"], 1)
     ])
+    document.questions[0].parts[1].content = "$P("
     notices = []
     assert len(document_to_items(document, notices=notices)) == 2
     assert len(notices) == 1 and "a, b, b, c, d" in notices[0]
-    with pytest.warns(UserWarning, match="Câu 1"):
+    with pytest.warns(UserWarning, match="Dòng 1: Câu 1 có nhãn a, b, b, c, d"):
         assert [item.number for item in build_item_bank(document)] == ["2"]
     assert [item["number"] for item in bank.load_items()] == ["2"]
 
@@ -211,6 +212,42 @@ def test_bank_retains_variation_tables_without_answer_grids():
     assert extrema.content.count("$-4$") == 2 and answer_of(extrema) == "C"
     minimum = next(q for q in items if q.id == "a32ba476-f2ef-5585-be50-07a7d62128dc")
     assert minimum.content.count("<td>") == 3 * 8
+
+
+def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
+    items = [item for item in load_bank(BANK_PATH) if item.type == "true_false"]
+    assert len(items) == 34
+    for item in items:
+        key = answer_of(item)
+        assert len(key) == 4, item.id
+        assert all(not p.content.startswith(p.label + ")") for p in item.parts)
+        conclusion = ", ".join(
+            f"{p.label}) {'đúng' if correct else 'sai'}" for p, correct in zip(item.parts, key)
+        )
+        assert item.solution.endswith(conclusion + "."), item.id
+
+
+@pytest.mark.parametrize("fault,reason", [
+    ("empty", "thiếu nội dung ý c"),
+    ("key", "thiếu đáp án ý c"),
+    ("conflict", "có đáp án ý c khác với lời giải"),
+    ("duplicate", "có nhiều đáp án cho ý c"),
+])
+def test_statement_warning_names_the_line_and_label(fault, reason):
+    parts = [QuestionPart(label=c, content=c, solution="ĐÚNG.") for c in "abcd"]
+    question = Question(number="7", type="true_false", content="Xét các ý.", parts=parts)
+    if fault == "empty":
+        parts[2].content = " "
+    elif fault == "key":
+        parts[2].solution = None
+    elif fault == "duplicate":
+        parts[2].solution = "ĐÚNG. SAI."
+    else:
+        question.solution = "Mệnh đề c) sai."
+    control = Question(number="6", type="short_answer", content="Tính $1+1$.")
+    doc = Document(source_url="test", title="Test", questions=[control, question])
+    with pytest.warns(UserWarning, match=f"Dòng 2: Câu 7 {reason}"):
+        assert [q.number for q in document_to_items(doc)] == ["6"]
 
 
 if __name__ == "__main__":

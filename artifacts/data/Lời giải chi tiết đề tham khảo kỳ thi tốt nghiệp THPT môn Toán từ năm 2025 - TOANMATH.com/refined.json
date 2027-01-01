@@ -687,26 +687,26 @@
         {
           "label": "a",
           "content": "$f(0) = 2$; $f\\left(\\frac{\\pi}{2}\\right) = \\frac{\\pi}{2}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Đạo hàm của hàm số đã cho là $f'(x) = 2 \\sin x + 1$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Nghiệm của phương trình $f'(x) = 0$ trên đoạn $\\left[0; \\frac{\\pi}{2}\\right]$ là $\\frac{\\pi}{6}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Giá trị lớn nhất của $f(x)$ trên đoạn $\\left[0; \\frac{\\pi}{2}\\right]$ là $\\sqrt{3} + \\frac{\\pi}{6}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "$f(0)=2$, $f(\\frac{\\pi}{2})=\\frac{\\pi}{2}$. $f'(x)=-2\\sin x+1$, $f'(x)=0 \\Leftrightarrow x=\\frac{\\pi}{6}$ trên $[0;\\frac{\\pi}{2}]$. $f(0)=2$, $f(\\frac{\\pi}{6})=\\sqrt{3}+\\frac{\\pi}{6}$, $f(\\frac{\\pi}{2})=\\frac{\\pi}{2}$ nên giá trị lớn nhất là $\\sqrt{3}+\\frac{\\pi}{6}$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/1/Text/17",
@@ -770,26 +770,26 @@
         {
           "label": "a",
           "content": "Quãng đường ô tô đi được từ khi bắt đầu tăng tốc đến khi nhập làn là 180 m.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Giá trị của b là 10.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "Quãng đường $S(t)$ (đơn vị: mét) mà ô tô đi được trong thời gian $t$ giây ($0 \\leq t \\leq 24$) kể từ khi tăng tốc được tính theo công thức $S(t) = \\int_0^{24} v(t)dt$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Sau 24 giây kể từ khi tăng tốc, tốc độ của ô tô không vượt quá tốc độ tối đa cho phép là 100 km/h.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Đổi $36$ km/h thành $10$ m/s. Trước khi tăng tốc, xe đi được $20$ m nên còn $180$ m. Ta có $b=10$ và $S(t)=\\int_0^t v(u)\\,du=at^2/2+10t$. Từ $S(12)=180$ suy ra $a=5/6$. Khi đó $v(24)=30$ m/s, tức $108$ km/h, vượt mức cho phép.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/1/Text/22",
@@ -872,7 +872,7 @@
         }
       ],
       "images": [],
-      "solution": "Ta có $P(B)=105/200=21/40$, $P(\\overline B)=19/40$ và $P(A\\mid B)=0{,}7$. Theo công thức xác suất toàn phần, $P(A)=0{,}7\\cdot 21/40+0{,}3\\cdot 19/40=0{,}51$. Theo công thức Bayes, $P(B\\mid A)=\\frac{0{,}7\\cdot 21/40}{0{,}51}\\approx 72\\%$. Do đó a, c đúng và b, d sai.",
+      "solution": "Ta có $P(B)=105/200=21/40$, $P(\\overline B)=19/40$ và $P(A\\mid B)=0{,}7$. Theo công thức xác suất toàn phần, $P(A)=0{,}7\\cdot 21/40+0{,}3\\cdot 19/40=0{,}51$. Theo công thức Bayes, $P(B\\mid A)=\\frac{0{,}7\\cdot 21/40}{0{,}51}\\approx 72\\%$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/4",
@@ -956,22 +956,22 @@
         {
           "label": "a",
           "content": "Đường thẳng $MN$ có phương trình tham số là $\\begin{cases} x = 6 + 3t \\\\ y = 20 + 8t, (t \\in \\mathbb{R}) \\\\ z = -4t \\end{cases}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Vị trí đầu tiên thiên thạch di chuyển vào phạm vi theo dõi của hệ thống quan sát là điểm $A(-3;-4;12)$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "c",
           "content": "Khoảng cách giữa vị trí đầu tiên và vị trí cuối cùng mà thiên thạch di chuyển trong phạm vi theo dõi của hệ thống quan sát là 18 900 km (kết quả làm tròn đến hàng trăm theo đơn vị ki-lô-mét).",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Nếu thời gian di chuyển của thiên thạch trong phạm vi theo dõi của hệ thống quan sát là 3 phút thì thời gian nó di chuyển từ $M$ đến $N$ là 6 phút.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [
@@ -988,7 +988,7 @@
           "alt": "Scientific illustration: Geometric diagram of two concentric circles with a secant line."
         }
       ],
-      "solution": null,
+      "solution": "Viết vị trí thiên thạch là $(6-3u;20-8u;4u)$ với $0\\le u\\le4$, tương ứng $t=-u$ ở ý a. Bán kính theo dõi là $13$. Thay vào $x^2+y^2+z^2=169$ được $89(u-1)(u-3)=0$. Thiên thạch đi vào tại $(3;12;4)$ và đi ra tại $(-3;-4;12)$. Quãng đường được theo dõi là $2000\\sqrt{89}\\approx18\\,900$ km, bằng nửa quãng đường từ $M$ tới $N$, nên toàn hành trình mất $6$ phút.\n\nKết luận: a) đúng, b) sai, c) đúng, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/11",

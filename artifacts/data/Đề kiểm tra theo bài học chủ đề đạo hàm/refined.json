@@ -561,26 +561,26 @@
         {
           "label": "a",
           "content": "$f'(1) = \\lim_{x \\rightarrow 1} \\frac{f(x) - f(1)}{x - 1}$",
-          "solution": "ĐÚNG.\n\nĐúng: $f'(1) = \\lim_{x \\rightarrow 1} \\frac{f(x) - f(1)}{x - 1}$"
+          "solution": "ĐÚNG: $f'(1) = \\lim_{x \\rightarrow 1} \\frac{f(x) - f(1)}{x - 1}$"
         },
         {
           "label": "b",
           "content": "$f'(1) = \\lim_{x \\rightarrow 1} \\frac{x^2 + 2x - 3}{x - 1}$",
-          "solution": "ĐÚNG.\n\nĐúng: $f'(1) = \\lim_{x \\rightarrow 1} \\frac{x^2 + 2x - 3}{x - 1}$"
+          "solution": "ĐÚNG: $f'(1) = \\lim_{x \\rightarrow 1} \\frac{x^2 + 2x - 3}{x - 1}$"
         },
         {
           "label": "c",
           "content": "$f'(1) = \\lim_{x \\rightarrow 1} (x + 4)$",
-          "solution": "SAI.\n\nSai: $f'(1) = \\lim_{x \\rightarrow 1} (x + 3)$"
+          "solution": "SAI: $f'(1) = \\lim_{x \\rightarrow 1} (x + 3)$"
         },
         {
           "label": "d",
           "content": "$f'(1) = a \\Rightarrow a > 5$",
-          "solution": "SAI.\n\nSai: $f'(1) = a \\Rightarrow a < 5$"
+          "solution": "SAI: $f'(1) = a \\Rightarrow a < 5$"
         }
       ],
       "images": [],
-      "solution": "Dùng định nghĩa để tính đạo hàm của hàm số $y = f(x) = x^2 + 2x$ tại điểm $x_0 = 1$. Xét tính đúng sai của các khẳng định sau:\n\n$$f'(1) = \\lim_{x \\rightarrow 1} \\frac{f(x) - f(1)}{x - 1} = \\lim_{x \\rightarrow 1} \\frac{x^2 + 2x - 3}{x - 1} = \\lim_{x \\rightarrow 1} \\frac{(x-1)(x+3)}{x-1} = \\lim_{x \\rightarrow 1} (x+3) = 4$$\n\nVậy $f'(1) = 4$.",
+      "solution": "Dùng định nghĩa để tính đạo hàm của hàm số $y = f(x) = x^2 + 2x$ tại điểm $x_0 = 1$. Xét tính đúng sai của các khẳng định sau:\n\n$$f'(1) = \\lim_{x \\rightarrow 1} \\frac{f(x) - f(1)}{x - 1} = \\lim_{x \\rightarrow 1} \\frac{x^2 + 2x - 3}{x - 1} = \\lim_{x \\rightarrow 1} \\frac{(x-1)(x+3)}{x-1} = \\lim_{x \\rightarrow 1} (x+3) = 4$$\n\nVậy $f'(1) = 4$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) sai.",
       "source_blocks": [
         {
           "id": "/page/1/Text/6",
@@ -604,26 +604,26 @@
         {
           "label": "a",
           "content": "Với bất kì $x_0$: $f'(x_0) = \\lim_{x \\rightarrow x_0} \\frac{f(x) - f(x_0)}{x - x_0}$",
-          "solution": "ĐÚNG.\n\nĐúng: Với bất kì $x_0$: $f'(x_0) = \\lim_{x \\rightarrow x_0} \\frac{f(x) - f(x_0)}{x - x_0}$"
+          "solution": "ĐÚNG: Với bất kì $x_0$: $f'(x_0) = \\lim_{x \\rightarrow x_0} \\frac{f(x) - f(x_0)}{x - x_0}$"
         },
         {
           "label": "b",
           "content": "$f'(1) = -6$",
-          "solution": "SAI.\n\nSai: $f'(1) = 6$"
+          "solution": "SAI: $f'(1) = 6$"
         },
         {
           "label": "c",
           "content": "$f'(0) = 0$",
-          "solution": "ĐÚNG.\n\nĐúng: $f'(0) = 0$"
+          "solution": "ĐÚNG: $f'(0) = 0$"
         },
         {
           "label": "d",
           "content": "$f'(2) = 24$",
-          "solution": "ĐÚNG.\n\nĐúng: $f'(2) = 24$"
+          "solution": "ĐÚNG: $f'(2) = 24$"
         }
       ],
       "images": [],
-      "solution": "Dùng định nghĩa để tính đạo hàm của hàm số $f(x) = 2x^3$. Khi đó:\n\nVới bất kì $x_0$ ta có: $f'(x_0) = \\lim_{x \\rightarrow x_0} \\frac{f(x) - f(x_0)}{x - x_0} = \\lim_{x \\rightarrow x_0} \\frac{2x^3 - 2x_0^3}{x - x_0} = \\lim_{x \\rightarrow x_0} \\frac{2(x - x_0)(x^2 + x.x_0 + x_0^2)}{x - x_0}$\n\n$$= \\lim_{x \\rightarrow x_0} \\frac{2(x^2 + x.x_0 + x_0^2)}{1} = 6x_0^2$$\n\nVậy $f'(x) = (2x^3)' = 6x^2$ trên $\\mathbb{R}$.",
+      "solution": "Dùng định nghĩa để tính đạo hàm của hàm số $f(x) = 2x^3$. Khi đó:\n\nVới bất kì $x_0$ ta có: $f'(x_0) = \\lim_{x \\rightarrow x_0} \\frac{f(x) - f(x_0)}{x - x_0} = \\lim_{x \\rightarrow x_0} \\frac{2x^3 - 2x_0^3}{x - x_0} = \\lim_{x \\rightarrow x_0} \\frac{2(x - x_0)(x^2 + x.x_0 + x_0^2)}{x - x_0}$\n\n$$= \\lim_{x \\rightarrow x_0} \\frac{2(x^2 + x.x_0 + x_0^2)}{1} = 6x_0^2$$\n\nVậy $f'(x) = (2x^3)' = 6x^2$ trên $\\mathbb{R}$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/1/Text/7",
@@ -647,26 +647,26 @@
         {
           "label": "a",
           "content": "Hệ số góc của tiếp tuyến của $(C)$ tại điểm $M$ bằng 6",
-          "solution": "ĐÚNG.\n\nĐúng: Hệ số góc của tiếp tuyến của $(C)$ tại điểm $M$ bằng 6"
+          "solution": "ĐÚNG: Hệ số góc của tiếp tuyến của $(C)$ tại điểm $M$ bằng 6"
         },
         {
           "label": "b",
           "content": "Phương trình tiếp tuyến của $(C)$ tại $M$ đi qua điểm $A(0; 4)$",
-          "solution": "ĐÚNG.\n\nĐúng: Phương trình tiếp tuyến của $(C)$ tại $M$ đi qua điểm $A(0; 4)$"
+          "solution": "ĐÚNG: Phương trình tiếp tuyến của $(C)$ tại $M$ đi qua điểm $A(0; 4)$"
         },
         {
           "label": "c",
           "content": "Phương trình tiếp tuyến của $(C)$ tại $M$ cắt đường thẳng $d : y = 3x$ tại điểm có hoành độ bằng 4",
-          "solution": "SAI.\n\nSai: Phương trình tiếp tuyến của $(C)$ tại $M$ cắt đường thẳng $d : y = 3x$ tại điểm có hoành độ bằng $-\\frac{4}{3}$"
+          "solution": "SAI: Phương trình tiếp tuyến của $(C)$ tại $M$ cắt đường thẳng $d : y = 3x$ tại điểm có hoành độ bằng $-\\frac{4}{3}$"
         },
         {
           "label": "d",
           "content": "Phương trình tiếp tuyến của $(C)$ tại $M$ vuông góc với đường thẳng $\\Delta : y = -\\frac{1}{6}x$",
-          "solution": "ĐÚNG.\n\nĐúng: Phương trình tiếp tuyến của $(C)$ tại $M$ vuông góc với đường thẳng $\\Delta : y = -\\frac{1}{6}x$"
+          "solution": "ĐÚNG: Phương trình tiếp tuyến của $(C)$ tại $M$ vuông góc với đường thẳng $\\Delta : y = -\\frac{1}{6}x$"
         }
       ],
       "images": [],
-      "solution": "Cho hàm số $y = f(x) = 2x^3$ có đồ thị $(C)$ và điểm $M$ thuộc $(C)$ có hoành độ $x_0 = -1$. Khi đó:\n\nTa có: $f'(x) = (2x^3)' = 6x^2$ nên tiếp tuyến của $(C)$ tại $M$ có hệ số góc là:\n\n$$f'(-1) = 6.(-1)^2 = 6; f(-1) = -2$$\n\nPhương trình tiếp tuyến của $(C)$ tại $M$ là:\n\n$$y - f(-1) = 6(x + 1) \\Leftrightarrow y + 2 = 6(x + 1) \\Leftrightarrow y = 6x + 4$$",
+      "solution": "Cho hàm số $y = f(x) = 2x^3$ có đồ thị $(C)$ và điểm $M$ thuộc $(C)$ có hoành độ $x_0 = -1$. Khi đó:\n\nTa có: $f'(x) = (2x^3)' = 6x^2$ nên tiếp tuyến của $(C)$ tại $M$ có hệ số góc là:\n\n$$f'(-1) = 6.(-1)^2 = 6; f(-1) = -2$$\n\nPhương trình tiếp tuyến của $(C)$ tại $M$ là:\n\n$$y - f(-1) = 6(x + 1) \\Leftrightarrow y + 2 = 6(x + 1) \\Leftrightarrow y = 6x + 4$$\n\nKết luận: a) đúng, b) đúng, c) sai, d) đúng.",
       "source_blocks": [
         {
           "id": "/page/2/ListGroup/1",
@@ -709,7 +709,7 @@
         }
       ],
       "images": [],
-      "solution": "Đường thẳng $d$ có hệ số góc $\\frac{1}{2}$ nên tiếp tuyến vuông góc với $d$ có hệ số góc $-2$. Giải $y'=-\\frac{8}{(x+1)^2}=-2$ được $x=1$ hoặc $x=-3$. Hai tiếp tuyến là $y=-2x+7$ và $y=-2x-9$. Tại $x=1$, chúng lần lượt có tung độ $5$ và $-11$. Vì thế tiếp tuyến thứ nhất đi qua $A(1;5)$ và không tiếp tuyến nào đi qua $B(1;-7)$. Các ý a, b, c đúng, ý d sai.",
+      "solution": "Đường thẳng $d$ có hệ số góc $\\frac{1}{2}$ nên tiếp tuyến vuông góc với $d$ có hệ số góc $-2$. Giải $y'=-\\frac{8}{(x+1)^2}=-2$ được $x=1$ hoặc $x=-3$. Hai tiếp tuyến là $y=-2x+7$ và $y=-2x-9$. Tại $x=1$, chúng lần lượt có tung độ $5$ và $-11$. Vì thế tiếp tuyến thứ nhất đi qua $A(1;5)$ và không tiếp tuyến nào đi qua $B(1;-7)$.\n\nKết luận: a) đúng, b) đúng, c) đúng, d) sai.",
       "source_blocks": [
         {
           "id": "/page/2/ListGroup/2",
