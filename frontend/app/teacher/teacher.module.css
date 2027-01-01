@@ -354,7 +354,9 @@
 .sheetEditor .dialog::backdrop { background: #f4f4f4; }
 @media print {
 	/* Saved as PDF, the covered editor would keep its answers as selectable text. */
-	.sheetEditor:has(> .dialog) > :not(.dialog) { display: none; }
+	.sheetEditor:has(> .dialog) > :not(.dialog), .toast, .sheetEditor .dialog :is(button, label) { display: none; }
+	/* Let a long worksheet run over several pages instead of printing the scrolled part. */
+	.sheetEditor .dialog { position: absolute; inset: 0 0 auto; width: auto; max-width: none; max-height: none; overflow: visible; border: 0; box-shadow: none; }
 }
 .dialogHead {
 	position: sticky;
