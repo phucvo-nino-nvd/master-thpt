@@ -60,6 +60,20 @@ export const UserIcon = (p: IconProps) => (
 	</svg>
 );
 
+export const UsersIcon = (p: IconProps) => (
+	<svg {...line(p)}>
+		<circle cx="9" cy="8" r="4" />
+		<path d="M2 21v-2c0-6 14-6 14 0v2M16 4q6 3 0 7m2 4q4 1 4 6" />
+	</svg>
+);
+
+export const SchoolIcon = (p: IconProps) => (
+	<svg {...line(p)}>
+		<path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 4V2m-9 9 9-7 9 7" />
+		<circle cx="12" cy="10" r="1.5" />
+	</svg>
+);
+
 export const GearIcon = (p: IconProps) => (
 	<svg {...line(p)}>
 		<circle cx="12" cy="12" r="3" />

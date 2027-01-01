@@ -2,12 +2,14 @@
 
 import { useClerk } from '@clerk/clerk-react';
 import Link from 'next/link';
-import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { ChevronUpIcon, LogoutIcon } from '@/components/icons';
-import { MOCK_ACCOUNT } from '@/shared/api/client';
+import { useLoad } from '@/lib/api';
+import { createClass, getTeacherClasses, MOCK_ACCOUNT, removeMember, renewInvite, type ClassMember, type TeacherClass } from '@/shared/api/client';
+import { getApiErrorMessage } from '@/shared/api/error-message';
 import { Assignments, type Selection } from './assignments';
-import { classroom, type Student } from './sample';
+import { classroom, fold, type Student } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import s from './teacher.module.css';
 
@@ -94,15 +96,124 @@ function Shortlist({ students, onOpen, rows }: {
 	);
 }
 
-function Students({ view, onOpen, onFilter }: {
+type ClassAction = 'create' | 'invite' | ClassMember;
+
+function ClassDialog({ action, room, onSave, onClose }: {
+	action: ClassAction; room?: TeacherClass; onSave: (updated: TeacherClass) => void; onClose: () => void;
+}) {
+	const { name: teacher } = useAccount();
+	const [confirm, setConfirm] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState('');
+	const [notice, setNotice] = useState('');
+	const member = typeof action === 'object' ? action : null;
+	const title = action === 'create' ? 'Tạo lớp mới' : member ? (confirm ? 'Xóa học sinh khỏi lớp?' : 'Hồ sơ học sinh')
+		: confirm ? 'Tạo lại mã lớp?' : `Mời học sinh vào lớp ${room?.name}`;
+	const link = room ? `${window.location.origin}/classes?code=${room.invite_code}` : '';
+
+	async function submit(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (busy || (action !== 'create' && !confirm)) return;
+		const data = new FormData(event.currentTarget);
+		setBusy(true);
+		setError('');
+		try {
+			if (action === 'create') {
+				const name = String(data.get('name')).trim().replace(/^lớp\s+/i, '');
+				const display = String(data.get('teacher') ?? teacher).trim().slice(0, 100);
+				if (!name || !display) throw new Error('Vui lòng điền đủ thông tin lớp.');
+				onSave(await createClass(name, Number(data.get('grade')), display));
+			} else if (room && member) {
+				await removeMember(room.id, member.id);
+				onSave({ ...room, students: room.students.filter(student => student.id !== member.id) });
+			} else if (room) {
+				onSave({ ...room, ...await renewInvite(room.id) });
+				setConfirm(false);
+				setNotice('Đã tạo mã lớp và liên kết mới.');
+			}
+		} catch (err) {
+			setError(getApiErrorMessage(err, 'Chưa cập nhật được lớp. Bạn thử lại nhé.'));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function copy(value: string) {
+		try {
+			await navigator.clipboard.writeText(value);
+			setNotice(value === link ? 'Đã sao chép liên kết mời.' : 'Đã sao chép mã lớp.');
+		} catch {
+			setNotice('Hãy chọn và sao chép thủ công mã lớp hoặc liên kết.');
+		}
+	}
+
+	return (
+		<Dialog title={title} onClose={() => { if (!busy) onClose(); }}>
+			<form className={`${s.stack} ${s.classForm}`} onSubmit={submit}>
+				{action === 'create' ? <>
+					<label className={s.formLabel}>Tên lớp<input name="name" placeholder="Ví dụ 12A3" maxLength={40} autoFocus required /></label>
+					<label className={s.formLabel}>Khối<select name="grade" defaultValue={12}>
+						{[10, 11, 12].map(grade => <option key={grade} value={grade}>Khối {grade}</option>)}
+					</select></label>
+					{teacher === 'bạn' && <label className={s.formLabel}>Tên giáo viên<input name="teacher" maxLength={100} required /></label>}
+					<p>Sau khi tạo lớp, bạn sẽ nhận được mã lớp và liên kết để mời học sinh.</p>
+				</> : member ? <>
+					<div className={s.flex}><Face name={member.name} large /><div><h3>{member.name}</h3><small>Lớp {room?.name}</small></div></div>
+					{confirm ? <p>Học sinh sẽ rời danh sách lớp. Lịch sử làm bài của em vẫn được giữ lại.</p> :
+						<button className={`${s.link} ${s.danger}`} type="button" onClick={() => setConfirm(true)}><Icon name="bin" /> Xóa khỏi lớp</button>}
+				</> : confirm ? (
+					<p>Mã <b>{room?.invite_code}</b> và liên kết mời hiện tại sẽ hết hiệu lực. Các học sinh đã tham gia vẫn ở trong lớp.</p>
+				) : room && <>
+					<p>Gửi mã lớp hoặc liên kết mời cho học sinh. Các em có thể tự tham gia sau khi đăng nhập.</p>
+					<div className={`${s.between} ${s.inviteCode}`}>
+						<div>Mã lớp<strong>{room.invite_code}</strong></div>
+						<button className={s.btn} type="button" onClick={() => copy(room.invite_code)}><Icon name="copy" /> Sao chép</button>
+					</div>
+					<div className={s.formLabel}>Liên kết mời
+						<div className={s.flex}>
+							<input aria-label="Liên kết mời" readOnly value={link} onFocus={e => e.target.select()} />
+							<button type="button" aria-label="Sao chép liên kết mời" className={s.iconbtn} onClick={() => copy(link)}><Icon name="copy" /></button>
+						</div>
+					</div>
+					<button className={s.link} type="button" onClick={() => { setConfirm(true); setNotice(''); }}><Icon name="refresh" /> Tạo lại mã lớp</button>
+				</>}
+				{notice && <small role="status">{notice}</small>}
+				{error && <span role="alert" className={s.err}>{error}</span>}
+				{(action === 'create' || confirm) && <div className={s.editActions}>
+					<button type="button" disabled={busy} className={s.btn} onClick={() => { setError(''); if (confirm) setConfirm(false); else onClose(); }}>Hủy</button>
+					<button type="submit" disabled={busy} className={`${s.btn} ${member ? s.deleteMember : s.primary}`}>
+						{busy ? 'Đang lưu…' : member ? 'Xóa khỏi lớp' : confirm ? 'Tạo mã mới' : 'Tạo lớp'}
+					</button>
+				</div>}
+			</form>
+		</Dialog>
+	);
+}
+
+function ClassEmpty({ first, onClick }: { first: boolean; onClick: () => void }) {
+	return <section className={s.classEmpty}>
+		<svg width="162" height="106" viewBox="0 0 162 106" fill="none" aria-hidden="true">
+			<ellipse cx="81" cy="94" rx="69" ry="7" fill="#edf3f9" />
+			<g transform="rotate(-10 59 50)"><rect x="16" y="21" width="79" height="64" rx="8" fill="#e9f4ff" stroke="#c2ddf7" strokeWidth="1.5" /><path d="M26 37h51m-51 13h41m-41 10h33" stroke="#b2d7fc" strokeWidth="5" strokeLinecap="round" /></g>
+			<g transform="rotate(6 85 52)"><rect x="48" y="17" width="83" height="71" rx="9" fill="#fff" stroke="#9ecaf3" strokeWidth="1.5" /><circle cx="89" cy="42" r="12" fill="#83bbf4" /><path d="M67 72a22 16 0 0 1 44 0" fill="#83bbf4" /></g>
+			<circle cx="125" cy="74" r="18" fill="#0788ef" stroke="white" strokeWidth="3" /><path d="M125 67v14m-7-7h14" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /><path d="M137 7v11m-5.5-5.5h11M32 8v8m-4-4h8" stroke="#7ab9f4" strokeWidth="2" strokeLinecap="round" />
+		</svg>
+		<h2>{first ? 'Tạo lớp học đầu tiên' : 'Lớp chưa có học sinh'}</h2>
+		<p>{first ? 'Tạo lớp để mời học sinh và quản lý danh sách lớp.' : 'Chia sẻ mã lớp hoặc liên kết mời để học sinh tham gia lớp của bạn.'}</p>
+		<button className={`${s.btn} ${s.primary}`} onClick={onClick}><Icon name={first ? 'plus' : 'invite'} />{first ? 'Tạo lớp mới' : 'Mời học sinh'}</button>
+	</section>;
+}
+
+function Students({ view, onOpen, onFilter, room, onManage }: {
 	view: Exclude<View, 'home' | 'assign'>; onOpen: (student: Student) => void; onFilter: (filter: keyof typeof filters) => void;
+	room?: TeacherClass; onManage: (action: ClassAction) => void;
 }) {
 	const filter = view === 'score' ? 'all' : view;
 	const [query, setQuery] = useState('');
 	const [index, setPage] = useState(0);
-	const list = findStudents(query).filter(student =>
-		filter === 'all' || filter === student.flag || (filter === 'submitted' && student.score !== null));
-	if (view === 'score') list.sort((a, b) => (a.score ?? 11) - (b.score ?? 11));
+	const results = findStudents(query).filter(student => filter === 'all' || filter === student.flag || (filter === 'submitted' && student.score !== null));
+	if (view === 'score') results.sort((a, b) => (a.score ?? 11) - (b.score ?? 11));
+	const list = room ? room.students.filter(student => fold(student.name).includes(fold(query.trim()))) : results;
 	const size = 6;
 	const pages = Math.max(1, Math.ceil(list.length / size));
 	const page = Math.min(index, pages - 1);
@@ -113,20 +224,22 @@ function Students({ view, onOpen, onFilter }: {
 		<main className={s.page}>
 			<section className={s.tableCard}>
 				<div className={s.panelhead}>
-					<div className={s.flex}><h1>Học sinh{className && ` lớp ${className}`}</h1><span className={s.tag}>{list.length}</span></div>
+					<div className={s.flex}><h1>Học sinh lớp {room?.name ?? className}</h1><span className={s.tag}>{room?.students.length ?? list.length}</span></div>
+					{room && !!room.students.length && <button className={`${s.btn} ${s.primary}`} onClick={() => onManage('invite')}><Icon name="invite" />Mời học sinh</button>}
+				</div>
+				{room && !room.students.length ? <ClassEmpty first={false} onClick={() => onManage('invite')} /> : <>
 					<div className={`${s.flex} ${s.inputs}`}>
 						<label className={s.search}>
 							<Icon name="search" />
 							<input type="search" placeholder="Tìm học sinh" aria-label="Tìm học sinh" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} />
 						</label>
-						<div className={s.select}>
+						{!room && <div className={s.select}>
 							<select value={filter} aria-label="Lọc học sinh" onChange={e => { onFilter(e.target.value as keyof typeof filters); setPage(0); }}>
 								{Object.entries(filters).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
 							</select>
 							<Icon name="down" />
-						</div>
+						</div>}
 					</div>
-				</div>
 				<div className={`${s.scroll} ${s.studentTable}`}>
 					<table aria-label="Kết quả từng học sinh">
 						<thead><tr>
@@ -134,7 +247,7 @@ function Students({ view, onOpen, onFilter }: {
 							<th className={s.optional}>Cần ôn nhất</th><th className={s.narrowHide}>Trạng thái</th><th aria-label="Chi tiết" />
 						</tr></thead>
 						<tbody>
-							{shown.map(student => (
+							{shown.map(student => 'score' in student ? (
 								<tr key={student.id}>
 									<td><button className={s.rowname} onClick={() => onOpen(student)}><Face name={student.name} />{student.name}</button></td>
 									<td className={s.num}>{fmt(student.score)}</td>
@@ -143,8 +256,15 @@ function Students({ view, onOpen, onFilter }: {
 									<td className={s.narrowHide}><span className={s.tag}>{filters[student.flag]}</span></td>
 									<td><button className={s.fwd} onClick={() => onOpen(student)} aria-label={`Chi tiết ${student.name}`}><Icon name="right" /></button></td>
 								</tr>
+							) : (
+								<tr key={student.id}>
+									<td><button className={s.rowname} onClick={() => onManage(student)}><Face name={student.name} />{student.name}</button></td>
+									<td>—</td><td>—</td><td className={s.optional}>—</td>
+									<td className={s.narrowHide}><span className={s.tag}>Đã tham gia</span></td>
+									<td><button className={s.fwd} onClick={() => onManage(student)} aria-label={`Quản lý ${student.name}`}><Icon name="more" /></button></td>
+								</tr>
 							))}
-							{!shown.length && <tr><td className={s.empty} colSpan={6}>{roster.length ? 'Không tìm thấy học sinh phù hợp.' : 'Chưa có học sinh.'}</td></tr>}
+							{!shown.length && <tr><td className={s.empty} colSpan={6}>Không tìm thấy học sinh phù hợp.</td></tr>}
 						</tbody>
 					</table>
 				</div>
@@ -156,6 +276,7 @@ function Students({ view, onOpen, onFilter }: {
 						<button disabled={page + 1 >= pages} className={s.iconbtn} onClick={() => setPage(page + 1)} aria-label="Trang sau"><Icon name="right" /></button>
 					</div>
 				</div>
+				</>}
 			</section>
 		</main>
 	);
@@ -164,13 +285,67 @@ function Students({ view, onOpen, onFilter }: {
 export default function TeacherPage() {
 	const { signOut } = useClerk();
 	const { name: teacher } = useAccount();
-	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: 'home' });
+	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: latest ? 'home' : 'all' });
 	const { view } = page;
+	const [version, setVersion] = useState(0);
+	const { data: classes, setData: setClasses, loading, error } = useLoad(getTeacherClasses, [], [version]);
+	const [classId, setClassId] = useState('');
+	const room = classes.find(c => c.id === classId) ?? classes[0];
+	const [action, setAction] = useState<ClassAction | null>(null);
 	const [unsaved, setUnsaved] = useState(false);
 	const [weeks, setWeeks] = useState(6);
 	const [mastery, setMastery] = useState(false);
 	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | null>(null);
 	const period = weekly.slice(-weeks);
+
+	useEffect(() => {
+		if (action || view === 'assign') return;
+		const reload = () => setVersion(v => v + 1);
+		window.addEventListener('focus', reload);
+		return () => window.removeEventListener('focus', reload);
+	}, [action, view]);
+
+	function selectClass(id: string) {
+		setClassId(id);
+		setPage({ view: 'all' });
+		setDialog(null);
+	}
+
+	function saveClass(updated: TeacherClass) {
+		if (action === 'create') {
+			setClasses([updated, ...classes]);
+			selectClass(updated.id);
+			setAction('invite');
+		} else {
+			setClasses(classes.map(c => c.id === updated.id ? updated : c));
+			if (action !== 'invite') setAction(null);
+		}
+	}
+
+	const picker = (
+		<div className={`${s.flex} ${s.classPicker}`}>
+			{room && <details key={room.id}
+				onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
+				onKeyDown={e => {
+					if (e.key === 'Escape') {
+						e.currentTarget.open = false;
+						e.currentTarget.querySelector('summary')?.focus();
+					}
+				}}>
+				<summary className={s.flex}><Icon name="school" /><span>Lớp {room.name}</span><Icon name="chevrons" /></summary>
+				<div className={s.classMenu} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); }}>
+					<small>Lớp của bạn</small>
+					{classes.map(c => <button key={c.id} className={s.flex} aria-pressed={room.id === c.id}
+						disabled={unsaved} onClick={() => selectClass(c.id)}>
+						{room.id === c.id && <Icon name="check" />}<span>{c.name}</span><small>{c.students.length} học sinh</small>
+					</button>)}
+					<button className={s.flex} disabled={unsaved} onClick={() => setAction('create')}><Icon name="plus" /> Tạo lớp mới</button>
+				</div>
+			</details>}
+			<button title="Tạo lớp mới" aria-label="Tạo lớp mới" className={room ? s.iconbtn : s.btn}
+				disabled={unsaved || loading} onClick={() => setAction('create')}><Icon name="plus" />{!room && 'Tạo lớp mới'}</button>
+		</div>
+	);
 
 	function open(title: string, body: ReactNode) {
 		setDialog({ title, body });
@@ -291,6 +466,7 @@ export default function TeacherPage() {
 			</div>);
 		}
 		if (unsaved && !window.confirm('Rời trình soạn đề và bỏ thay đổi chưa lưu?')) return;
+		if (action === 'all') setVersion(v => v + 1);
 		setDialog(null);
 		setPage({ view: action, selection });
 		window.scrollTo(0, 0);
@@ -299,11 +475,11 @@ export default function TeacherPage() {
 	function menu(title: string, items: typeof nav | typeof watch) {
 		return (
 			<nav className={s.navlist} aria-label={title}>
-				<div className={s.navtitle}>{title}</div>
+				{items === nav && !className ? picker : <div className={s.navtitle}>{title}</div>}
 				{items.map(([icon, label, action]) => {
 					const active = view === action || (action === 'all' && ['score', 'submitted', 'good'].includes(view));
 					return <button key={action} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
-						disabled={!latest && (action === 'topics' || action === 'errors')}
+						disabled={!latest && (action === 'topics' || action === 'errors' || action === 'absent' || action === 'care')}
 						className={`${s.navbtn} ${active ? s.active : ''}`} onClick={() => navigate(action)}>
 						<Icon name={icon} /><span>{label}</span>
 					</button>;
@@ -316,6 +492,7 @@ export default function TeacherPage() {
 		<div className={s.root}>
 			<header className={`${s.between} ${s.tools}`}>
 				<div className={s.flex}><img src="/favicon.svg" width="27" height="27" alt="" /><strong>MASTER THPT</strong>{className && <span className={s.tag}>Lớp mẫu</span>}</div>
+				{!className && picker}
 			</header>
 			<div className={s.frame}>
 				<div className={s.shell}>
@@ -343,12 +520,20 @@ export default function TeacherPage() {
 							</div>
 						</details>
 					</aside>
-					{view === 'home' && !latest && (
+					{view !== 'assign' && !latest && !room && (
+						<main className={s.page}>
+							{loading ? <p role="status">Đang tải lớp học…</p> : error ?
+								<div className={s.stack}><p role="alert">{error}</p><button className={s.btn} onClick={() => setVersion(v => v + 1)}>Thử lại</button></div> :
+								<ClassEmpty first onClick={() => setAction('create')} />}
+						</main>
+					)}
+					{view === 'home' && !latest && room && (
 						<main className={s.page}>
 							<div className={s.heading}>
-								<div><h1>Tổng quan</h1><p className={s.subtitle}>Chưa có dữ liệu lớp học. Bạn vẫn có thể soạn đề hoặc tải đề lên.</p></div>
-								<button className={`${s.btn} ${s.primary}`} onClick={() => navigate('assign')}>Chuẩn bị đề <Icon name="arrow" /></button>
+								<div><h1>Tổng quan lớp {room.name}</h1><p className={s.subtitle}>Toán {room.grade} · {room.students.length} học sinh</p></div>
+								<button className={`${s.btn} ${s.primary}`} onClick={() => setAction('invite')}><Icon name="invite" />Mời học sinh</button>
 							</div>
+							<button className={s.link} onClick={() => navigate('all')}>Danh sách học sinh <Icon name="arrow" /></button>
 						</main>
 					)}
 					{view === 'home' && latest && (
@@ -390,10 +575,13 @@ export default function TeacherPage() {
 							</div>
 						</main>
 					)}
-					{view !== 'home' && view !== 'assign' && <Students view={view} onFilter={view => setPage({ view })} onOpen={profile} />}
-					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} />
+					{view !== 'home' && view !== 'assign' && (room || latest) &&
+						<Students key={room?.id} view={view} onFilter={view => setPage({ view })} onOpen={profile} room={room} onManage={setAction} />}
+					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} roomName={room?.name} />
 				</div>
 			</div>
+			{action && <ClassDialog key={typeof action === 'string' ? action : action.id} action={action} room={room} onSave={saveClass}
+				onClose={() => { if (action === 'invite') setVersion(v => v + 1); setAction(null); }} />}
 			{dialog && <Dialog key={dialog.title} title={dialog.title} onClose={() => setDialog(null)}>{dialog.body}</Dialog>}
 		</div>
 	);

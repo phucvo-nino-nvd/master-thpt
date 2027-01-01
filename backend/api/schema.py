@@ -68,6 +68,24 @@ class PracticeUpdate(BaseModel):
     authoring: bool
 
 
+class ClassRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=40)
+    grade: Literal[10, 11, 12]
+    teacher_name: str = Field(min_length=1, max_length=100)
+
+
+class ClassInvite(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    code: str = Field(pattern="^[a-zA-Z0-9]{6}$")
+
+
+class ClassJoin(ClassInvite):
+    student_name: str = Field(min_length=1, max_length=100)
+
+
 class AccountSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 

@@ -95,6 +95,116 @@ def test_existing_student_history_keeps_student_role(client):
     assert http.get("/api/me").json()["role"] == "student"
 
 
+def test_class_invite_rotation_membership_and_owner_permissions(client):
+    http, creds = client
+    path = "/api/classes"
+    body = {"name": " 12A1 ", "grade": 12, "teacher_name": "Tên dự phòng"}
+    account.save_account("user-a", AccountUpdate(role="teacher", name="Thầy An"))
+    classroom = http.post(path, json=body).json()
+    room = f"{path}/{classroom['id']}"
+    code = classroom["invite_code"]
+    preview = {key: classroom[key] for key in ("id", "name", "grade", "teacher_name")}
+    assert preview["name"] == "12A1" and preview["teacher_name"] == "Thầy An"
+    assert classroom["students"] == [] and len(code) == 6
+    assert http.post(path, json={**body, "name": "12a1"}).status_code == 409
+    assert http.post(path, json={**body, "name": "  "}).status_code == 422
+    assert http.post(path, json={**body, "grade": 9}).status_code == 422
+    assert http.post(path + "/preview", json={"code": code}).status_code == 403
+    join = {"code": code.lower(), "student_name": "Minh Anh"}
+    assert http.post(path + "/join", json=join).status_code == 403
+
+    creds.decoded = {"sub": "student"}
+    assert http.post(path, json=body).status_code == 403
+    assert http.get(path).json() == []
+    assert http.post(path + "/preview", json={"code": code}).json() == {**preview, "joined": False}
+    assert http.get(path).json() == []
+    assert http.post(room + "/invite").status_code == 403
+    assert http.post(path + "/join", json={**join, "student_id": "another"}).status_code == 422
+    assert http.post(path + "/join", json=join).json() == preview
+    assert http.post(path + "/join", json=join).json() == preview
+    assert http.post(path + "/preview", json={"code": code}).json() == {**preview, "joined": True}
+    assert http.get(path).json() == [preview]
+    assert http.patch("/api/me", json={"role": "teacher"}).status_code == 409
+
+    creds.decoded = {"sub": "user-a"}
+    [member] = http.get(path).json()[0]["students"]
+    assert member == {"id": member["id"], "name": "Minh Anh"} and member["id"] != "student"
+    remove = f"{room}/members/{member['id']}"
+    creds.decoded = {"sub": "user-b"}
+    account.save_account("user-b", AccountUpdate(role="teacher"))
+    assert http.get(path).json() == []
+    assert http.post(room + "/invite").status_code == 404
+    assert http.delete(remove).status_code == 404
+    assert http.post(path, json=body).json()["teacher_name"] == body["teacher_name"]
+
+    creds.decoded = {"sub": "user-a"}
+    new_code = http.post(room + "/invite").json()["invite_code"]
+    assert new_code != code
+    assert http.get(path).json() == [{**classroom, "invite_code": new_code, "students": [member]}]
+    creds.decoded = {"sub": "student"}
+    assert http.get(path).json() == [preview]
+    assert http.delete(remove).status_code == 403
+    assert http.delete(room + "/members/me").status_code == 204
+    assert http.get(path).json() == []
+    assert http.post(path + "/preview", json={"code": code}).status_code == 404
+    assert http.post(path + "/join", json=join).status_code == 404
+    account.save_account("student", AccountUpdate(name="Mai"))
+    assert http.post(path + "/join", json={**join, "code": new_code}).json() == preview
+    creds.decoded = {"sub": "user-a"}
+    [member] = http.get(path).json()[0]["students"]
+    assert member["name"] == "Mai"
+    assert http.delete(f"{room}/members/{member['id']}").status_code == 204
+    assert http.get(path).json()[0]["students"] == []
+    creds.decoded = {}
+    assert http.get(path).status_code == 401
+
+
+def test_one_teacher_manages_multiple_classes_independently(client):
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    path = "/api/classes"
+    first, second = [
+        http.post(path, json={"name": name, "grade": 12, "teacher_name": "An"}).json()
+        for name in ("12A1", "12A2")
+    ]
+    assert first["invite_code"] != second["invite_code"]
+    for student, room in [("Mai", first), ("Minh", first), ("Minh", second)]:
+        creds.decoded = {"sub": student}
+        assert http.post(path + "/join", json={"code": room["invite_code"], "student_name": student}).status_code == 200
+    creds.decoded = {"sub": "user-a"}
+    rooms = {c["name"]: c for c in http.get(path).json()}
+    assert {s["name"] for s in rooms["12A1"]["students"]} == {"Mai", "Minh"}
+    minh = rooms["12A2"]["students"][0]["id"]
+    assert http.delete(f"{path}/{first['id']}/members/{minh}").status_code == 404
+    assert http.delete(f"{path}/{second['id']}/members/{minh}").status_code == 204
+    assert http.post(f"{path}/{first['id']}/invite").status_code == 200
+    after = {c["name"]: c for c in http.get(path).json()}
+    assert after["12A1"]["students"] == rooms["12A1"]["students"]
+    assert after["12A2"] == second
+
+
+def test_classes_follow_profile_deletion_without_touching_other_users(client):
+    from history.main import delete_user_history
+
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    codes = [
+        http.post("/api/classes", json={"name": name, "grade": 12, "teacher_name": "An"}).json()["invite_code"]
+        for name in ("12A1", "12A2")
+    ]
+    for student in ("first", "second"):
+        creds.decoded = {"sub": student}
+        for code in codes:
+            assert http.post("/api/classes/join", json={"code": code, "student_name": student}).status_code == 200
+        assert len(http.get("/api/classes").json()) == 2
+    delete_user_history("first")
+    creds.decoded = {"sub": "user-a"}
+    assert [[s["name"] for s in c["students"]] for c in http.get("/api/classes").json()] == [["second"], ["second"]]
+    delete_user_history("user-a")
+    creds.decoded = {"sub": "second"}
+    assert http.get("/api/classes").json() == []
+
+
 def test_ingest_approve_keeps_url_flow_and_guards_uploads(client, monkeypatch):
     from api import router
 

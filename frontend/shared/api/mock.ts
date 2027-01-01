@@ -15,6 +15,7 @@ import type {
 	PracticeStatus,
 	QuestStation,
 	SubmitExamBody,
+	TeacherClass,
 } from './client';
 
 const PASS_RATIO = 0.6;
@@ -24,6 +25,7 @@ const XP_PER_CUP = 10;
 const XP_PER_EXAM = 20;
 
 const db = structuredClone(ACCOUNT);
+const classes: TeacherClass[] = [];
 
 const ingest: IngestState = {
 	manual: true,
@@ -240,6 +242,31 @@ function route(method: string, path: string[], params: Record<string, string>, b
 	const [resource, id] = path;
 
 	switch (`${method} ${resource}${id ? '/:id' : ''}`) {
+		case 'get classes':
+			return window.location.pathname === '/teacher' ? classes : classes.filter(c => c.students.length);
+		case 'post classes': {
+			if (classes.some(c => c.grade === body.grade && c.name.toLowerCase() === body.name.toLowerCase())) {
+				throw new MockError(409, 'Tên lớp này đã có trong khối. Vui lòng chọn tên khác.');
+			}
+			const room = { ...body, id: crypto.randomUUID(), invite_code: crypto.randomUUID().slice(0, 6).toUpperCase(), students: [] };
+			classes.unshift(room);
+			return room;
+		}
+		case 'post classes/:id':
+		case 'delete classes/:id': {
+			const room = classes.find(c => c.id === id || c.invite_code === body?.code);
+			if (!room) throw new MockError(404, 'Không tìm thấy lớp.');
+			if (method === 'delete') {
+				room.students = room.students.filter(student => student.id !== path[3]);
+				return;
+			}
+			if (path[2] === 'invite') {
+				room.invite_code = crypto.randomUUID().slice(0, 6).toUpperCase();
+				return { invite_code: room.invite_code };
+			}
+			if (id === 'join') room.students = [{ id: 'me', name: body.student_name }];
+			return { ...room, joined: !!room.students.length };
+		}
 		case 'get ingest':
 			return ingest;
 		case 'post ingest/:id':
