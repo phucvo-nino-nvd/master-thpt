@@ -24,6 +24,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import main
 import os
 import re
@@ -323,17 +324,20 @@ def release_submission(user_id: str) -> None:
 
 
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
-    pool = ThreadPoolExecutor(max_workers=1)
+    pool = None
     try:
+        pool = ThreadPoolExecutor(max_workers=1)
         state = pool.submit(grade, submissions, user_id=user_id, mode=request.mode).result(timeout=300)
         result = recorded(request, submissions, state, user_id)
         graded[user_id] = GradingStatus(result=result)
     except Exception:
         graded[user_id] = GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
-        raise
+        logging.exception("Exam grading failed")
+        return
     finally:
-        pool.shutdown(wait=False)
         release_submission(user_id)
+        if pool is not None:
+            pool.shutdown(wait=False)
 
     if request.mode == "exam" and not request.guest and state.get("concept"):
         stock_practice(state["concept"], user_id, history_id=result.history_id, knowledge_id=state["knowledge_id"])
@@ -982,7 +986,7 @@ def post_practice_check(
     except IntegrityError:
         raise HTTPException(status_code=404, detail="Không tìm thấy lượt làm bài.")
     finally:
-        main.grading.pop(user_id, None)
+        release_submission(user_id)
 
     return evaluation
 

@@ -3,12 +3,14 @@ from __future__ import annotations
 from functools import cache
 from pathlib import Path
 from secrets import token_bytes
+from threading import Lock
 
 import sqlite3
 
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT_DIR / "artifacts" / "history" / "history.db"
+init_lock = Lock()
 
 
 def get_connection() -> sqlite3.Connection:
@@ -23,7 +25,8 @@ def get_connection() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    with get_connection() as conn:
+    # Concurrent first connections can race while switching an existing database to WAL.
+    with init_lock, get_connection() as conn:
         queue = {row["name"] for row in conn.execute("PRAGMA table_info(crawl_queue)")}
         if queue and "user_id" not in queue:
             conn.execute("DROP TABLE crawl_queue")

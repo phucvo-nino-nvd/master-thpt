@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 from uuid import uuid4
 import sqlite3
 
@@ -191,6 +192,46 @@ def test_failed_record_rolls_back_partial_attempt(history_db):
     with pytest.raises(sqlite3.IntegrityError):
         history.start_history('exam', answers=[('1', 'A', verdict, .25), (None, 'A', verdict, .25)])
     assert not history.list_history()
+
+
+@pytest.mark.parametrize('failure', ['pool', 'verifier'])
+def test_failed_exam_releases_grading_and_accepts_the_same_attempt(history_db, monkeypatch, failure):
+    from api import router
+    from api.schema import Submission, SubmitRequest
+
+    student = SimpleNamespace(decoded={'sub': 'student'})
+    question = item('q').model_copy(update={'solution': ''})
+    answer = Submission(question_id='q', student_answer='C')
+    body = SubmitRequest(exam_id='quiz', attempt_id=uuid4(), answers=[answer])
+    verdict = Evaluation(score=.25, correct=True, feedback='Đã kiểm lại.')
+    monkeypatch.setattr(router, 'graded', {})
+    monkeypatch.setattr(router, 'find_item', lambda _: question)
+    monkeypatch.setattr(router.main, 'evaluate', Mock(return_value=verdict))
+    monkeypatch.setattr(router.main, 'verify', Mock(return_value=verdict))
+    monkeypatch.setattr(router.main, 'learner_agent', Mock(return_value={}))
+    monkeypatch.setattr(router.main, 'save_solution', Mock())
+
+    def submit():
+        background = BackgroundTasks()
+        assert router.post_exam_submit(body, background, student).exam_id == 'quiz'
+        task, = background.tasks
+        task.func(*task.args, **task.kwargs)
+        assert 'student' not in router.main.grading and 'student' not in router.submitting
+        return router.get_grading_status(student, body.attempt_id)
+
+    with monkeypatch.context() as down:
+        offline = Mock(side_effect=RuntimeError('offline'))
+        if failure == 'pool':
+            down.setattr(router, 'ThreadPoolExecutor', offline)
+        else:
+            down.setattr(router.main, 'verify', offline)
+        assert 'Nộp lại' in submit().error
+        offline.assert_called_once()
+        router.main.learner_agent.assert_not_called()
+        assert not history.list_history(user_id='student')
+    assert submit().result.per_question['q'] == verdict
+    assert len(history.list_history(user_id='student')) == 1
+    router.main.learner_agent.assert_called_once()
 
 
 def test_solution_opens_stream_before_model_and_emits_each_chunk(monkeypatch):
