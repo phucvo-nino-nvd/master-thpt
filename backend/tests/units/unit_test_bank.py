@@ -109,6 +109,14 @@ def test_minimum_triangle_area(tmp_path, monkeypatch):
     check_attempts(tmp_path, monkeypatch, item, {"D": 10, "B": 0})
 
 
+def test_power_quotient_matches_the_paper_and_solution():
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "c34f53ab-cd4c-50eb-9657-6b907637700d")
+    formula = r"\frac{a^{\frac{5}{2}} b^{\frac{1}{2}}}{a^{\frac{3}{2}} b^{-\frac{3}{2}}}"
+    assert formula in item.content and formula in item.solution
+    assert [o.content for o in item.options] == ["$a^{-1}b^2$.", "$ab^{-1}$.", "$ab^2$.", "$ab$."]
+    assert "= ab^2$" in item.solution
+
+
 if __name__ == "__main__":
     refined_path = (
         Path(sys.argv[1])
