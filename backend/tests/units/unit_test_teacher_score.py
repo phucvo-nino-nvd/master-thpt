@@ -29,7 +29,7 @@ def item(qid, kind='multiple_choice'):
 def history_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, 'DB_PATH', tmp_path / 'history.db')
     db.init_db()
-    monkeypatch.setattr(history, 'load_items', lambda: [])
+    monkeypatch.setattr(history, 'bank_rows', lambda: [])
 
 
 @pytest.mark.parametrize('count,expected', [(5, 6.0), (10, 3.0)])
@@ -58,7 +58,7 @@ def test_mixed_rubric_retains_partial_true_false_credit(history_db):
 
 def test_existing_history_uses_question_rubrics_without_overwriting_raw_scores(history_db, monkeypatch):
     bank = [item(str(i)) for i in range(5)]
-    monkeypatch.setattr(history, 'load_items', lambda: [q.model_dump() for q in bank])
+    monkeypatch.setattr(history, 'bank_rows', lambda: [q.model_dump() for q in bank])
     attempt = history.start_history('old', 'checkpoint')
     for i, q in enumerate(bank):
         history.save_answer(attempt.history_id, q.id, 'A', Evaluation(score=.25 if i < 3 else 0, correct=i < 3, feedback=''))
@@ -73,7 +73,7 @@ def test_saved_maximum_survives_question_bank_changes(history_db, monkeypatch):
     history.save_answer(attempt.history_id, 'q', 'A', Evaluation(score=.25, correct=True, feedback=''), max_score=.25)
     def unavailable():
         raise AssertionError('New attempts must not need the question bank to recover the rubric')
-    monkeypatch.setattr(history, 'load_items', unavailable)
+    monkeypatch.setattr(history, 'bank_rows', unavailable)
     assert history.get_history(attempt.history_id).total_score == 10
     assert history.list_history()[0].total_score == 10
 

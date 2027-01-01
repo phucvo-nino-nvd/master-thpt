@@ -125,20 +125,46 @@ def answer_table(text: str) -> bool:
     if "<t" not in text.lower() and "|" not in text:
         return False
 
-    cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", text, re.I | re.S)
-    for line in text.splitlines():
-        if line.strip().startswith("|"):
-            cells.extend(line.strip().strip("|").split("|"))
+    tables = r"<table\b[^>]*>[\s\S]*?</table>|(?:^[^|<\n]*\|.*\|.*(?:\n|$))+"
+    for table in re.finditer(tables, text, re.I | re.M):
+        if table[0].startswith("<"):
+            cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", table[0], re.I | re.S)
+        else:
+            cells = re.split(r"[|\n]", table[0])
+        values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\r\t*$.") for cell in cells]
+        letters = sum(value in ("A", "B", "C", "D") for value in values)
+        if not letters:
+            continue
 
-    values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\t*$") for cell in cells]
-    letters = sum(value in ("A", "B", "C", "D") for value in values)
-    return letters >= 8 and letters * 2 >= len(values) or (
-        letters > 0 and any(re.match(r"(?:mã\s*(?:đề\s*)?\d+|đáp án\b)", value, re.I) for value in values)
-    )
+        heading = text[:table.start()].rstrip().rpartition("\n")[2].strip(" *#")
+        if any(re.match(r"m[ãā]\s*(?:đề\s*)?:?\s*\d+|đáp án\b", value, re.I) for value in [heading, *values]):
+            return True
+        if any(re.fullmatch(r"câu\s*\d*", value, re.I) for value in values):
+            return True
+
+        # Some answer grids have just two rows: question numbers, then letters.
+        labels = [value for value in values if value.strip(":-") and value not in ("A", "B", "C", "D")]
+        if letters >= len(labels) >= 3 and all(re.fullmatch(r"\d{1,3}", label) for label in labels):
+            start = int(labels[0])
+            if all(int(label) == start + i for i, label in enumerate(labels)):
+                return True
+    return False
 
 
 def unbalanced_math(text: str) -> bool:
-    return len(re.findall(r"(?<!\\)(?:\\\\)*\$", text)) % 2 == 1
+    pairs = {"$": "$", "$$": "$$", r"\(": r"\)", r"\[": r"\]"}
+    closing = []
+    # Read escapes together so \$ stays literal and \\[2pt] stays a row break.
+    for token in re.findall(r"\\.|\$\$?", text):
+        if closing and token == closing[-1]:
+            closing.pop()
+        elif token == "$$" and closing and closing[-1] == "$":
+            continue  # Adjacent inline formulas, e.g. $x$$y$.
+        elif token in pairs:
+            closing.append(pairs[token])
+        elif token in pairs.values():
+            return True
+    return bool(closing)
 
 
 def question_issue(question: Question) -> str | None:
@@ -155,12 +181,13 @@ def question_issue(question: Question) -> str | None:
             if answer_table(text):
                 return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
             if unbalanced_math(text):
-                return f"có dấu $ không thành cặp{location}. Hãy kiểm tra lại công thức."
+                return f"có dấu phân cách công thức không thành cặp{location}. Hãy kiểm tra lại công thức."
 
     if question.type == "true_false":
         from roles.teacher.rubric import VERDICT_RE as part_verdict
 
         keyed = any(part.solution for part in question.parts)
+        solution = re.sub(r"[*_]", "", question.solution or "")
         for part in question.parts:
             if not part.content.strip():
                 return f"thiếu nội dung ý {part.label}."
@@ -169,9 +196,16 @@ def question_issue(question: Question) -> str | None:
             verdict = part_verdict.match(part.solution or "")
             if not verdict:
                 return f"thiếu đáp án ý {part.label}."
-            if part_verdict.match(part.solution[verdict.end():].lstrip(" .:*\n")):
-                return f"có nhiều đáp án cho ý {part.label}."
-            conclusions = re.findall(rf"\b{part.label}\)\s*(đúng|sai)\b", question.solution or "", re.I)
+            # The key table and the explanation can both start with the same verdict.
+            rest = part.solution[verdict.end():].lstrip(" .:*\n")
+            while repeated := part_verdict.match(rest):
+                if repeated[1].upper() != verdict[1].upper():
+                    return f"có nhiều đáp án cho ý {part.label}."
+                rest = rest[repeated.end():].lstrip(" .:*\n")
+            for label in re.findall(r"^\s*([a-d])\)\s*\**(?:đúng|sai)\b", rest, re.I | re.M):
+                if label.lower() != part.label:
+                    return f"có lời giải ý {part.label} chứa đáp án ý {label.lower()}."
+            conclusions = re.findall(rf"\b{part.label}\)\s*(đúng|sai)\b", solution, re.I)
             if any(word.upper() != verdict[1].upper() for word in conclusions):
                 return f"có đáp án ý {part.label} khác với lời giải."
 

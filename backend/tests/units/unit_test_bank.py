@@ -48,8 +48,15 @@ def test_bank_questions_have_complete_parts_and_balanced_delimiters():
         check(json.loads(path.read_text()))
 
 
+@pytest.mark.parametrize("text", [r"$$x", r"\(x", r"\[x", r"\[x\)", r"x\]", r"$x + $$y$$"])
+def test_import_rejects_unclosed_or_mismatched_math(text):
+    assert unbalanced_math(text)
+
+
 def test_import_reports_unpaired_math_including_solutions():
     assert not unbalanced_math(r"Giá \$5 và $x$.")
+    assert not unbalanced_math(r"\(a\) và \[b\], $$x^2$$, $x$$y$.")
+    assert not unbalanced_math(r"$$\begin{array}{cc} $x$ & $y$ \\[2pt] 1 & 2 \end{array}$$")
     assert unbalanced_math(r"x\\$")
     q = Question(number="1", type="short_answer", content="Tính $x$.", solution=r"$\frac{1}{2}")
     doc = Document(source_url="test", title="Test", questions=[q])
@@ -214,6 +221,23 @@ def test_bank_retains_variation_tables_without_answer_grids():
     assert minimum.content.count("<td>") == 3 * 8
 
 
+def test_answer_tables_need_context_in_the_same_table():
+    from knowledge.bank.main import answer_table
+
+    grades = "<table><tr>" + "".join(f"<td>{grade}</td>" for grade in "ABBCDABDAADA") + "</tr></table>"
+    blood = "| A | B | AB | O | A | B |\n|---|---|---|---|---|---|\n| A | B | B | A | AB | O |"
+    assert not answer_table("Tính tần suất loại A.\n" + grades)
+    assert not answer_table("Thống kê nhóm máu\n" + blood)
+    assert not answer_table("|Học sinh|1|2|3|4|\n|Xếp loại|A|B|B|A|")
+    assert not answer_table("<table><tr><th>Mã 123</th></tr></table>\n" + grades)
+    assert not answer_table("|Câu|1|2|3|\n\n" + blood)
+    assert answer_table("**ĐÁP ÁN**\n<table><tr><td>1</td><td>2</td></tr><tr><td>A</td><td>C</td></tr></table>")
+    grid = "| Câu | 1 | 2 | 3 | 4 |\n|---|---|---|---|---|\n| 834 | C | D | B | A |"
+    assert answer_table("ĐÁP ÁN MÃ ĐỀ 834\n" + grid)
+    assert answer_table(grid.strip("|").replace("|\n|", "\n"))
+    assert answer_table(grades + "\n" + grid)
+
+
 def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
     items = [item for item in load_bank(BANK_PATH) if item.type == "true_false"]
     assert len(items) == 34
@@ -227,10 +251,22 @@ def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
         assert item.solution.endswith(conclusion + "."), item.id
 
 
+def test_key_can_be_repeated_before_the_explanation():
+    from knowledge.bank.main import question_issue
+
+    parts = [QuestionPart(label=c, content=c, solution="ĐÚNG.\n\nĐúng: theo định nghĩa.") for c in "abcd"]
+    parts[1].solution = "SAI.\n\n**Sai**: thiếu điều kiện."
+    question = Question(number="1", type="true_false", content="Xét các ý.", parts=parts)
+    assert question_issue(question) is None
+    assert answer_of(question) == [True, False, True, True]
+
+
 @pytest.mark.parametrize("fault,reason", [
     ("empty", "thiếu nội dung ý c"),
     ("key", "thiếu đáp án ý c"),
     ("conflict", "có đáp án ý c khác với lời giải"),
+    ("markdown", "có đáp án ý c khác với lời giải"),
+    ("merged", "có lời giải ý c chứa đáp án ý d"),
     ("duplicate", "có nhiều đáp án cho ý c"),
 ])
 def test_statement_warning_names_the_line_and_label(fault, reason):
@@ -242,6 +278,10 @@ def test_statement_warning_names_the_line_and_label(fault, reason):
         parts[2].solution = None
     elif fault == "duplicate":
         parts[2].solution = "ĐÚNG. SAI."
+    elif fault == "markdown":
+        question.solution = "Kết luận: **c)** **sai**."
+    elif fault == "merged":
+        parts[2].solution = "ĐÚNG.\n\nd) Đúng: theo định nghĩa."
     else:
         question.solution = "Mệnh đề c) sai."
     control = Question(number="6", type="short_answer", content="Tính $1+1$.")

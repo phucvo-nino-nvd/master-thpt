@@ -44,7 +44,7 @@ from common.utils import normalized
 from history.db import feedback_key
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRequest
-from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
+from knowledge.bank.main import GENERATED_PREFIX, Item, bank_rows, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
 from .account import account_of, profile_of, save_account, settings_of
@@ -238,14 +238,14 @@ def reject_if_busy() -> None:
 def practice_set_of(
     knowledge_id: str,
     user_id: str | None = None,
-    question_ids: set[str] | None = None,
+    items: list[dict] | None = None,
 ) -> dict:
     node = node_map().get(knowledge_id)
 
     if node is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy đề thi.")
 
-    if question_ids is None:
+    if items is None:
         question_ids = set(
             pending_of(
                 [knowledge_id],
@@ -253,7 +253,7 @@ def practice_set_of(
             ).get(knowledge_id, [])
         )
 
-    items = items_of(question_ids)
+        items = items_of(question_ids)
 
     if not items:
         raise HTTPException(status_code=404, detail="Phần này chưa có câu luyện tập.")
@@ -444,23 +444,22 @@ def get_document(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id = credential_user_id(creds)
-    items = [item for item in load_items() if document_id_of(item["source_url"]) == document_id]
+    if history_id:
+        reviewed = get_history_detail(history_id, creds)
+        if reviewed.exam_id != document_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy lượt làm bài.")
 
-    if not items:
-        reviewed = (
-            get_history(history_id, user_id=user_id)
-            if history_id and user_id
-            else get_history(history_id) if history_id else None
-        )
-
-        if reviewed and document_id not in node_map():
+        ids = {answer.question_id for answer in reviewed.questions}
+        items = [item for item in bank_rows() if item["id"] in ids]
+        if not items or document_id_of(items[0]["source_url"]) != document_id:
+            if document_id in node_map():
+                return practice_set_of(document_id, user_id, items)
             name = next((item["name"] for stage in stages() for item in [*stage["stations"], stage] if item["id"] == document_id), document_id)
-            return exam_of(document_id, name, GRADE, PRACTICE_DURATION, items_of({answer.question_id for answer in reviewed.questions}))
-
-        return practice_set_of(
-            document_id, user_id,
-            {answer.question_id for answer in reviewed.questions} if reviewed else None,
-        )
+            return exam_of(document_id, name, GRADE, PRACTICE_DURATION, items)
+    else:
+        items = [item for item in load_items() if document_id_of(item["source_url"]) == document_id]
+        if not items:
+            return practice_set_of(document_id, user_id)
 
     return exam_of(
         document_id,

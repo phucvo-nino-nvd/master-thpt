@@ -13,7 +13,7 @@ import re
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
 from common.schema import Evaluation
-from knowledge.bank.main import Item, load_items
+from knowledge.bank.main import Item, bank_rows
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
 from roles.teacher.schema import ChatFeedback
 from .db import get_connection, init_db
@@ -54,7 +54,7 @@ def legacy_maximums(rows: list[Row]) -> dict[str, float]:
         return {}
     return {
         item["id"]: maximum_score(Item.model_validate(item))
-        for item in load_items()
+        for item in bank_rows()
         if item["id"] in ids and item.get("type") in MAX_POINTS
     }
 

@@ -54,8 +54,32 @@ def test_build_reports_even_partial_tagging(tmp_path, monkeypatch, capsys):
     assert report["outside"] == {ids[0]: "Ngoài phạm vi"}
     assert report["missing"] == [ids[2]]
     assert report["linked"] == 1
-    main.item_bank({"refined_paths": [path]})
-    assert json.loads(capsys.readouterr().out)["bank_coverage"] == report
+    monkeypatch.setattr(main, "tag_with_llm", lambda items: [["DAO_HAM"]])
+    result = main.item_bank({"refined_paths": [path]})
+    assert result == {"items": [], "tags": {ids[2]: ["DAO_HAM"]}}
+    assert json.loads(capsys.readouterr().out)["bank_coverage"]["missing"] == []
+    assert main.item_bank({"refined_paths": [path]}) == {"items": [], "tags": {}}
+
+
+def test_empty_learner_database_does_not_mask_tagger_failure(tmp_path, monkeypatch, capsys):
+    import main
+
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "bank.jsonl")
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "learner.db")
+    db.DB_PATH.touch()
+    doc = Document(source_url="test", title="Đề", questions=[
+        Question(type="short_answer", content="Tính $1+2$.", number="1")
+    ])
+    path = tmp_path / "refined.json"
+    path.write_text(doc.model_dump_json())
+
+    def offline(items):
+        raise RuntimeError("tagger offline")
+
+    monkeypatch.setattr(main, "tag_with_llm", offline)
+    with pytest.raises(RuntimeError, match="tagger offline"):
+        main.item_bank({"refined_paths": [path]})
+    assert json.loads(capsys.readouterr().out)["bank_coverage"]["missing"] == [bank.load_items()[0]["id"]]
 
 
 def test_title_only_questions_are_never_served_or_renumbered(tmp_path, monkeypatch):
