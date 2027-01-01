@@ -378,6 +378,8 @@ function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, o
 	const speaking = voice && !voice.error;
 	const readLabel = voice?.loading ? 'Hủy tạo giọng đọc' : speaking ? 'Dừng đọc' : 'Đọc to';
 	const disliked = feedback || (rating && rating !== 'up');
+	// The modal keeps its opener inert and needs it enabled to restore focus on close.
+	const canOpen = !disabled && (!saving || feedback) && !!id;
 	const previous = selected > 0 && !disabled;
 	const next = selected < replies.length - 1 && !disabled;
 
@@ -458,7 +460,7 @@ function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, o
 					</button>
 				)}
 				{rating !== 'up' && (
-					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={disabled || saving || !id} onClick={() => { setError(''); setFeedback(true); }}>
+					<button type="button" aria-label="Chưa hữu ích" aria-pressed={!!disliked} aria-haspopup="dialog" disabled={!canOpen} onClick={() => { setError(''); setFeedback(true); }}>
 						<ActionIcon name="thumb" className={s.inverted} />
 					</button>
 				)}
@@ -510,6 +512,7 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 	const modal = useRef<HTMLDialogElement>(null);
 	const [reasons, setReasons] = useState(initial?.reasons ?? []);
 	const [details, setDetails] = useState(initial?.details ?? '');
+	const empty = !reasons.length && !details.trim();
 
 	useLayoutEffect(() => {
 		const dialog = modal.current!;
@@ -525,7 +528,7 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); if (!saving) onClose(); }}
 			onClick={(event) => { if (!saving && event.target === event.currentTarget) onClose(); }}
 		>
-			<form onSubmit={(event) => { event.preventDefault(); onSave({ reasons, details: details.trim() }); }}>
+			<form onSubmit={(event) => { event.preventDefault(); if (!empty) onSave({ reasons, details: details.trim() }); }}>
 				<header>
 					<h3>Chia sẻ góp ý</h3>
 					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={onClose}>✕</button>
@@ -545,7 +548,7 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 				<p>{MOCK_ACCOUNT ? 'Góp ý chỉ được giữ trong lần xem bài này.' : 'Em đừng ghi tên, số điện thoại hay thông tin riêng tư vào góp ý nhé.'}</p>
 				{error && <div role="alert" className={s.error}>{error}</div>}
 				<footer>
-					<button type="submit" disabled={saving || (!reasons.length && !details.trim())}>
+					<button type="submit" disabled={saving} aria-disabled={empty}>
 						{saving ? 'Đang lưu…' : MOCK_ACCOUNT ? 'Lưu tạm' : editing ? 'Cập nhật' : 'Gửi góp ý'}
 					</button>
 					{editing && <button type="button" disabled={saving} onClick={() => {
