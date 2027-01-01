@@ -4,6 +4,34 @@
   "grade": 12,
   "questions": [
     {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Bảng biến thiên sau đây mô tả sự biến thiên của số lượng vi khuẩn (đơn vị: nghìn con) trong một môi trường nuôi cấy theo thời gian $t$ (giờ). Hàm số $N(t)$ xác định trên $[0; +\\infty)$.\n\n\\[\\begin{array}{c|ccccccc} t & 0 & & 2 & & 5 & & +\\infty \\\\ \\hline $N'(t)$ & & + & 0 & - & 0 & + & \\\\ \\hline $N(t)$ & 0 & \\nearrow & 10 & \\searrow & 4 & \\nearrow & +\\infty \\end{array}\\]\n\nTại thời điểm nào thì số lượng vi khuẩn đạt giá trị lớn nhất?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$t = 0$"
+        },
+        {
+          "label": "B",
+          "content": "$t = 2$"
+        },
+        {
+          "label": "C",
+          "content": "$t = 5$"
+        },
+        {
+          "label": "D",
+          "content": "Không tồn tại thời điểm như vậy."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Chọn D. Khi $t\\to+\\infty$ thì $N(t)\\to+\\infty$, nên $N$ không có giá trị lớn nhất trên $[0;+\\infty)$. Tại $t=2$, đạo hàm đổi dấu từ dương sang âm nên $N(2)=10$ chỉ là giá trị cực đại địa phương.",
+      "source_blocks": []
+    },
+    {
       "section": "II",
       "number": "1",
       "type": "true_false",

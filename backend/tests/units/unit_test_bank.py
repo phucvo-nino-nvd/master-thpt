@@ -129,6 +129,14 @@ def test_local_maximum_at_zero(tmp_path, monkeypatch):
     check_attempts(tmp_path, monkeypatch, item, {"SĐĐĐ": 10, "SSĐĐ": 5})
 
 
+def test_growth_has_no_global_maximum():
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "062830bb-d8e8-5c5e-9cc5-c57b6e55040e")
+    assert r"[0; +\infty)" in item.content
+    assert r"\nearrow & +\infty" in item.content
+    assert r"N(t)\to+\infty" in item.solution
+    assert "cực đại địa phương" in item.solution
+
+
 if __name__ == "__main__":
     refined_path = (
         Path(sys.argv[1])
