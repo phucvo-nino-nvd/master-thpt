@@ -395,11 +395,32 @@ def test_smartreader_preview_identifies_page_with_missing_figures(client, monkey
 
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
-    cells = [{"type": "Paragraph", "text": "PHẦN III\nCâu 1. Đếm số cạnh."}, {"type": "Figure"}, {"type": "Chart"}]
-    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [{"cells": cells}]}))
-    response = http.post("/api/ingest/approve?provider=smartreader", files={"file": ("test.pdf", b"%PDF-test")})
-    notice, = response.json()["warnings"]
-    assert "trang 1" in notice and "ảnh" in notice
+    cells = [{"type": "Figure"}, {"type": "Paragraph", "text": "PHẦN III\nCâu 1. Đếm số cạnh."}, {"type": "Chart"}]
+    pages = [{"cells": cells}, {"cells": [
+        {"type": "Figure"}, {"type": "Paragraph", "text": "Câu 2. Đọc biểu đồ."},
+        {"type": "Chart"}, {"type": "Paragraph", "text": "Câu 3. Tính tổng."},
+    ]}]
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": pages}))
+    files = {"file": ("test.pdf", b"%PDF-1.7\n/Type/Page\n/Type/Page\n")}
+    data = http.post("/api/ingest/approve?provider=smartreader", files=files).json()
+    first, second = data["warnings"]
+    assert "trang 1" in first and "ảnh" in first and "trang 2" in second
+    a, b, c = (q["content"] for q in data["questions"])
+    assert "hình ở trang 1" in a and "biểu đồ ở trang 1" in a and "hình ở trang 2" in a
+    assert "biểu đồ ở trang 2" in b and "trang 1" not in b
+    assert c == "Tính tổng."
+
+
+def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypatch):
+    from roles.parser import main as parser
+
+    html = 'Câu 1. Đếm số cạnh.<img src="a.png"><img src="b.png">'
+    ocr = {"children": [{"block_type": "Page", "children": [{"html": html}]}]}
+    result = SimpleNamespace(json=ocr, images={"a.png": "iVBORw0KGgoAAAAN"})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=result))
+    question, = parser.parse_question(b"%PDF-1.7\n/Type/Page\n").questions
+    assert "data:image/png;base64,iVBORw0KGgoAAAAN" in question.content
+    assert question.content.count("[Xem hình trong bản gốc]") == 1
 
 
 @pytest.mark.parametrize("fail", [False, True])

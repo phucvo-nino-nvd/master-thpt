@@ -329,10 +329,13 @@ def smartreader_blocks(ocr: dict, notices: list[str] | None = None) -> dict:
                 message = f"SmartReader không trả ảnh ở trang {number + 1}. Cần đối chiếu đề gốc."
                 if notices is None:
                     warnings.warn(message)
-                elif message not in notices:
+                    continue
+                if message not in notices:
                     notices.append(message)
-                continue
-            content = cell.get("html" if kind == "Table" else "text")
+                label = "hình" if kind == "Figure" else "biểu đồ"
+                content = f"[Xem {label} ở trang {number + 1} trong bản gốc]"
+            else:
+                content = cell.get("html" if kind == "Table" else "text")
             if not isinstance(content, str):
                 raise ValueError("Khối OCR SmartReader thiếu nội dung.")
             lines = [content] if kind == "Table" else content.strip().splitlines()
@@ -670,6 +673,7 @@ def parse_questions(
     current_type = "unknown"
     current_question: Question | None = None
     in_inline_solution = False
+    leading_figures = []
 
     for block in blocks:
         text, parsed_images = parse_html(block.get("html"))
@@ -712,6 +716,12 @@ def parse_questions(
                 source_blocks=[source_block(block)],
             )
 
+            # SmartReader can put a figure above the first question on the page.
+            for figure, reminder in leading_figures:
+                if figure["page"] == block["page"]:
+                    append_content(current_question, reminder)
+                    append_source(current_question, figure)
+            leading_figures.clear()
             in_inline_solution = False
 
             # Very rare but safe: question-start block itself may contain image.
@@ -728,6 +738,8 @@ def parse_questions(
             continue
 
         if current_question is None:
+            if block.get("block_type") in {"Figure", "Chart"} and text.startswith("[Xem "):
+                leading_figures.append((block, text))
             continue
 
         images = extract_images(
