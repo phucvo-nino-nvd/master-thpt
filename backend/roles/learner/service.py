@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from dotenv import load_dotenv
 from fsrs import Card, Rating, Scheduler
 from functools import lru_cache
 from itertools import groupby
 from pathlib import Path
+from sqlite3 import Connection
 from typing import Any
 
 import os
@@ -147,8 +149,9 @@ def process_attempt(
     correct: bool,
     question_type: str = "overall",
     user_id: str,
+    connection: Connection | None = None,
 ) -> list[dict]:
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         mappings = conn.execute(
             """
             SELECT knowledge_id
@@ -281,11 +284,12 @@ def record_error(
     error_type: str | None,
     confidence: float | None,
     user_id: str,
+    connection: Connection | None = None,
 ) -> list[dict]:
     if not error_type or confidence is None or confidence < ERROR_CONFIDENCE_THRESHOLD:
         return []
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         mappings = conn.execute(
             """
             SELECT knowledge_id
@@ -1284,21 +1288,9 @@ def crawl_requests(
     ][:CRAWL_NODES]
 
 
-def run_learner(
-    *,
-    knowledge_id: str | None = None,
-    attempts: Sequence[dict[str, Any]] = (),
-    user_id: str | None = None,
-) -> dict:
-    if not user_id:
-        return {
-            "knowledge_states": [],
-            "error_states": [],
-            "recommendation": None,
-        }
-
-    init_db()
-
+def apply_attempts(
+    attempts: Sequence[dict[str, Any]], *, user_id: str, connection: Connection,
+) -> tuple[list[dict], list[dict]]:
     error_states = []
     for attempt in attempts:
         diagnosis = attempt.get("diagnosis") or {}
@@ -1313,6 +1305,7 @@ def run_learner(
                 error_type=diagnosis.get("error_type"),
                 confidence=diagnosis.get("confidence"),
                 user_id=user_id,
+                connection=connection,
             )
         )
 
@@ -1325,8 +1318,29 @@ def run_learner(
                 correct=attempt["correct"],
                 question_type=attempt.get("type", "overall"),
                 user_id=user_id,
+                connection=connection,
             )
         )
+
+    return updated_states, error_states
+
+
+def run_learner(
+    *,
+    knowledge_id: str | None = None,
+    attempts: Sequence[dict[str, Any]] = (),
+    user_id: str | None = None,
+) -> dict:
+    if not user_id:
+        return {
+            "knowledge_states": [],
+            "error_states": [],
+            "recommendation": None,
+        }
+
+    init_db()
+    with get_connection() as conn:
+        updated_states, error_states = apply_attempts(attempts, user_id=user_id, connection=conn)
 
     target_id = knowledge_id
 

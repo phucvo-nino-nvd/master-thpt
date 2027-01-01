@@ -1,0 +1,188 @@
+{
+  "cases": 120,
+  "questions": 24,
+  "reference_counts": {
+    "ask": 48,
+    "wrong_concept": 24,
+    "misread_question": 24,
+    "calculation_error": 24
+  },
+  "threshold": 0.65,
+  "metrics": {
+    "steps": {
+      "correct": 81,
+      "known_correct": 33,
+      "macro_f1": 0.5856,
+      "unknown_identified": 48,
+      "accepted": 12,
+      "accepted_wrong": 5,
+      "accepted_on_unknown": 0,
+      "deferred_on_known": 60,
+      "confident_count_080": 12,
+      "confident_errors_080": [
+        "181EB8D03",
+        "F18EA8894",
+        "F394068A2",
+        "6C3626C01",
+        "8C448FA6A"
+      ],
+      "requested": 0,
+      "checked": 0,
+      "mismatch": 0
+    },
+    "steps_verify": {
+      "correct": 87,
+      "known_correct": 39,
+      "macro_f1": 0.6342,
+      "unknown_identified": 48,
+      "accepted": 20,
+      "accepted_wrong": 5,
+      "accepted_on_unknown": 0,
+      "deferred_on_known": 52,
+      "confident_count_080": 20,
+      "confident_errors_080": [
+        "181EB8D03",
+        "F18EA8894",
+        "F394068A2",
+        "6C3626C01",
+        "8C448FA6A"
+      ],
+      "requested": 61,
+      "checked": 57,
+      "mismatch": 9
+    },
+    "voice": {
+      "correct": 95,
+      "known_correct": 47,
+      "macro_f1": 0.7342,
+      "unknown_identified": 48,
+      "accepted": 20,
+      "accepted_wrong": 0,
+      "accepted_on_unknown": 0,
+      "deferred_on_known": 52,
+      "confident_count_080": 20,
+      "confident_errors_080": [],
+      "requested": 0,
+      "checked": 0,
+      "mismatch": 0
+    },
+    "voice_verify": {
+      "correct": 97,
+      "known_correct": 49,
+      "macro_f1": 0.7518,
+      "unknown_identified": 48,
+      "accepted": 25,
+      "accepted_wrong": 0,
+      "accepted_on_unknown": 0,
+      "deferred_on_known": 47,
+      "confident_count_080": 25,
+      "confident_errors_080": [],
+      "requested": 61,
+      "checked": 57,
+      "mismatch": 9
+    }
+  },
+  "pairs": {
+    "voice_without_verifier": {
+      "helped": [
+        "752227F68",
+        "A1C73B52E",
+        "B0F1DD3B5",
+        "181EB8D03",
+        "BC45A3489",
+        "59C654D7A",
+        "1C2993CFE",
+        "931FC4080",
+        "AA1B9359D",
+        "0DB7C51B1",
+        "A4E802F37",
+        "B3C73CD6B",
+        "057C2F0F9",
+        "1633ED24B",
+        "50164CE6E",
+        "C64A82BA9",
+        "92BC07748"
+      ],
+      "harmed": [
+        "1AC9F915B",
+        "5AD3D7052",
+        "928C95FAB"
+      ],
+      "unchanged_correctness": 100,
+      "delta_pp": 11.67,
+      "bootstrap_95_pp": [
+        5.0,
+        18.33
+      ]
+    },
+    "voice_with_verifier": {
+      "helped": [
+        "A1C73B52E",
+        "181EB8D03",
+        "BC45A3489",
+        "1C2993CFE",
+        "931FC4080",
+        "AA1B9359D",
+        "0DB7C51B1",
+        "A4E802F37",
+        "B3C73CD6B",
+        "057C2F0F9",
+        "50164CE6E",
+        "C64A82BA9",
+        "92BC07748"
+      ],
+      "harmed": [
+        "1AC9F915B",
+        "5AD3D7052",
+        "928C95FAB"
+      ],
+      "unchanged_correctness": 104,
+      "delta_pp": 8.33,
+      "bootstrap_95_pp": [
+        2.5,
+        14.17
+      ]
+    },
+    "verifier_without_voice": {
+      "helped": [
+        "752227F68",
+        "B0F1DD3B5",
+        "59C654D7A",
+        "5056553C3",
+        "1633ED24B",
+        "1F329BBEE"
+      ],
+      "harmed": [],
+      "unchanged_correctness": 114,
+      "delta_pp": 5.0,
+      "bootstrap_95_pp": [
+        1.67,
+        9.17
+      ]
+    },
+    "verifier_with_voice": {
+      "helped": [
+        "5056553C3",
+        "1F329BBEE"
+      ],
+      "harmed": [],
+      "unchanged_correctness": 118,
+      "delta_pp": 1.67,
+      "bootstrap_95_pp": [
+        0.0,
+        4.17
+      ]
+    }
+  },
+  "product_functions_sha256": "8c4487190b87f6bab7ab39c238c56741a428420feca1b0e4eca7ea5a05f2b772",
+  "repeated_dev_utterances": {
+    "unknown": 48
+  },
+  "dev_mismatch_scores": {
+    "False": 0.9167,
+    "True": 0.9286
+  },
+  "split": "test",
+  "sha256": "81f7ba463529bb997cd2b6f56e50081f86bd34916ffdb588ea3b5a54662e50eb",
+  "source": "offline_proxy"
+}

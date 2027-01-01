@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from contextvars import copy_context
 from pathlib import Path
+from sqlite3 import Connection
 from threading import Lock, Thread
 from typing import Any
 from dotenv import load_dotenv
@@ -20,16 +21,16 @@ from roles.author.main import write_questions
 from roles.teacher.main import evaluate
 from roles.teacher.rubric import match_answer, settled
 from roles.verifier.main import calculation_checks, verify
-from roles.learner.db import init_db as init_learner_db
+from roles.learner.db import attach_to as attach_learner_db, init_db as init_learner_db
 from roles.learner.main import classify, diagnose_answer, restock_concept
 from roles.learner.schema import ErrorDiagnosis
-from roles.learner.service import MIN_QUESTIONS, crawl_requests, knowledge_of, run_learner, stocked_count
+from roles.learner.service import MIN_QUESTIONS, apply_attempts, crawl_requests, knowledge_of, run_learner, stocked_count
 from roles.tagger.main import BATCH_SIZE, save_tags, tag_with_llm
 from scripts import bank_coverage
 from common.schema import Document, Evaluation
 from common.utils import normalized, write_json
 from api.account import settings_of
-from history.db import get_connection
+from history.db import get_connection, init_db as init_history_db
 from history.main import queue_docs, solved_question_ids, take_doc
 from knowledge.bank.main import GENERATED_PREFIX, Item, build_item_bank, items_of, numbered, save_solution, source_urls
 
@@ -238,22 +239,50 @@ def learner_agent(state: State) -> State:
         )
 
     attempts = graded_attempts({**state, "error_diagnoses": error_diagnoses})
+    if state.get("defer_learning"):
+        return {"error_diagnoses": error_diagnoses, "pending_attempts": attempts}
+
     learned = run_learner(
         knowledge_id=state.get("knowledge_id"),
         attempts=attempts,
         user_id=state.get("user_id"),
     )
+    return {**learned, "error_diagnoses": error_diagnoses, **restock_graded(state, attempts, learned["knowledge_states"])}
+
+
+def restock_graded(state: State, attempts: list[dict], updated_states: list[dict]) -> State:
     if state.get("mode") == "exam":
         tags = knowledge_of([a["question_id"] for a in attempts if not a["correct"]])
         knowledge_ids = {key for keys in tags.values() for key in keys}
     else:
-        knowledge_ids = {updated["knowledge_id"] for updated in learned["knowledge_states"]}
+        knowledge_ids = {updated["knowledge_id"] for updated in updated_states}
 
     knowledge_id, concept = restock_concept(knowledge_ids, user_id=state.get("user_id"))
     if concept and state.get("mode") != "exam":
         Thread(target=stock_practice, args=(concept, state["user_id"]), daemon=True).start()
 
-    return {**learned, "error_diagnoses": error_diagnoses, "knowledge_id": knowledge_id, "concept": concept}
+    return {"knowledge_id": knowledge_id, "concept": concept}
+
+
+@contextmanager
+def grading_transaction(state: State) -> Iterator[Connection | None]:
+    """Keep the grading/model work outside the short history + progress write."""
+    if "pending_attempts" not in state:
+        yield None
+        return
+
+    init_history_db()
+    with closing(get_connection()) as conn, conn:
+        attach_learner_db(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+
+
+def save_learning(state: State, user_id: str, connection: Connection | None) -> None:
+    if connection is not None:
+        state["knowledge_states"], state["error_states"] = apply_attempts(
+            state["pending_attempts"], user_id=user_id, connection=connection,
+        )
 
 
 @traceable(name="[INGEST]: Item Bank", run_type="chain")
@@ -398,21 +427,29 @@ def diagnose_transcript(state: State) -> ErrorDiagnosis:
         state = run((verifier_agent,), state)
         if state["checks"]:
             state = run((learner_agent,), state)
+            state["diagnosis"].arithmetic_checks = state["checks"]
     return state["diagnosis"]
 
 
 @traceable(name="[GRADING]: Submission Grading", run_type="chain")
-def grade_by_key(submissions: Sequence[dict], evaluations: list[Evaluation], *, user_id: str) -> State:
+def grade_by_key(
+    submissions: Sequence[dict], evaluations: list[Evaluation], *, user_id: str, defer_learning: bool = False,
+) -> State:
     state = {"submissions": list(submissions), "final_evaluations": evaluations, "error_diagnoses": [None] * len(evaluations)}
-    run_learner(attempts=graded_attempts(state), user_id=user_id)
+    if defer_learning:
+        state["pending_attempts"] = graded_attempts(state)
+    else:
+        run_learner(attempts=graded_attempts(state), user_id=user_id)
 
     return {**state, "total_score": round(sum(evaluation.score for evaluation in evaluations), 2)}
 
 
-def grade(submissions: Sequence[dict], *, user_id: str | None = None, mode: str = "practice") -> State:
+def grade(
+    submissions: Sequence[dict], *, user_id: str | None = None, mode: str = "practice", defer_learning: bool = False,
+) -> State:
     state = run(
         (teacher_agent, verifier_agent, learner_agent),
-        {"submissions": list(submissions), "user_id": user_id, "mode": mode},
+        {"submissions": list(submissions), "user_id": user_id, "mode": mode, "defer_learning": defer_learning},
     )
 
     return {

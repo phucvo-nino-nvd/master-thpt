@@ -140,7 +140,8 @@ export function AuthorDock() {
 		return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
 	}, [composing]);
 
-	if (!enabled || pathname.startsWith('/exams')) return null;
+	// The floating author button can cover the feedback and recheck action on a phone.
+	if (!enabled || pathname.startsWith('/exams') || (pathname.startsWith('/history/') && !retry)) return null;
 
 	const send = async (text: string) => {
 		const topic = text.trim();

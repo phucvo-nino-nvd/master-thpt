@@ -301,7 +301,7 @@ def test_practice_verification_failure_allows_retry_without_saving_a_guess(monke
     router.save_answer.assert_not_called()
     main.learner_agent.assert_not_called()
     assert router.post_practice_check(request, user) == result
-    router.save_answer.assert_called_once_with("h", "q", "A", result, max_score=0.25)
+    router.save_answer.assert_called_once_with("h", "q", "A", result, max_score=0.25, connection=None)
 
 
 @pytest.mark.parametrize("mode", ["practice", "review"])

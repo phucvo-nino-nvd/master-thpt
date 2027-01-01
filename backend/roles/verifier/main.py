@@ -49,12 +49,14 @@ def answered(messages: list[BaseMessage], reply: BaseMessage) -> bool:
 
 
 def calculation_checks(transcript: str) -> list[str]:
-    text = " ".join(transcript.lower().split()).translate(str.maketrans("×÷−", "*/-"))
+    text = " ".join(transcript.lower().split()).translate(str.maketrans("×·⋅÷−", "***/-"))
     for word, sign in (("cộng", "+"), ("trừ", "-"), ("nhân(?: với)?", "*"), ("chia(?: cho)?", "/")):
         text = re.sub(rf"\b{word}\b", sign, text)
-    text = re.sub(r" *([+*/^-]) *", r"\1", text)
+    # Unsupported operators still bind their operands. Never present the tail of
+    # e.g. 3² · 5 / 3 or √ 25 + 2 as a standalone calculation to the learner.
+    text = re.sub(r" *([+*/^√%⁰¹²³⁴⁵⁶⁷⁸⁹-]) *", r"\1", text)
     number = r"-?[0-9]+(?:[.,][0-9]+)?"
-    pattern = rf"(?<![\w.,+*/^%-]){number}(?:[+*/-]{number})+(?![\w+*/^%-]|[.,][0-9])"
+    pattern = rf"(?<![\w.,+*/^√%-]){number}(?:[+*/-]{number})+(?![\w+*/^√%-]|[.,][0-9])"
     expressions = dict.fromkeys(re.findall(pattern, text))
     checks = []
     for expression in list(expressions)[:3]:

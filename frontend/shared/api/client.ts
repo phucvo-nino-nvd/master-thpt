@@ -316,8 +316,35 @@ export async function transcribe(audio: Blob, signal?: AbortSignal) {
 	}
 }
 
-export const diagnose = (history_id: string, question_id: string, transcript: string) =>
-	post('/learner/diagnose', { history_id, transcripts: [{ question_id, transcript }] });
+export type ReviewGuidance = {
+	status: 'guided' | 'clarify';
+	title: string;
+	action: string;
+	concept: string | null;
+	prerequisite_for: string | null;
+	knowledge_id: string | null;
+	practice_question_id: string | null;
+	practice_reason: string | null;
+	arithmetic_checks: string[];
+};
+
+type DiagnosisResponse = {
+	diagnoses: Record<string, { confidence: number; knowledge_id: string | null } | null>;
+	feedback?: Record<string, ReviewGuidance>;
+};
+
+export async function diagnose(history_id: string, question_id: string, transcript: string) {
+	const data = await post<DiagnosisResponse>('/learner/diagnose', {
+		history_id, transcripts: [{ question_id, transcript }], include_feedback: true,
+	});
+	// The aggregate concept can be a mastery fallback for a different question.
+	const entry = data.feedback?.[question_id];
+	const diagnosis = data.diagnoses[question_id];
+	if (!entry || (entry.status === 'guided' && (!entry.knowledge_id || entry.knowledge_id !== diagnosis?.knowledge_id))) {
+		return null;
+	}
+	return { ...entry, confidence: diagnosis?.confidence };
+}
 
 export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) =>
 	stream('/teacher/chat', body, onChunk, onModel, cancel);

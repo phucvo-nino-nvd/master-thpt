@@ -99,12 +99,14 @@ def start_history(
     history_id: str | None = None,
     answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
     outcome: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryCreated:
-    init_db()
+    if connection is None:
+        init_db()
 
     history_id = history_id or str(uuid4())
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         conn.execute(
             """
             INSERT INTO history (id, user_id, exam_id, mode, duration_seconds, outcome)
@@ -189,10 +191,12 @@ def get_history(
     history_id: str,
     *,
     user_id: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryDetail | None:
-    init_db()
+    if connection is None:
+        init_db()
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         query = SUMMARY_SQL + "WHERE history.id = ? GROUP BY history.id"
         params: tuple[str, ...] = (history_id,)
         if user_id:
@@ -233,6 +237,19 @@ def attempted_exam_ids(*, user_id: str | None = None) -> set[str]:
         rows = conn.execute(query, params).fetchall()
 
     return {row["exam_id"] for row in rows}
+
+
+def attempted_question_ids(*, user_id: str) -> set[str]:
+    """A fresh exercise excludes incorrect and older attempts too."""
+    init_db()
+    with get_connection() as conn:
+        rows = conn.execute(
+            """SELECT DISTINCT question_id FROM history_question
+               JOIN history ON history.id = history_question.history_id
+               WHERE history.user_id = ?""",
+            (user_id,),
+        )
+        return {row["question_id"] for row in rows}
 
 
 def solved_question_ids(*, user_id: str | None = None) -> set[str]:
@@ -418,10 +435,12 @@ def get_answer(
     question_id: str,
     *,
     user_id: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryQuestion | None:
-    init_db()
+    if connection is None:
+        init_db()
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         query = """
             SELECT question_id, student_answer, correct, part_correct, score, feedback
             FROM history_question

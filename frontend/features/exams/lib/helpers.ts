@@ -2,6 +2,15 @@ import type { AnswerPayload, ExamQuestion } from '@/shared/api/client';
 
 export type AnswerValue = string | Array<boolean | null>;
 
+// The verifier can return both an exact value and a rounded decimal.
+export function formatArithmetic(check: string) {
+	const [expression, exact, decimal] = check.split(' = ');
+	if (!exact) return check;
+	const left = expression.replaceAll('*', ' × ').replaceAll('/', ' ÷ ');
+	const approx = decimal && decimal !== exact ? ` ≈ ${decimal}` : '';
+	return `${left} = ${exact}${approx}`.replaceAll('.', ',');
+}
+
 function canonical(value: string, grouped = false) {
 	let input = value.trim().replace(/^\$([\s\S]*)\$$/, '$1').trim().replaceAll('−', '-').replaceAll('{,}', ',');
 	// A single dot can mean either decimal or thousands, but 0.043 never means 43.
