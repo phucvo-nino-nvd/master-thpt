@@ -21,6 +21,7 @@ from common.schema import (
 
 PART_RE = re.compile(r"\bPHẦN\s+(I{1,3}|IV|V)\b", re.IGNORECASE)            # PHẦN I, PHẦN II, PHẦN III, PHẦN IV, PHẦN V
 QUESTION_RE = re.compile(r"^\s*Câu\s+(\d+)\s*[.:]?\s*", re.IGNORECASE)      # Câu 1, Câu 2, Câu 3, ...
+MERGED_QUESTION_RE = re.compile(r"(?:^|[.!?;])\s*[$(]?c\wu\s*(?:số\s+|:\s*)?(?:\d+|[ZIlOS])\b", re.I | re.M)
 OPTION_RE = re.compile(r"(?<!\w)([A-D])\.\s*")                              # A. ..., B. ..., C. ..., D. ...
 PART_ITEM_RE = re.compile(r"(?<!\S)([a-d])[).](?=\s|$)\s*", re.IGNORECASE)
 EXAM_RE = re.compile(r"^[ĐD]E\s+(?:TEST\s+)?(?:SO\s+)?\d+\s*$", re.MULTILINE)
@@ -677,8 +678,9 @@ def parse_questions(
 
     for block in blocks:
         text, parsed_images = parse_html(block.get("html"))
+        images = extract_images(block, parsed_images, image_path_prefix)
 
-        if not text and not parsed_images:
+        if not text and not images:
             continue
 
         if is_end_marker(text):
@@ -716,20 +718,14 @@ def parse_questions(
                 source_blocks=[source_block(block)],
             )
 
-            # SmartReader can put a figure above the first question on the page.
-            for figure, reminder in leading_figures:
+            # Both readers can put a figure above the first question on the page.
+            for figure, marker, refs in leading_figures:
                 if figure["page"] == block["page"]:
-                    append_content(current_question, reminder)
+                    current_question.images.extend(refs)
+                    append_content(current_question, marker)
                     append_source(current_question, figure)
             leading_figures.clear()
             in_inline_solution = False
-
-            # Very rare but safe: question-start block itself may contain image.
-            images = extract_images(
-                block,
-                parsed_images,
-                image_path_prefix,
-            )
 
             if images:
                 current_question.images.extend(images)
@@ -738,15 +734,11 @@ def parse_questions(
             continue
 
         if current_question is None:
-            if block.get("block_type") in {"Figure", "Chart"} and text.startswith("[Xem "):
-                leading_figures.append((block, text))
+            if block.get("block_type") == "SectionHeader":
+                leading_figures.clear()  # Discard logos above an exam title.
+            elif images or (block.get("block_type") in {"Figure", "Chart"} and text.startswith("[Xem ")):
+                leading_figures.append((block, image_markers(images) if images else text, images))
             continue
-
-        images = extract_images(
-            block,
-            parsed_images,
-            image_path_prefix,
-        )
 
         if images:
             current_question.images.extend(images)
@@ -1120,9 +1112,9 @@ def numbering_warnings(texts: list[str], records: list[tuple[str | None, Questio
         if number != expected:
             notices.append(f"Trang {page} có câu {number} ở vị trí dự kiến là câu {expected}. Hãy đối chiếu đề gốc.")
         previous[section] = number
-        # A label may be inside a paragraph or an option. Ignore prose like "dùng kết quả của câu 1".
-        fields = [question.content, *(part.content for part in question.options + question.parts)]
-        if re.search(r"(?:^\s*\$?(?i:c\wu)|\bC[âa4]u)\s*(?:\d+|[ZzIlOS])\b", "\n".join(fields), re.M):
+        # A missed label can be absorbed into the preceding answer or worked solution.
+        fields = [question.content, *(part.content for part in question.options + question.parts), question.solution or ""]
+        if MERGED_QUESTION_RE.search(unicodedata.normalize("NFC", "\n".join(fields))):
             notices.append(f"Câu {number} ở trang {page} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
 
     # Only infer a missing final question from an explicit count in the instructions.

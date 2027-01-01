@@ -384,20 +384,26 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
         assert bool(data["warnings"]) == (second != "Câu 2.")
 
 
+@pytest.mark.parametrize("provider", ["datalab", "smartreader"])
 @pytest.mark.parametrize("lines, warning", [
     (["PHẦN III", "Câu 2. Tính tổng."], "câu 1"),
     (["PHẦN III. Thí sinh trả lời từ câu 1 đến câu 2.", "Câu 1. Tính tổng."], "2 câu"),
     (["Đề thi gồm 2 câu hỏi.", "PHẦN III", "Câu 1. Tính tổng."], "2 câu"),
     (["Câu 1. Tính tổng. Câu 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính tổng.", "Lời giải: 24", "C4u 2. Tính hiệu."], "gộp"),
+    (["Câu 1. Tính tổng.", "Ca\u0302u 2. Tính hiệu."], "gộp"),
     (["Câu 1. Tính tổng.", "Câu 2. Dùng kết quả của câu 1 để tính hiệu."], None),
+    (["Câu 1. Tính tổng.", "Câu 2. Sử dụng kết quả của Câu 1 để tính hiệu."], None),
     (["PHẦN I", "Câu 1. Chọn đáp án.", "PHẦN III", "Câu 1. Tính tổng."], None),
 ])
-def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, lines, warning):
+def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, provider, lines, warning):
     from roles.parser import main as parser
 
     page = {"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]}
     monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [page]}))
-    preview = parser.parse_question(b"%PDF-1.7\n/Type/Page\n", provider="smartreader")
+    ocr = {"children": [{"block_type": "Page", "children": [{"html": line} for line in lines]}]}
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=SimpleNamespace(json=ocr, images={})))
+    preview = parser.parse_question(b"%PDF-1.7\n/Type/Page\n", provider=provider)
     if warning:
         assert warning in preview.warnings[0]
     else:
@@ -433,6 +439,7 @@ def test_upload_counts_compressed_pages_without_flagging_other_object_streams(mo
     visible = b"<</Type/Page>>\n"
     compressed = stream(visible)
     assert not preview(visible + stream(b"<</Type/Font>>"))
+    assert not preview(visible + stream(b"<</Type/PageLabel/S/D>>"))
     assert not preview(compressed)
     assert "1/2 trang" in preview(stream(visible * 2))[0]
     assert "1/2 trang" in preview(visible + compressed)[0]
@@ -471,6 +478,29 @@ def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypat
     question, = parser.parse_question(b"%PDF-1.7\n/Type/Page\n").questions
     assert "data:image/png;base64,iVBORw0KGgoAAAAN" in question.content
     assert question.content.count("[Xem hình trong bản gốc]") == 1
+
+
+@pytest.mark.parametrize("leading", [True, False])
+def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading):
+    from roles.parser import main as parser
+
+    blocks = [
+        {"block_type": "Picture", "html": '<img src="logo.png">'},
+        {"block_type": "SectionHeader", "html": "ĐẠO HÀM"},
+        {"html": "Câu 1. Hình có mấy cạnh?"},
+        {"html": "A. 3 B. 4 C. 5 D. 6"},
+    ]
+    figure = {"block_type": "Figure", "html": '<img src="a.png"><img src="b.png">'}
+    blocks.insert(2 if leading else len(blocks), figure)
+    blocks.append({"html": "Câu 2. Tính tổng."})
+    ocr = {"children": [{"block_type": "Page", "children": blocks}]}
+    result = SimpleNamespace(json=ocr, images={"a.png": "iVBORw0KGgoAAAAN"})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=result))
+    first, second = parser.parse_question(b"%PDF-1.7\n/Type/Page\n").questions
+    assert first.content.count("data:image/png;base64,iVBORw0KGgoAAAAN") == 1
+    assert first.content.count("[Xem hình trong bản gốc]") == 1
+    assert [option.content for option in first.options] == ["3", "4", "5", "6"]
+    assert second.content == "Tính tổng."
 
 
 @pytest.mark.parametrize("fail", [False, True])

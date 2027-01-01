@@ -19,7 +19,7 @@ from common.schema import Document
 from common.utils import write_json
 from ..crawler.refine import page_count
 from ..crawler.schema import CrawledDoc, CrawlerResponse
-from .refine import image_markers, parse_html, refine, refine_exams, smartreader_blocks
+from .refine import append_content, image_markers, parse_html, refine, refine_exams, smartreader_blocks
 
 
 load_dotenv(override=True)
@@ -212,7 +212,13 @@ def parse_question(
                     replacement = "[Xem hình trong bản gốc]"
                     if kind in {"jpeg", "png", "webp"}:
                         replacement = f"![{image.alt or ''}](data:image/{kind};base64,{encoded})"
-                    question.content = question.content.replace(image_markers([image]), replacement)
+                    marker = image_markers([image])
+                    question.content = question.content.replace(marker, replacement)
+                    # Splitting inline options can leave a standalone figure in the last answer.
+                    for part in question.options + question.parts:
+                        if marker in part.content:
+                            part.content = part.content.replace(marker, "").strip()
+                            append_content(question, replacement)
                 question.images.clear()
             return WorksheetPreview(**dict(refined), pages_read=len(pages), warnings=list(dict.fromkeys(notices)))
 
