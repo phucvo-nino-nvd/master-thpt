@@ -102,6 +102,6 @@ test('lets long inline lists wrap without touching groups, decimals or spacing c
 	const bases = (source: string) => renderToStaticMarkup(createElement(Latex, { strict: true }, normalizeMath(source))).match(/class="base"/g)?.length;
 	assert.equal(bases(String.raw`$\{0; 1; 2; 3\}$`), 4);
 	assert.equal(bases('$A(3;1;0), B(3;6;6)$'), 2);
-	for (const source of [String.raw`$\text{khi x, y}$`, String.raw`$2{,}5\, m$`, '$0,5$', String.raw`$$\{0; 1; 2\}$$`]) assert.equal(normalizeMath(source), source);
+	for (const source of [String.raw`$\text{khi x, y}$`, String.raw`$2{,}5\, m$`, '$0,5$', String.raw`$$\{0; 1; 2\}$$`, String.raw`$\verb|a, b|$`]) assert.equal(normalizeMath(source), source);
 	assert.doesNotThrow(() => bases(String.raw`$f(x)=\begin{cases} x, & x>0, \\ 0, & x \leq 0 \end{cases}$`));
 });

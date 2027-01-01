@@ -94,10 +94,10 @@ function unwrapNestedMath(math: string): string {
 	return math.split('').filter((_, index) => !delimiters.has(index)).join('');
 }
 
-// KaTeX keeps a list such as {0; 1; 2} on one line. \allowbreak is only valid outside text groups.
+// KaTeX keeps a list such as {0; 1; 2} on one line. \allowbreak is only valid outside text groups and \verb.
 function breakLists(math: string): string {
 	let depth = 0;
-	return math.replace(/\\[\s\S]|[{}]|[;,]\s+/g, token => {
+	return math.replace(/\\verb\*?([^a-zA-Z\s]).*?\1|\\[\s\S]|[{}]|[;,]\s+/g, token => {
 		if (token === '{') depth++;
 		else if (token === '}') depth--;
 		else if (depth === 0 && !token.startsWith('\\')) return `${token[0]}\\allowbreak `;
