@@ -345,7 +345,8 @@ def test_smartreader_preview_identifies_page_with_missing_figures(client, monkey
     assert "trang 1" in notice and "ảnh" in notice
 
 
-def test_datalab_closes_temp_file_before_conversion_and_cleans_up_on_failure(client, monkeypatch):
+@pytest.mark.parametrize("fail", [False, True])
+def test_datalab_closes_temp_file_before_conversion_and_cleans_up(client, monkeypatch, fail):
     from roles.parser import main as parser
 
     http, _ = client
@@ -359,12 +360,17 @@ def test_datalab_closes_temp_file_before_conversion_and_cleans_up_on_failure(cli
 
     def convert(self, file_path, options):
         assert opened[0].closed and Path(file_path).read_bytes() == b"%PDF-test"
-        raise PermissionError("file locked")
+        if fail:
+            raise PermissionError("file locked")
+        page = {"block_type": "Page", "children": [{"html": "Câu 1. Tính tổng."}]}
+        return SimpleNamespace(json={"children": [page]}, images={})
 
     monkeypatch.setattr(parser, "NamedTemporaryFile", capture)
     monkeypatch.setattr(parser.DatalabClient, "convert", convert)
     response = http.post("/api/ingest/approve", files={"file": ("test.pdf", b"%PDF-test")})
-    assert response.status_code == 502
+    assert response.status_code == (502 if fail else 200)
+    if not fail:
+        assert response.json()["total_questions"] == 1
     assert not Path(opened[0].name).exists()
 
 
