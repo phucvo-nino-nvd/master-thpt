@@ -858,12 +858,22 @@ def post_history(
     request: HistoryRequest,
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> HistoryCreated:
-    return start_history(
-        request.exam_id,
-        request.mode,
-        request.duration_seconds,
-        user_id=creds.decoded["sub"],
-    )
+    user_id = creds.decoded["sub"]
+    if request.attempt_id and request.mode not in ("practice", "review"):
+        raise HTTPException(422, "Chỉ dùng mã lượt làm bài khi tự luyện hoặc ôn tập.")
+    history_id = attempt_history_id(request.attempt_id, user_id) if request.attempt_id else None
+    try:
+        return start_history(
+            request.exam_id, request.mode, request.duration_seconds,
+            user_id=user_id, history_id=history_id,
+        )
+    except IntegrityError:
+        saved = get_history(history_id, user_id=user_id) if history_id else None
+        if not saved:
+            raise
+        if (saved.exam_id, saved.mode) != (request.exam_id, request.mode):
+            raise HTTPException(409, "Mã lượt này đã được dùng cho bài khác.")
+        return HistoryCreated(history_id=saved.history_id)
 
 
 @app.get("/api/history")

@@ -247,8 +247,8 @@ export const rejectIngestSource = (url: string, signal?: AbortSignal) =>
 export const requestPractice = (request: string, signal?: AbortSignal) =>
 	api.post<PracticeUpdate>('/practice/update', { request }, { signal }).then((response) => response.data);
 export const getPracticeSets = (query: string) => get<DocumentItem[]>('/practice/sets', { query });
-export const createHistory = (exam_id: string, mode: HistoryMode) =>
-	post<{ history_id: string }>('/history', { exam_id, mode });
+export const createHistory = (exam_id: string, mode: HistoryMode, attempt_id: string) =>
+	post<{ history_id: string }>('/history', { exam_id, mode, attempt_id });
 export const checkQuestion = (history_id: string, question_id: string, student_answer: AnswerPayload) =>
 	post<Evaluation>('/practice/check-question', { history_id, question_id, student_answer });
 

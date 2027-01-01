@@ -89,7 +89,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [attemptId] = useState(() => draft?.attemptId ?? crypto.randomUUID());
 	const [startedAt] = useState(() => draft?.startedAt ?? Date.now());
 	const [submittedAt, setSubmittedAt] = useState(draft?.submittedAt ?? null);
-	const [historyId, setHistoryId] = useState(review?.history_id ?? draft?.historyId ?? null);
+	const [historyId, setHistoryId] = useState(review?.history_id ?? (MOCK_ACCOUNT ? null : draft?.historyId ?? null));
 	const [index, setIndex] = useState(draft?.index ?? 0);
 	const [answers, setAnswers] = useState<ExamDraft['answers']>(() => draft?.answers ??
 		Object.fromEntries(review?.questions.map((entry) => [entry.question_id, entry.student_answer]) ?? []),
@@ -271,7 +271,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const check = () =>
 		run(async () => {
-			const id = historyId ?? (await createHistory(exam.exam_id, mode)).history_id;
+			const id = historyId ?? (await createHistory(exam.exam_id, mode, attemptId)).history_id;
 			setHistoryId(id);
 			const verdict = await checkQuestion(id, question.id, answer).catch(async failure => {
 				// A lost response can hide a check that already locked the answer on the server.
