@@ -94,6 +94,17 @@ function unwrapNestedMath(math: string): string {
 	return math.split('').filter((_, index) => !delimiters.has(index)).join('');
 }
 
+// KaTeX keeps a list such as {0; 1; 2} on one line. \allowbreak is only valid outside text groups.
+function breakLists(math: string): string {
+	let depth = 0;
+	return math.replace(/\\[\s\S]|[{}]|[;,]\s+/g, token => {
+		if (token === '{') depth++;
+		else if (token === '}') depth--;
+		else if (depth === 0 && !token.startsWith('\\')) return `${token[0]}\\allowbreak `;
+		return token;
+	});
+}
+
 export function normalizeMath(text: string): string {
 	const repaired = REPAIRS.reduce(
 		(current, [pattern, replacement]) => current.replace(pattern, replacement),
@@ -104,7 +115,7 @@ export function normalizeMath(text: string): string {
 	let last = 0;
 
 	for (const match of repaired.matchAll(DOLLAR)) {
-		out.push(wrapBare(repaired.slice(last, match.index)), match[0]);
+		out.push(wrapBare(repaired.slice(last, match.index)), match[0].startsWith('$$') ? match[0] : breakLists(match[0]));
 		last = match.index + match[0].length;
 	}
 
