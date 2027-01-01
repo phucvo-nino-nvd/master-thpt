@@ -132,15 +132,15 @@ def answer_table(text: str) -> bool:
         else:
             cells = re.split(r"[|\n]", table[0])
         values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\r\t*$.") for cell in cells]
-        if sum(bool(re.fullmatch(r"\d{1,3}\s*[.:–-]\s*[A-D]", value)) for value in values) >= 4:
-            return True
         letters = sum(value in ("A", "B", "C", "D") for value in values)
+        # Cells such as "1.A 2.C". Classes 12A and 12-B repeat one number without a separator.
+        pairs = set(re.findall(r"(?<!\d)(\d{1,3})\s*[.:)]\s*[A-D]\b", " ".join(values)))
+        heading = text[:table.start()].rstrip().rpartition("\n")[2].strip(" *#")
+        marked = any(re.match(r"m[ãā]\s*(?:đề\b|:?\s*\d+)|đáp án\b", value, re.I) for value in [heading, *values])
+        if len(pairs) >= 4 or marked and (letters or pairs):
+            return True
         if not letters:
             continue
-
-        heading = text[:table.start()].rstrip().rpartition("\n")[2].strip(" *#")
-        if any(re.match(r"m[ãā]\s*(?:đề\b|:?\s*\d+)|đáp án\b", value, re.I) for value in [heading, *values]):
-            return True
         if any(re.fullmatch(r"câu\s*\d*", value, re.I) for value in values):
             return True
 
@@ -156,12 +156,14 @@ def answer_table(text: str) -> bool:
 def unbalanced_math(text: str) -> bool:
     pairs = {"$": "$", "$$": "$$", r"\(": r"\)", r"\[": r"\]"}
     closing = []
+    position = 0
     # Read escapes together so \$ stays literal and \\[2pt] stays a row break.
-    for token in re.findall(r"\\.|\$\$?", text):
+    while match := re.compile(r"\\.|\$\$?").search(text, position):
+        token, position = match[0], match.end()
+        if token == "$$" and closing and closing[-1] == "$":
+            token, position = "$", position - 1  # Adjacent formulas, e.g. $x$$y$ or $x$$$y$$.
         if closing and token == closing[-1]:
             closing.pop()
-        elif token == "$$" and closing and closing[-1] == "$":
-            continue  # Adjacent inline formulas, e.g. $x$$y$.
         elif token in pairs:
             closing.append(pairs[token])
         elif token in pairs.values():

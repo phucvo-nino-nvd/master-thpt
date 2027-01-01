@@ -230,6 +230,8 @@ def test_answer_tables_need_context_in_the_same_table():
     assert not answer_table("Thống kê nhóm máu\n" + blood)
     classes = "<table><tr><td>12A</td><td>12B</td><td>12C</td><td>12D</td></tr><tr><td>40</td><td>41</td><td>39</td><td>42</td></tr></table>"
     assert not answer_table(classes)
+    assert not answer_table(classes.replace("A<", "-A<").replace("B<", "-B<").replace("C<", "-C<").replace("D<", "-D<"))
+    assert answer_table("ĐÁP ÁN\n<table><tr><td>1.A 2.C</td><td>3.B 4.D</td></tr></table>")
     assert answer_table("| Mã đề | 1 | 2 | 3 | 4 |\n|---|---|---|---|---|\n| 101 | A | C | B | D |")
     assert answer_table("<table><tr><td>1.A</td><td>2.C</td><td>3.B</td><td>4.D</td></tr></table>")
     assert not answer_table("|Học sinh|1|2|3|4|\n|Xếp loại|A|B|B|A|")
