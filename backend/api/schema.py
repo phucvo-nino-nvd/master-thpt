@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from common.schema import Evaluation
@@ -18,6 +19,7 @@ class CheckRequest(Submission):
 
 class SubmitRequest(BaseModel):
     exam_id: str
+    attempt_id: UUID | None = None
     answers: list[Submission]
     duration_seconds: int | None = None
     mode: Mode = "exam"

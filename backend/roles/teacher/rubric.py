@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from decimal import Decimal
 
 import re
 
@@ -125,8 +126,11 @@ def settled(item: Item) -> bool:
     return item.type in KEYED_TYPES and bool(answer_of(item))
 
 
-def normalize_answer(text: str) -> str:
-    return text.strip().casefold().replace(",", ".").replace(" ", "").replace("$", "").rstrip(".")
+def normalize_answer(text: str) -> str | Decimal:
+    value = "".join(text.split()).casefold().replace(",", ".").replace("$", "")
+    if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", value):
+        return Decimal(value)
+    return value.rstrip(".")
 
 
 def matches_key(key: str, student_answer: str | list[bool | None]) -> bool:
@@ -158,6 +162,10 @@ def match_answer(item: Item, student_answer: str | list[bool | None]) -> Evaluat
         )
 
     if not matches_key(key, student_answer):
+        if (item.type == "short_answer" and isinstance(student_answer, str)
+                and isinstance(normalize_answer(key), Decimal)
+                and isinstance(normalize_answer(student_answer), Decimal)):
+            return Evaluation(score=0, correct=False, feedback=f"Chưa đúng, đáp án là {key}.")
         return None
 
     return apply_rubric(

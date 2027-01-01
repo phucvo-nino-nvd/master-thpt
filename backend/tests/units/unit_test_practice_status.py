@@ -259,7 +259,7 @@ def test_check_question_publishes_grading_then_clears(monkeypatch):
 
     monkeypatch.setattr(router, "submission_of", lambda question_id, answer: {"item": None})
     monkeypatch.setattr(router, "maximum_score", lambda item: 1)
-    monkeypatch.setattr(router, "get_history", lambda history_id, **kwargs: SimpleNamespace(exam_id="node-1"))
+    monkeypatch.setattr(router, "get_history", lambda history_id, **kwargs: SimpleNamespace(exam_id="node-1", mode="practice", questions=[]))
     monkeypatch.setattr(router, "save_answer", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         router,
@@ -272,3 +272,58 @@ def test_check_question_publishes_grading_then_clears(monkeypatch):
     assert router.post_practice_check(request, SimpleNamespace(decoded={"sub": "student"})) == "graded"
     assert seen == [{"student": "node-1"}]
     assert main.grading == {}
+
+
+def test_practice_verification_failure_allows_retry_without_saving_a_guess(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from fastapi import HTTPException
+    from api import router
+    from api.schema import CheckRequest
+    from common.schema import Evaluation
+    from knowledge.bank.main import Item
+
+    item = Item(id="q", number="1", source_title="QA", source_url="qa", type="multiple_choice", content="Tính tổng.")
+    request = CheckRequest(history_id="h", question_id="q", student_answer="A")
+    user = SimpleNamespace(decoded={"sub": "student"})
+    result = Evaluation(correct=True, score=0.25, feedback="Đúng.")
+    monkeypatch.setattr(router, "find_item", lambda _: item)
+    monkeypatch.setattr(router, "get_history", lambda *a, **kw: SimpleNamespace(exam_id="quiz", mode="review", questions=[]))
+    monkeypatch.setattr(main, "evaluate", Mock(return_value=result))
+    monkeypatch.setattr(main, "verify", Mock(side_effect=[RuntimeError("offline"), result]))
+    monkeypatch.setattr(main, "save_solution", Mock())
+    monkeypatch.setattr(main, "learner_agent", Mock(return_value={}))
+    monkeypatch.setattr(router, "save_answer", Mock())
+    with pytest.raises(HTTPException) as failure:
+        router.post_practice_check(request, user)
+    assert failure.value.status_code == 503 and "thử" in failure.value.detail
+    assert "student" not in main.grading
+    router.save_answer.assert_not_called()
+    main.learner_agent.assert_not_called()
+    assert router.post_practice_check(request, user) == result
+    router.save_answer.assert_called_once_with("h", "q", "A", result, max_score=0.25)
+
+
+def test_practice_retry_returns_only_the_owners_saved_result(history_db, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from fastapi import HTTPException
+    from api import router
+    from api.schema import CheckRequest
+    from common.schema import Evaluation
+
+    result = Evaluation(correct=True, score=0.25, feedback="Đúng.")
+    request = CheckRequest(
+        history_id=history.start_history("quiz", user_id="student", answers=[("q", "A", result, 0.25)]).history_id,
+        question_id="q", student_answer="A",
+    )
+    user = SimpleNamespace(decoded={"sub": "student"})
+    monkeypatch.setattr(router, "grade", Mock())
+    assert router.post_practice_check(request, user) == result
+    with pytest.raises(HTTPException) as denied:
+        router.post_practice_check(request, SimpleNamespace(decoded={"sub": "other"}))
+    assert denied.value.status_code == 404
+    with pytest.raises(HTTPException) as changed:
+        router.post_practice_check(request.model_copy(update={"student_answer": "B"}), user)
+    assert changed.value.status_code == 409
+    router.grade.assert_not_called()

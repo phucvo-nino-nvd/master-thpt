@@ -6,8 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
+from threading import Lock
 from typing import Literal
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 from datalab_sdk import DatalabError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -35,7 +36,7 @@ from roles.learner.voice import transcribe
 from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
 from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
-from roles.teacher.schema import ChatFeedback, ChatRequest, HintRequest, SolutionRequest, TTSRequest
+from roles.teacher.schema import CHAT_RESPONSE_LIMIT, ChatFeedback, ChatRequest, HintRequest, SolutionRequest, TTSRequest
 from roles.teacher.voice import synthesize
 from common.schema import Evaluation
 from common.utils import normalized
@@ -68,6 +69,8 @@ ERROR_PHRASES = {
     "format_error": "ghi đáp án sai định dạng",
 }
 graded: dict[str, GradingStatus] = {}
+submitting: dict[str, SubmitRequest] = {}
+submit_lock = Lock()
 
 
 def document_id_of(source_url: str) -> str:
@@ -263,22 +266,30 @@ def practice_set_of(
     )
 
 
+def attempt_history_id(attempt_id: UUID, user_id: str) -> str:
+    return str(uuid5(NAMESPACE_URL, f"attempt:{user_id}:{attempt_id}"))
+
+
+def saved_grading(saved: HistoryDetail) -> GradingStatus:
+    return GradingStatus(result=SubmitResponse(
+        history_id=saved.history_id, exam_id=saved.exam_id,
+        total_score=saved.total_score, correct_count=saved.correct_count,
+        per_question={q.question_id: q.evaluation for q in saved.questions},
+    ))
+
+
 def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_id: str) -> SubmitResponse:
     created = start_history(
         request.exam_id,
         request.mode,
         request.duration_seconds,
         user_id=user_id,
+        history_id=attempt_history_id(request.attempt_id, user_id) if request.attempt_id else None,
+        answers=(
+            (entry["item"].id, entry["student_answer"], evaluation, maximum_score(entry["item"]))
+            for entry, evaluation in zip(submissions, state["final_evaluations"], strict=True)
+        ),
     )
-
-    for submission, evaluation in zip(submissions, state["final_evaluations"]):
-        save_answer(
-            created.history_id,
-            submission["item"].id,
-            submission["student_answer"],
-            evaluation,
-            max_score=maximum_score(submission["item"]),
-        )
 
     return SubmitResponse(
         exam_id=request.exam_id,
@@ -305,6 +316,12 @@ def restock(mode: str, user_id: str) -> None:
         stock_practice(nodes[knowledge_id]["name"], user_id)
 
 
+def release_submission(user_id: str) -> None:
+    with submit_lock:
+        submitting.pop(user_id, None)
+        main.grading.pop(user_id, None)
+
+
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
     pool = ThreadPoolExecutor(max_workers=1)
     try:
@@ -316,7 +333,7 @@ def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str
         raise
     finally:
         pool.shutdown(wait=False)
-        main.grading.pop(user_id, None)
+        release_submission(user_id)
 
     if request.mode == "exam" and not request.guest and state.get("concept"):
         stock_practice(state["concept"], user_id, history_id=result.history_id, knowledge_id=state["knowledge_id"])
@@ -646,10 +663,20 @@ def post_hint(
     request: HintRequest,
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> StreamingResponse:
-    return StreamingResponse(
-        sse(give_hint(find_item(request.question_id), request.level, request.student_answer, request.previous_hint)),
-        media_type="text/event-stream",
-    )
+    item = find_item(request.question_id)
+
+    def events() -> Iterator[dict]:
+        complete = False
+        for event in give_hint(item, request.level, request.student_answer, request.previous_hint):
+            yield event
+            if event["type"] == "error":
+                return
+            if event["type"] == "content" and event["content"].strip():
+                complete = True
+        if complete:
+            yield {"type": "done", "content": ""}
+
+    return StreamingResponse(sse(events()), media_type="text/event-stream")
 
 
 @app.get("/api/teacher/questions")
@@ -704,12 +731,18 @@ def post_teacher_chat(
 
     def events() -> Iterator[dict]:
         chunks = []
+        length = 0
         for event in chat(request.message, request.history, item, request.student_answer):
             if event["type"] == "content":
+                length += len(event["content"])
+                if length > CHAT_RESPONSE_LIMIT:
+                    yield {"type": "error", "code": "response_too_long", "content": "Câu trả lời vượt quá 64.000 ký tự. Em hãy hỏi ngắn gọn hơn nhé."}
+                    return
                 chunks.append(event["content"])
             yield event
-        if item and chunks:
-            reply_id = reply_id_of(user_id, item.id, request.message, "".join(chunks), os.urandom(16).hex())
+        response = "".join(chunks)
+        if item and response.strip():
+            reply_id = reply_id_of(user_id, item.id, request.message, response, os.urandom(16).hex())
             yield {"type": "done", "content": "", "reply_id": reply_id}
 
     return StreamingResponse(sse(events()), media_type="text/event-stream")
@@ -852,8 +885,17 @@ def get_history_detail(
 @app.get("/api/exams/grading-status")
 def get_grading_status(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+    attempt_id: UUID | None = None,
 ) -> GradingStatus:
     user_id = creds.decoded["sub"]
+    if attempt_id:
+        active = submitting.get(user_id)
+        if active and active.attempt_id == attempt_id:
+            return GradingStatus(exam_id=active.exam_id)
+        saved = get_history(attempt_history_id(attempt_id, user_id), user_id=user_id)
+        if saved:
+            return saved_grading(saved)
+        return GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
     exam_id = main.grading.get(user_id)
 
     return GradingStatus(exam_id=exam_id) if exam_id else graded.get(user_id, GradingStatus())
@@ -867,26 +909,40 @@ def post_exam_submit(
 ) -> GradingStatus:
     user_id = creds.decoded["sub"]
 
-    if user_id in main.grading:
-        raise HTTPException(status_code=409, detail="Em đang có bài đang chấm, chờ chấm xong rồi nộp tiếp nha.")
+    with submit_lock:
+        active = submitting.get(user_id)
+        if active and request.attempt_id and active.attempt_id == request.attempt_id:
+            if (active.exam_id, active.mode, active.answers) != (request.exam_id, request.mode, request.answers):
+                raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
+            return GradingStatus(exam_id=request.exam_id)
+        if user_id in main.grading:
+            raise HTTPException(status_code=409, detail="Em đang có bài đang chấm, chờ chấm xong rồi nộp tiếp nha.")
+        saved = get_history(attempt_history_id(request.attempt_id, user_id), user_id=user_id) if request.attempt_id else None
+        if saved:
+            answers = {q.question_id: q.student_answer for q in saved.questions}
+            if (saved.exam_id, saved.mode) != (request.exam_id, request.mode) or answers != {a.question_id: a.student_answer for a in request.answers}:
+                raise HTTPException(409, "Lượt này đã được nộp với nội dung khác.")
+            return saved_grading(saved)
+        submitting[user_id] = request
+        main.grading[user_id] = request.exam_id
 
-    submissions = [
-        submission_of(answer.question_id, answer.student_answer)
-        for answer in request.answers
-    ]
-    keyed = [key_evaluation(submission["item"], submission["student_answer"]) for submission in submissions]
-    graded.pop(user_id, None)
-
-    if request.guest and all(keyed):
-        graded[user_id] = GradingStatus(result=recorded(request, submissions, grade_by_key(submissions, keyed, user_id=user_id), user_id))
-        background.add_task(restock, request.mode, user_id)
-
-        return graded[user_id]
-
-    main.grading[user_id] = request.exam_id
-    background.add_task(finish_grading, request, submissions, user_id)
-
-    return GradingStatus(exam_id=request.exam_id)
+    try:
+        submissions = [submission_of(a.question_id, a.student_answer) for a in request.answers]
+        graded.pop(user_id, None)
+        if request.guest:
+            keyed = [key_evaluation(s["item"], s["student_answer"]) for s in submissions]
+            if all(keyed):
+                state = grade_by_key(submissions, keyed, user_id=user_id)
+                status = GradingStatus(result=recorded(request, submissions, state, user_id))
+                graded[user_id] = status
+                background.add_task(restock, request.mode, user_id)
+                release_submission(user_id)
+                return status
+        background.add_task(finish_grading, request, submissions, user_id)
+        return GradingStatus(exam_id=request.exam_id)
+    except Exception:
+        release_submission(user_id)
+        raise
 
 
 @app.post("/api/practice/check-question")
@@ -895,21 +951,28 @@ def post_practice_check(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> Evaluation:
     user_id = credential_user_id(creds)
-    submission = submission_of(request.question_id, request.student_answer)
-    reviewed = (
-        get_history(request.history_id, user_id=user_id)
-        if user_id
-        else get_history(request.history_id)
-    )
-
-    owned = bool(user_id and reviewed) and user_id not in main.grading
-
-    if owned:
+    if not user_id:
+        raise HTTPException(401, "Em cần đăng nhập lại.")
+    with submit_lock:
+        reviewed = get_history(request.history_id, user_id=user_id)
+        if not reviewed or reviewed.mode not in ("practice", "review"):
+            raise HTTPException(404, "Không tìm thấy lượt luyện tập.")
+        previous = next((q for q in reviewed.questions if q.question_id == request.question_id), None)
+        if previous:
+            if previous.student_answer != request.student_answer:
+                raise HTTPException(409, "Câu này đã được chấm với câu trả lời khác. Em hãy xem lại lịch sử.")
+            return previous.evaluation
+        if user_id in main.grading:
+            raise HTTPException(409, "Em đang có bài đang chấm. Hãy thử lại sau.")
         main.grading[user_id] = reviewed.exam_id
 
     try:
-        state = grade([submission], user_id=user_id) if user_id else grade([submission])
-        evaluation = state.get("final_evaluations", state["evaluations"])[0]
+        submission = submission_of(request.question_id, request.student_answer)
+        try:
+            state = grade([submission], user_id=user_id)
+        except Exception as error:
+            raise HTTPException(503, "Chưa chấm được câu này. Em hãy thử kiểm tra lại.") from error
+        evaluation = (state.get("final_evaluations") or state["evaluations"])[0]
         save_answer(
             request.history_id, request.question_id, request.student_answer, evaluation,
             max_score=maximum_score(submission["item"]),
@@ -917,8 +980,7 @@ def post_practice_check(
     except IntegrityError:
         raise HTTPException(status_code=404, detail="Không tìm thấy lượt làm bài.")
     finally:
-        if owned:
-            main.grading.pop(user_id, None)
+        main.grading.pop(user_id, None)
 
     return evaluation
 

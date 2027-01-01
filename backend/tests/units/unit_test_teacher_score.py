@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from uuid import uuid4
 import sqlite3
 
 import pytest
@@ -120,6 +121,57 @@ def test_submit_response_matches_history_weighted_score(history_db, monkeypatch,
     assert router.get_grading_status(creds).exam_id is None
     assert result.total_score == 4.0  # 0.5 / 1.25 * 10
     assert history.get_history(result.history_id, user_id='student').total_score == result.total_score
+
+
+def test_submit_retry_returns_one_result_per_user_and_attempt(history_db, monkeypatch):
+    from api import router
+    from api.schema import Submission, SubmitRequest
+
+    monkeypatch.setattr(router, 'graded', {})
+    monkeypatch.setattr(router, 'find_item', item)
+    calls = []
+
+    def grade(submissions, *, user_id, mode):
+        calls.append(user_id)
+        return {'final_evaluations': [Evaluation(score=.25, correct=True, feedback='A')]}
+
+    monkeypatch.setattr(router, 'grade', grade)
+    body = SubmitRequest(exam_id='test', attempt_id=uuid4(), answers=[Submission(question_id='1', student_answer='A')])
+    student = SimpleNamespace(decoded={'sub': 'student'})
+    first = BackgroundTasks()
+    assert router.post_exam_submit(body, first, student).exam_id == 'test'
+    assert router.get_grading_status(student, body.attempt_id).exam_id == 'test'
+    retry = body.model_copy(update={'duration_seconds': 42})
+    another = BackgroundTasks()
+    assert router.post_exam_submit(retry, another, student).exam_id == 'test'
+    assert not another.tasks
+    task, = first.tasks
+    task.func(*task.args, **task.kwargs)
+    result = router.get_grading_status(student).result
+    router.graded.clear()
+    assert router.get_grading_status(student, body.attempt_id).result == result
+    assert router.get_grading_status(student, uuid4()).result is None
+    assert router.post_exam_submit(retry, another, student).result == result
+    assert not another.tasks
+    changed = body.model_copy(update={'answers': [Submission(question_id='1', student_answer='B')]})
+    with pytest.raises(router.HTTPException) as conflict:
+        router.post_exam_submit(changed, another, student)
+    assert conflict.value.status_code == 409
+    for user, request in [('other', body), ('student', body.model_copy(update={'attempt_id': uuid4()}))]:
+        background = BackgroundTasks()
+        router.post_exam_submit(request, background, SimpleNamespace(decoded={'sub': user}))
+        task, = background.tasks
+        task.func(*task.args, **task.kwargs)
+    assert calls == ['student', 'other', 'student']
+    assert len(history.list_history(user_id='student')) == 2
+    assert router.get_grading_status(student, body.attempt_id).result == result
+
+
+def test_failed_record_rolls_back_partial_attempt(history_db):
+    verdict = Evaluation(score=.25, correct=True, feedback='A')
+    with pytest.raises(sqlite3.IntegrityError):
+        history.start_history('exam', answers=[('1', 'A', verdict, .25), (None, 'A', verdict, .25)])
+    assert not history.list_history()
 
 
 def test_solution_opens_stream_before_model_and_emits_each_chunk(monkeypatch):

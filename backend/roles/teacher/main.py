@@ -17,6 +17,13 @@ from .schema import ChatMessage
 
 TEACHER_MODEL = os.getenv("OPENROUTER_TEACHER_MODEL")
 MAX_HINT_LEVEL = len(HINT_LEVELS)
+HINT_CHOICE = re.compile(
+    r"\b(?:đáp án|đáp số|phương án|kết quả là|"
+    r"(?:chọn|khoanh|tích|đánh dấu|câu|ý|mục|ô|lựa chọn)\W+"
+    r"(?:(?:vào|là)\W+)?(?:thứ|đầu|cuối|[a-d]|\d+)|"
+    r"(?:câu|ý|mục|ô|lựa chọn)\W+(?:số|nhất|một|hai|ba|bốn|tư)|"
+    r"[a-d]\W+(?:là\s+)?(?:đúng|sai))\b", re.IGNORECASE,
+)
 CONTROL_ESCAPES = {"\b": "\\b", "\f": "\\f", "\t": "\\t", "\r": "\\r", "\n": "\\n"}
 CONTROL_PATTERN = re.compile(r"[\b\f\t]|\r(?!\n)|\n(?=(?:eq|e|abla|otin|exists|u|leq|geq|ot|mid|parallel)\b)")
 
@@ -194,8 +201,13 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
 def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None] = "", previous_hint: str = "") -> Iterator[dict]:
     level = min(max(level, 1), MAX_HINT_LEVEL)
     prompt = build_hint_prompt(item, level, student_answer, previous_hint)
-    if level > 1:
-        hint = (hinter().invoke(prompt) or {}).get("hint", "").strip()
+    hint = restore_latex((hinter().invoke(prompt) or {}).get("hint", "")).strip()
+    if not hint:
+        raise RuntimeError("Chưa nhận được gợi ý. Em thử lại nhé.")
+    unsafe = HINT_CHOICE.search(hint) or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
+    if level == 1:
+        fallback = "Em hãy xác định đại lượng đề yêu cầu và quy tắc liên hệ nó với dữ kiện đã cho."
+    else:
         if level == 2:
             hint = re.sub(r"\$[^$]+\$", "___", hint)
             text = hint.replace("___", " ")
@@ -207,22 +219,12 @@ def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None
             fallback = "Sau bước vừa rồi, em có thể dùng dữ kiện nào trong đề để kiểm tra kết quả của mình?"
 
         words = text.removesuffix(ending).replace(",", " ").split()
-        if (
+        unsafe = unsafe or (
             not hint.endswith(ending) or len(words) < 3
             or not all(word.isalpha() for word in words)
-            or re.search(r"\b(?:[A-D]|đáp án|phương án|kết quả là)\b", hint, re.I)
-            or (item.parts and re.search(r"\b(?:đúng|sai)\b", hint, re.I))
-        ):
-            hint = fallback
-        yield {"type": "content", "content": hint}
-        return
-
-    sent = ""
-    for partial in hinter().stream(prompt):
-        hint = restore_latex(partial.get("hint", ""))
-        if len(hint) > len(sent):
-            yield {"type": "content", "content": hint[len(sent):]}
-            sent = hint
+            or re.search(r"\b[A-D]\b", hint, re.I)
+        )
+    yield {"type": "content", "content": fallback if unsafe else hint}
 
 
 @traceable(name="[TEACHER]: Chat")

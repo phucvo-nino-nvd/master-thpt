@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
+from contextlib import nullcontext
 from datetime import date
 from dotenv import load_dotenv
-from sqlite3 import Row
+from sqlite3 import Connection, Row
 from uuid import uuid4
 
 import json
@@ -93,10 +95,12 @@ def start_history(
     duration_seconds: int | None = None,
     *,
     user_id: str | None = None,
+    history_id: str | None = None,
+    answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
 ) -> HistoryCreated:
     init_db()
 
-    history_id = str(uuid4())
+    history_id = history_id or str(uuid4())
 
     with get_connection() as conn:
         conn.execute(
@@ -106,6 +110,8 @@ def start_history(
             """,
             (history_id, user_id or "", exam_id, mode, duration_seconds),
         )
+        for question_id, answer, evaluation, maximum in answers:
+            save_answer(history_id, question_id, answer, evaluation, max_score=maximum, connection=conn)
 
     return HistoryCreated(history_id=history_id)
 
@@ -117,10 +123,12 @@ def save_answer(
     evaluation: Evaluation,
     *,
     max_score: float | None = None,
+    connection: Connection | None = None,
 ) -> None:
-    init_db()
+    if connection is None:
+        init_db()
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         conn.execute(
             """
             INSERT INTO history_question (

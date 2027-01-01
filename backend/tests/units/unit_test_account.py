@@ -119,26 +119,40 @@ def test_hint_uses_the_last_step_without_changing_the_stream(client, monkeypatch
     question = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa", solution="Kết quả: 42")
     monkeypatch.setattr(router, "find_item", lambda _: question)
     model = Mock()
-    model.stream.side_effect = lambda _: iter([{"hint": "Bước"}, {"hint": "Bước tiếp."}])
     step = "Hãy nhóm các số hạng có cùng dấu trong $x+y$."
     check = "Em kiểm tra tổng bằng phép tính nào?"
-    model.invoke.side_effect = [{"hint": step}, {"hint": check}]
+    concept = "Hãy chọn một quy tắc phù hợp với biểu thức $x+y$."
+    model.invoke.side_effect = [{"hint": concept}, {"hint": step}, {"hint": check}, {}, RuntimeError("offline")]
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     previous = "Thay số vào biểu thức."
-    expected_chunks = (["Bước", " tiếp."], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
+    expected_chunks = ([concept], ["Hãy nhóm các số hạng có cùng dấu trong ___."], [check])
     for level, expected in enumerate(expected_chunks, 1):
         body = {"question_id": "q", "level": level, "previous_hint": previous}
         response = http.post("/api/hints", json=body)
         assert response.status_code == 200
-        chunks = [json.loads(line[6:])["content"] for line in response.text.splitlines() if line]
-        assert chunks == expected
-        prompt = (model.stream if level == 1 else model.invoke).call_args.args[0]
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+        assert events[-1] == {"type": "done", "content": ""}
+        assert [event["content"] for event in events[:-1]] == expected
+        prompt = model.invoke.call_args.args[0]
         assert (previous in prompt) == (level > 1)
         assert question.solution not in prompt
         assert prompt.endswith(teacher.HINT_LEVELS[level - 1])
+    for _ in range(2):
+        response = http.post("/api/hints", json=body)
+        assert [json.loads(line[6:])["type"] for line in response.text.splitlines() if line] == ["error"]
+    monkeypatch.setattr(router, "give_hint", lambda *_: iter([{"type": "content", "content": "dở"}, {"type": "error", "content": "offline"}]))
+    assert '"done"' not in http.post("/api/hints", json=body).text
 
 
 @pytest.mark.parametrize("level, leak", [
+    (1, "Chọn đáp án C."),
+    (1, "Em hãy chọn **B**."),
+    (1, "Hãy chọn câu thứ ba."),
+    (1, "Khoanh C."),
+    (2, "Em hãy khoanh ô thứ ba."),
+    (3, "Em có khoanh ô thứ ba?"),
+    (2, "Hãy chọn ý cuối cùng."),
+    (3, "Em có chọn câu thứ ba?"),
     (2, "Viết đạo hàm của tổng là $y'=f'(x)+g'(x)$, rồi thay $f'(x)=x$ và $g'(x)=x^2$. Sau khi thay, biểu thức sẽ là $y'=x+x^2$."),
     (2, "Em hãy chọn C."),
     (2, "Ta được x + x²."),
@@ -160,7 +174,7 @@ def test_hint_never_streams_a_rejected_answer(monkeypatch, level, leak):
     monkeypatch.setattr(teacher, "hinter", lambda: model)
     messages = list(teacher.give_hint(item, level))
     assert len(messages) == 1
-    assert messages[0]["content"].endswith("." if level == 2 else "?")
+    assert messages[0]["content"].endswith("?" if level == 3 else ".")
     assert leak not in messages[0]["content"]
     assert not any(char in messages[0]["content"] for char in "$=^+²")
     model.stream.assert_not_called()
@@ -224,6 +238,32 @@ def test_chat_feedback_rejects_invalid_or_anonymous_input(client):
         assert http.post(path, json={**body, **change}).status_code == 422
     creds.decoded = {}
     assert http.post(path, json={**body, "details": "Thiếu bước"}).status_code == 401
+
+
+def test_chat_limits_match_feedback_before_issuing_reply_ids(client, monkeypatch):
+    from api import router
+
+    http, creds = client
+    creds.decoded["pla"] = "u:pro"
+    monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid))
+    for delta in (-1, 0, 1):
+        prompt = "🎓" * (16000 + delta)
+        text = "x" * (64000 + delta)
+        chat = Mock(return_value=[{"type": "content", "content": piece} for piece in (text[:-1], text[-1])])
+        monkeypatch.setattr(router, "chat", chat)
+        body = {"message": prompt, "question_id": "q"}
+        if delta == 1:
+            assert http.post("/api/teacher/chat", json=body).status_code == 422
+            chat.assert_not_called()
+            body["message"] = "Em cần giúp."
+        response = http.post("/api/teacher/chat", json=body)
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+        if delta == 1:
+            assert events[-1]["code"] == "response_too_long"
+            assert not any("reply_id" in event for event in events)
+        else:
+            feedback = {"prompt": prompt, "response": text, "question_id": "q", "rating": "up", "reply_id": events[-1]["reply_id"]}
+            assert http.post("/api/teacher/feedback", json=feedback).status_code == 200
 
 
 def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch):

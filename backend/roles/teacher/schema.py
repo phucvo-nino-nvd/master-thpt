@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+ChatPrompt = Annotated[str, Field(pattern=r"\S", max_length=16000)]
+CHAT_RESPONSE_LIMIT = 64000
 
 
 class HintRequest(BaseModel):
@@ -26,9 +30,9 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    message: str
+    message: ChatPrompt
     history: list[ChatMessage] = []
-    question_id: str = ""
+    question_id: str = Field(default="", max_length=256)
     student_answer: str | list[bool | None] = ""
 
 
@@ -37,8 +41,8 @@ class ChatFeedback(BaseModel):
 
     reply_id: str = Field(pattern=r"^[a-f0-9]{96}$")
     question_id: str = Field(pattern=r"\S", max_length=256)
-    prompt: str = Field(pattern=r"\S", max_length=16000)
-    response: str = Field(pattern=r"\S", max_length=64000)
+    prompt: ChatPrompt
+    response: str = Field(pattern=r"\S", max_length=CHAT_RESPONSE_LIMIT)
     rating: Literal["up", "down"] | None
     reasons: list[Literal[
         "Sai hoặc thiếu thông tin", "Không làm theo yêu cầu", "Lạc đề", "Quên ngữ cảnh",

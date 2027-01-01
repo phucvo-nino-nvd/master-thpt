@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from roles.teacher.rubric import answer_of, apply_rubric, key_evaluation, settled
+from roles.teacher.rubric import answer_of, apply_rubric, key_evaluation, match_answer, settled
 from common.schema import Evaluation
 from knowledge.bank.main import Item
 
@@ -129,3 +129,12 @@ def test_key_evaluation_grades_both_ways_without_the_llm():
     partial = key_evaluation(ITEM, [True, True])
     assert partial.part_correct == [True, False] and not partial.correct
     assert key_evaluation(UNKEYED_CHOICE, "A") is None
+
+
+def test_short_answers_compare_exact_decimal_values():
+    for key, reply in (("1990", "1990,0"), ("43", "43.0"), ("5,91", "5,910"), ("-0.20", "$-,2$"), ("0", "-0.0")):
+        item = ITEM.model_copy(update={"type": "short_answer", "parts": [], "solution": f"Kết quả: {key}"})
+        assert key_evaluation(item, reply).correct
+        assert not match_answer(item, "43,1").correct
+        for wrong in ("43,1", "43.0000000000000001", "43 cm", ""):
+            assert not key_evaluation(item, wrong).correct
