@@ -129,6 +129,10 @@
   "fec6c129-8b45-5fb8-be29-57e11e7d683c",
   "fff9ca56-1c8d-59f4-a64d-c9b2443dbf68"
  ],
+ "empty": [
+  "toan-12-tap-1:0008",
+  "toan-12-tap-2:0006"
+ ],
  "stations": {
   "toan-12-tap-1:0001": [
    "00493b9d-35e2-57c4-8df8-8b827516dc9f",

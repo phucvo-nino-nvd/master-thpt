@@ -490,15 +490,11 @@ def earlier_path() -> dict:
     return load_json(Path(__file__).with_name("earlier_path.json"))
 
 
-def links_for(run: Mapping, knowledge_by_question: Mapping[str, list[str]]) -> Mapping[str, list[str]]:
-    saved = run.get("outcome") is not None or run["mode"] not in PATH_MODES
-    return knowledge_by_question if saved else {**knowledge_by_question, **earlier_path()["links"]}
-
-
 def run_passed(run: Mapping, knowledge_by_question: Mapping[str, list[str]]) -> bool:
     if run.get("outcome") is not None:
         return run["outcome"] == "passed"
-    return passed(run["answers"], links_for(run, knowledge_by_question))
+    # What to practise next follows today's links. Whether an earlier run passed does not.
+    return passed(run["answers"], {**knowledge_by_question, **earlier_path()["links"]})
 
 
 def pick_questions(
@@ -589,12 +585,12 @@ def obstacle_of(
     if any(run_passed(run, knowledge_by_question) for run in chain):
         return None, []
 
-    links = links_for(chain[-1], knowledge_by_question)
+    earlier = earlier_path()["links"]
     wrong = {
         knowledge_id
         for answer in chain[-1]["answers"]
         if not answer["correct"]
-        for knowledge_id in links.get(answer["question_id"], [])
+        for knowledge_id in knowledge_by_question.get(answer["question_id"]) or earlier.get(answer["question_id"], [])
     }
     targets = set()
 
@@ -626,22 +622,23 @@ def skip_review(runs: Sequence[Mapping], knowledge_by_question: Mapping[str, lis
     if not skips or run_passed(runs[skips[-1]], knowledge_by_question):
         return []
 
-    def concepts(run, correct):
-        links = links_for(run, knowledge_by_question)
-        return {
-            knowledge_id
-            for answer in run["answers"]
-            if bool(answer["correct"]) == correct
-            for knowledge_id in links.get(answer["question_id"], [])
-        }
+    def unfixed(links: Mapping[str, list[str]]) -> set[str]:
+        def concepts(answers, correct):
+            return {
+                knowledge_id
+                for answer in answers
+                if bool(answer["correct"]) == correct
+                for knowledge_id in links.get(answer["question_id"], [])
+            }
 
-    fixed = {
-        knowledge_id
-        for run in runs[skips[-1] + 1:]
-        for knowledge_id in concepts(run, True)
-    }
+        fixed = {knowledge_id for run in runs[skips[-1] + 1:] for knowledge_id in concepts(run["answers"], True)}
+        return concepts(runs[skips[-1]]["answers"], False) - fixed
 
-    return sorted(concepts(runs[skips[-1]], False) - fixed)
+    # A review finished with the earlier links still counts.
+    if runs[skips[-1]].get("outcome") is None and not unfixed({**knowledge_by_question, **earlier_path()["links"]}):
+        return []
+
+    return sorted(unfixed(knowledge_by_question))
 
 
 def placement_runs(runs: Sequence[Mapping]) -> list[Mapping]:
@@ -685,15 +682,18 @@ def outcome_of(mode: str, answers: Sequence[Mapping]) -> str | None:
 
     path, groups = quest_groups()
     keyed = keyed_questions()
-    return first_unpassed(
-        answers,
-        {
-            station["id"]: station_questions(keyed_only(groups[station["id"]], keyed))
-            for stage in path
-            for station in stage["stations"]
-        },
-        knowledge_by_question,
-    )
+    stations = {
+        station["id"]: station_questions(keyed_only(groups[station["id"]], keyed))
+        for stage in path
+        for station in stage["stations"]
+    }
+
+    # A retake opened before the bank changed has fewer questions than any paper made now.
+    full = min(PLACEMENT_QUESTIONS, sum(map(bool, stations.values())))
+    if len(question_ids) < full and set(question_ids) <= set(earlier["askable"]):
+        return first_unpassed(answers, earlier["stations"], earlier["links"])
+
+    return first_unpassed(answers, stations, knowledge_by_question)
 
 
 def placement_of(
@@ -723,7 +723,7 @@ def placement_of(
         if probes[-1].get("outcome") is not None:
             station_id = probes[-1]["outcome"]
         elif {answer["question_id"] for answer in answers} <= set(earlier["askable"]):
-            station_id = first_unpassed(answers, earlier["stations"], links_for(probes[-1], knowledge_by_question))
+            station_id = first_unpassed(answers, earlier["stations"], {**knowledge_by_question, **earlier["links"]})
         else:
             station_id = first_unpassed(
                 answers, {stations[position]["id"]: station_questions(groups[stations[position]["id"]]) for position in probeable},
@@ -767,6 +767,27 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
         if (run["mode"], run["exam_id"]) == ("skip", f"skip:{stage['id']}")
         and run_passed(run, knowledge_by_question)
     )])
+    place = {item["id"]: position for position, item in enumerate(
+        item for stage in path for item in [*stage["stations"], stage]
+    )}
+    since = max((position for position, run in enumerate(runs) if run["mode"] == "placement"), default=-1) + 1
+
+    # Stations without questions used to open the next item by themselves. Students who got past one while it was
+    # empty keep that step: they ran a later item since the last placement, or won the item right before it.
+    reached = max((
+        place.get(run["exam_id"].removeprefix("obstacle:"), 0)
+        for run in runs[since:]
+        if run["mode"] in ("checkpoint", "obstacle")
+    ), default=0)
+    earlier_win = max((
+        place.get(run["exam_id"], -1)
+        for run in runs
+        if run["mode"] == "checkpoint" and run.get("outcome") is None and run_passed(run, knowledge_by_question)
+    ), default=-1)
+    won |= {
+        item_id for item_id in earlier_path()["empty"]
+        if place.get(item_id, len(place)) <= max(reached - 1, earlier_win + 1)
+    }
     current = None
     obstacle = None
     missing: list[str] = []
