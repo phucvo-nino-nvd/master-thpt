@@ -4,6 +4,73 @@
   "grade": 11,
   "questions": [
     {
+      "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Tính đạo hàm của hàm số $f(x) = x^3 - 2x^2 + 5x - 1$.",
+      "options": [
+        {
+          "label": "A",
+          "content": "$3x^2 - 4x + 5$"
+        },
+        {
+          "label": "B",
+          "content": "$3x^2 - 4x$"
+        },
+        {
+          "label": "C",
+          "content": "$3x^2 - 2x + 5$"
+        },
+        {
+          "label": "D",
+          "content": "$x^2 - 4x + 5$"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Một chất điểm chuyển động theo phương trình $s(t) = t^3 - 3t^2 + 2t$ (trong đó $s$ tính bằng mét, $t$ tính bằng giây). Tính vận tốc của chất điểm tại thời điểm $t = 2$ giây.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Tính đạo hàm của hàm số $f(x) = e^{2x} + \\ln x$.",
+      "options": [
+        {
+          "label": "A",
+          "content": "$2e^{2x} + \\frac{1}{x}$"
+        },
+        {
+          "label": "B",
+          "content": "$e^{2x} + \\frac{1}{x}$"
+        },
+        {
+          "label": "C",
+          "content": "$2e^{2x} + \\ln x$"
+        },
+        {
+          "label": "D",
+          "content": "$e^{2x} + \\ln x$"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
       "section": "II",
       "number": "1",
       "type": "true_false",

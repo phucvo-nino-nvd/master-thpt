@@ -1013,9 +1013,26 @@
     {
       "section": null,
       "number": "20",
-      "type": "unknown",
-      "content": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2} a^4 + a^3$ bằng\n\nA. $\\frac{5}{2}$.\n\nB. $\\frac{3}{2} - \\frac{1}{2} \\log_a(a+1)$.\n\nC. $\\frac{7}{2}$.\n\nD. $\\frac{3}{2} + \\frac{1}{2} \\log_a(a+1)$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2} a^4 + a^3$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "$\\frac{5}{2}$."
+        },
+        {
+          "label": "B",
+          "content": "$\\frac{3}{2} - \\frac{1}{2} \\log_a(a+1)$."
+        },
+        {
+          "label": "C",
+          "content": "$\\frac{7}{2}$."
+        },
+        {
+          "label": "D",
+          "content": "$\\frac{3}{2} + \\frac{1}{2} \\log_a(a+1)$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Với $a$ là số thực dương khác 1 tùy ý, biểu thức $\\log_{a^2}(a^4 + a^3)$ bằng\n\nA. $\\frac{5}{2}$.\n\nB. $\\frac{3}{2} - \\frac{1}{2}\\log_a(a+1)$.\n\nC. $\\frac{7}{2}$.\n\nD. $\\frac{3}{2} + \\frac{1}{2}\\log_a(a+1)$.\n\nLời giải\n\nChọn D\n\n$$\\text{Ta có: } \\log_{a^2}(a^4 + a^3) = \\log_{a^2} a^3(a+1) = \\frac{3}{2} + \\frac{1}{2}\\log_a(a+1).$$",
@@ -1075,9 +1092,26 @@
     {
       "section": null,
       "number": "21",
-      "type": "unknown",
-      "content": "Cho hai số phức $z = -3 + 2i$ và $w = 1 - 4i$. Trong mặt phẳng tọa độ $Oxy$, điểm biểu diễn số phức $u = \\bar{z} + w$ là\n\nA. $M(-2; -2)$.\n\nB. $N(-2; -6)$.\n\nC. $P(4; -2)$.\n\nD. $Q(2; -6)$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hai số phức $z = -3 + 2i$ và $w = 1 - 4i$. Trong mặt phẳng tọa độ $Oxy$, điểm biểu diễn số phức $u = \\bar{z} + w$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$M(-2; -2)$."
+        },
+        {
+          "label": "B",
+          "content": "$N(-2; -6)$."
+        },
+        {
+          "label": "C",
+          "content": "$P(4; -2)$."
+        },
+        {
+          "label": "D",
+          "content": "$Q(2; -6)$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Cho hai số phức $z = -3 + 2i$ và $w = 1 - 4i$. Trong mặt phẳng tọa độ $Oxy$, điểm biểu diễn số phức $u = \\bar{z} + w$ là\n\nA. $M(-2; -2)$.\n\nB. $N(-2; -6)$.\n\nC. $P(4; -2)$.\n\nD. $Q(2; -6)$.\n\nLời giải\n\nChọn B\n\n$$\\text{Ta có: } \\bar{z} = -3 - 2i$$\n\n$$u = -2 - 6i \\text{ nên điểm } N(-2; -6) \\text{ biểu diễn số phức } u.$$",
@@ -1137,9 +1171,26 @@
     {
       "section": null,
       "number": "22",
-      "type": "unknown",
-      "content": "Cho hình lăng trụ tứ giác đều $ABCD.A'B'C'D'$ có $AB = a$, $AA' = \\sqrt{6}a$. Góc giữa $AC'$ và $(A'B'C'D')$ bằng\n\nA. $30^\\circ$.\n\nB. $60^\\circ$.\n\nC. $45^\\circ$.\n\nD. $90^\\circ$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hình lăng trụ tứ giác đều $ABCD.A'B'C'D'$ có $AB = a$, $AA' = \\sqrt{6}a$. Góc giữa $AC'$ và $(A'B'C'D')$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "$30^\\circ$."
+        },
+        {
+          "label": "B",
+          "content": "$60^\\circ$."
+        },
+        {
+          "label": "C",
+          "content": "$45^\\circ$."
+        },
+        {
+          "label": "D",
+          "content": "$90^\\circ$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Cho lăng trụ tứ giác đều $ABCD.A'B'C'D'$ có $AB = a$, $AA' = \\sqrt{6}a$. Góc giữa $AC'$ và $(A'B'C'D')$ bằng\n\nA. $30^\\circ$\n\nB. $60^\\circ$\n\nC. $45^\\circ$\n\nD. $90^\\circ$\n\nLời giải\n\nChọn B\n\nTa có : $(AC', (A'B'C'D')) = \\widehat{AC'A'} = 60^\\circ$\n\nTrong tam giác vuông $AA'C'$ : $\\tan \\widehat{AC'A'} = \\frac{AA'}{A'C'} = \\frac{a\\sqrt{6}}{a\\sqrt{2}} = \\sqrt{3}$.",
@@ -1199,9 +1250,26 @@
     {
       "section": null,
       "number": "23",
-      "type": "unknown",
-      "content": "Trong không gian $Oxyz$, phương trình chính tắc của đường thẳng $\\Delta$ đi qua $M(3; 2; -1)$ và nhận $\\vec{u}(-5; 6; 7)$ làm vectơ chỉ phương là\n\nA. $\\Delta : \\frac{x-5}{3} = \\frac{y+6}{2} = \\frac{z+7}{-1}$.\n\nB. $\\Delta : \\frac{x+3}{-5} = \\frac{y+2}{6} = \\frac{z-1}{7}$.\n\nC. $\\Delta : \\frac{x-3}{-5} = \\frac{y-2}{6} = \\frac{z+1}{7}$.\n\nD. $\\Delta : \\frac{x+5}{3} = \\frac{y-6}{2} = \\frac{z-7}{-1}$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Trong không gian $Oxyz$, phương trình chính tắc của đường thẳng $\\Delta$ đi qua $M(3; 2; -1)$ và nhận $\\vec{u}(-5; 6; 7)$ làm vectơ chỉ phương là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$\\Delta : \\frac{x-5}{3} = \\frac{y+6}{2} = \\frac{z+7}{-1}$."
+        },
+        {
+          "label": "B",
+          "content": "$\\Delta : \\frac{x+3}{-5} = \\frac{y+2}{6} = \\frac{z-1}{7}$."
+        },
+        {
+          "label": "C",
+          "content": "$\\Delta : \\frac{x-3}{-5} = \\frac{y-2}{6} = \\frac{z+1}{7}$."
+        },
+        {
+          "label": "D",
+          "content": "$\\Delta : \\frac{x+5}{3} = \\frac{y-6}{2} = \\frac{z-7}{-1}$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Trong không gian $Oxyz$, phương trình chính tắc của đường thẳng $\\Delta$ đi qua $M(3;2;-1)$ và nhận $\\vec{u} = (-5;6;7)$ làm vectơ chỉ phương là\n\nA. $\\Delta: \\frac{x-5}{3} = \\frac{y+6}{2} = \\frac{z+7}{-1}$\n\nB. $\\Delta: \\frac{x+3}{-5} = \\frac{y+2}{6} = \\frac{z-1}{7}$\n\nC. $\\Delta: \\frac{x-3}{-5} = \\frac{y-2}{6} = \\frac{z+1}{7}$\n\nD. $\\Delta: \\frac{x+5}{3} = \\frac{y-6}{2} = \\frac{z-7}{-1}$\n\nLời giải\n\nChọn C",
@@ -1261,9 +1329,26 @@
     {
       "section": null,
       "number": "24",
-      "type": "unknown",
-      "content": "Biết $\\int_0^2 f(x)dx = 4$, tích phân $\\int_0^2 f(x) - 1 dx$ bằng\n\nA. 3.\n\nB. 5.\n\nC. -3.\n\nD. 2.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Biết $\\int_0^2 f(x)dx = 4$, tích phân $\\int_0^2 f(x) - 1 dx$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "3."
+        },
+        {
+          "label": "B",
+          "content": "5."
+        },
+        {
+          "label": "C",
+          "content": "-3."
+        },
+        {
+          "label": "D",
+          "content": "2."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Biết $\\int_0^2 f(x)dx = 4$, tích phân $\\int_0^2 (f(x)-1)dx$ bằng\n\nA. 3.\n\nB. 5.\n\nC. -3.\n\nD. 2.\n\nLời giải\n\nChọn D\n\n$$\\int_0^2 (f(x)-1)dx = \\int_0^2 f(x)dx - \\int_0^2 1dx = 4 - 2 = 2.$$",
@@ -1323,9 +1408,26 @@
     {
       "section": null,
       "number": "25",
-      "type": "unknown",
-      "content": "Cho hai số phức $z_1 = 2 + 3i$ và $z_2 = 1 + 2i$. Mô đun của số phức $z = z_1 - z_2$ bằng\n\nA. 10.\n\nB. 2.\n\nC. $\\sqrt{10}$.\n\nD. $\\sqrt{2}$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hai số phức $z_1 = 2 + 3i$ và $z_2 = 1 + 2i$. Mô đun của số phức $z = z_1 - z_2$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "10."
+        },
+        {
+          "label": "B",
+          "content": "2."
+        },
+        {
+          "label": "C",
+          "content": "$\\sqrt{10}$."
+        },
+        {
+          "label": "D",
+          "content": "$\\sqrt{2}$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Cho hai số phức $z_1 = 2 + 3i$ và $z_2 = 1 + 2i$. Môđun của số phức $z = z_1 - z_2$ bằng\n\nA. 10\n\nB. 2\n\nC. $\\sqrt{10}$\n\nD. $\\sqrt{2}$\n\nLời giải\n\nChọn D\n\nTa có: $|z| = |1 + i| = \\sqrt{2}$.",
@@ -1385,9 +1487,26 @@
     {
       "section": null,
       "number": "26",
-      "type": "unknown",
-      "content": "Một dãy gồm 6 chiếc ghế được xếp liền nhau thành một hàng ngang. Xếp ngẫu nhiên 2 người phụ nữ và 4 người đàn ông vào dãy ghế đó, xác suất để 2 người phụ nữ không ngồi kề nhau bằng\n\nA. $\\frac{1}{6}$.\n\nB. $\\frac{2}{3}$.\n\nC. $\\frac{1}{3}$.\n\nD. $\\frac{5}{6}$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Một dãy gồm 6 chiếc ghế được xếp liền nhau thành một hàng ngang. Xếp ngẫu nhiên 2 người phụ nữ và 4 người đàn ông vào dãy ghế đó, xác suất để 2 người phụ nữ không ngồi kề nhau bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "$\\frac{1}{6}$."
+        },
+        {
+          "label": "B",
+          "content": "$\\frac{2}{3}$."
+        },
+        {
+          "label": "C",
+          "content": "$\\frac{1}{3}$."
+        },
+        {
+          "label": "D",
+          "content": "$\\frac{5}{6}$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Một dãy gồm 6 chiếc ghế được xếp liền nhau thành một hàng ngang. Xếp ngẫu nhiên 2 người phụ nữ và 4 người đàn ông vào một dãy ghế đó, xác suất để 2 người nữ không ngồi kề nhau bằng\n\nA. $\\frac{1}{6}$.\n\nB. $\\frac{2}{3}$.\n\nC. $\\frac{1}{3}$.\n\nD. $\\frac{5}{6}$.\n\nLời giải\n\nChọn B\n\nSố phần tử không gian mẫu: $n(\\Omega) = 6! = 720$.\n\nGọi $A$ là biến cố: “2 người nữ không ngồi kề nhau”\n\nGọi $\\overline{A}$ là biến cố: “2 người nữ ngồi kề nhau”\n\nSố phần tử của biến cố $\\overline{A}$: $n(\\overline{A}) = 2!5! = 240$.\n\nXác suất 2 người nữ không ngồi kề nhau: $P(A) = 1 - \\frac{n(\\overline{A})}{n(\\Omega)} = 1 - \\frac{240}{720} = \\frac{2}{3}$.",
@@ -1447,9 +1566,26 @@
     {
       "section": null,
       "number": "27",
-      "type": "unknown",
-      "content": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x^4 - 3x^2, \\forall x \\in \\mathbb{R}$. Số điểm cực trị của hàm số $g(x) = 2f(x) - 3$ là\n\nA. 1.\n\nB. 3.\n\nC. 4.\n\nD. 2.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x^4 - 3x^2, \\forall x \\in \\mathbb{R}$. Số điểm cực trị của hàm số $g(x) = 2f(x) - 3$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "1."
+        },
+        {
+          "label": "B",
+          "content": "3."
+        },
+        {
+          "label": "C",
+          "content": "4."
+        },
+        {
+          "label": "D",
+          "content": "2."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x^4 - 3x^2, \\forall x \\in \\mathbb{R}$. Số điểm cực trị của hàm số $g(x) = 2f(x) - 3$ là\n\nA. 1.\n\nB. 3.\n\nC. 4.\n\nD. 2.\n\nLời giải\n\nChọn D\n\nTa có: $g'(x) = 2f'(x)$\n\n$$g'(x) = 0 \\Leftrightarrow 2 \\cdot f'(x) = 0 \\Leftrightarrow 2(x^4 - 3x^2) = 0$$\n\n$$\\Leftrightarrow \\begin{cases} x^2 = 0 \\\\ x^2 - 3 = 0 \\end{cases} \\Leftrightarrow \\begin{cases} x = 0 \\text{ (kép)} \\\\ x = \\pm\\sqrt{3} \\end{cases}$$\n\nSố điểm cực trị của hàm số $g(x)$ là 2.",
@@ -1509,9 +1645,26 @@
     {
       "section": null,
       "number": "28",
-      "type": "unknown",
-      "content": "Họ các nguyên hàm của hàm số $f(x) = \\cos 2x - 2^x$ là\n\nA. $F(x) = -\\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$.\n\nB. $F(x) = \\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$.\n\nC. $F(x) = -\\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$.\n\nD. $F(x) = \\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Họ các nguyên hàm của hàm số $f(x) = \\cos 2x - 2^x$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$F(x) = -\\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$."
+        },
+        {
+          "label": "B",
+          "content": "$F(x) = \\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$."
+        },
+        {
+          "label": "C",
+          "content": "$F(x) = -\\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$."
+        },
+        {
+          "label": "D",
+          "content": "$F(x) = \\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Họ các nguyên hàm của hàm số $f(x) = \\cos 2x - 2^x$ là\n\nA. $F(x) = -\\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$.\n\nB. $F(x) = \\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$.\n\nC. $F(x) = -\\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$.\n\nD. $F(x) = \\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$.\n\nLời giải\n\nChọn B",
@@ -1571,9 +1724,26 @@
     {
       "section": null,
       "number": "29",
-      "type": "unknown",
-      "content": "Đạo hàm của hàm số $f(x) = \\log_3(x^2 + 1)$ là\n\nA. $f'(x) = \\frac{2x}{(x^2 + 1) \\ln 3}$.\n\nB. $f'(x) = \\frac{1}{(x^2 + 1) \\ln 3}$.\n\nC. $f'(x) = \\frac{1}{x^2 + 1}$.\n\nD. $f'(x) = \\frac{2x}{x^2 + 1}$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Đạo hàm của hàm số $f(x) = \\log_3(x^2 + 1)$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$f'(x) = \\frac{2x}{(x^2 + 1) \\ln 3}$."
+        },
+        {
+          "label": "B",
+          "content": "$f'(x) = \\frac{1}{(x^2 + 1) \\ln 3}$."
+        },
+        {
+          "label": "C",
+          "content": "$f'(x) = \\frac{1}{x^2 + 1}$."
+        },
+        {
+          "label": "D",
+          "content": "$f'(x) = \\frac{2x}{x^2 + 1}$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": "Đạo hàm của hàm số $f(x) = \\log_3(x^2 + 1)$ là\n\nA. $f'(x) = \\frac{2x}{(x^2 + 1) \\ln 3}$.\n\nB. $f'(x) = \\frac{1}{(x^2 + 1) \\ln 3}$.\n\nC. $f'(x) = \\frac{1}{x^2 + 1}$.\n\nD. $f'(x) = \\frac{2x}{x^2 + 1}$.\n\nLời giải\n\nChọn A\n\nTa có: $f'(x) = \\frac{(x^2 + 1)'}{(x^2 + 1) \\ln 3} = \\frac{2x}{(x^2 + 1) \\ln 3}$.",

@@ -695,7 +695,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "$f'(x)=3x^2-24=0 \\Leftrightarrow x=2\\sqrt{2}\\in[2;19]$. Ta có $f(2)=-40$, $f(2\\sqrt{2})=-32\\sqrt{2}$, $f(19)=6403$, nên giá trị nhỏ nhất là $-32\\sqrt{2}$. Chọn A.",
       "source_blocks": [
         {
           "id": "/page/1/Text/2",
@@ -1121,9 +1121,26 @@
     {
       "section": null,
       "number": "22",
-      "type": "unknown",
-      "content": "Hình vẽ bên là đồ thị của hàm số nào sau đây?\n\n![A graph of a cubic function on a Cartesian coordinate system. The x-axis and y-axis are shown, with the origin labeled 'O'. A point '1' is marked on the y-axis. The curve starts from the bottom left, crosses the x-axis, reaches a local maximum, crosses the y-axis at (0, 1), reaches a local minimum, and then goes up to the top right.](images/ad04aa6cb9e7fb36bb7a91e817e2d314_img.jpg)\n\nA. $y = -x^3 - 3x + 1$.\n\nB. $y = x^4 - x^2 + 1$.\n\nC. $y = x^3 - 3x + 1$.\n\nD. $y = -x^2 + x - 1$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Hình vẽ bên là đồ thị của hàm số nào sau đây?\n\n![A graph of a cubic function on a Cartesian coordinate system. The x-axis and y-axis are shown, with the origin labeled 'O'. A point '1' is marked on the y-axis. The curve starts from the bottom left, crosses the x-axis, reaches a local maximum, crosses the y-axis at (0, 1), reaches a local minimum, and then goes up to the top right.](images/ad04aa6cb9e7fb36bb7a91e817e2d314_img.jpg)",
+      "options": [
+        {
+          "label": "A",
+          "content": "$y = -x^3 - 3x + 1$."
+        },
+        {
+          "label": "B",
+          "content": "$y = x^4 - x^2 + 1$."
+        },
+        {
+          "label": "C",
+          "content": "$y = x^3 - 3x + 1$."
+        },
+        {
+          "label": "D",
+          "content": "$y = -x^2 + x - 1$."
+        }
+      ],
       "parts": [],
       "images": [
         {
@@ -1206,9 +1223,26 @@
     {
       "section": null,
       "number": "23",
-      "type": "unknown",
-      "content": "Trong không gian $Oxyz$, cho ba điểm $A(0; -2; 1), B(2; -1; 3), C(-1; 0; 1)$. Tọa độ trọng tâm $G$ của tam giác $ABC$ là\n\nA. $G\\left(\\frac{1}{2}; -\\frac{3}{2}; \\frac{5}{2}\\right)$.\n\nB. $G\\left(\\frac{5}{3}; 0; \\frac{1}{3}\\right)$.\n\nC. $G(1; -3; 5)$.\n\nD. $G\\left(\\frac{1}{3}; -1; \\frac{5}{3}\\right)$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Trong không gian $Oxyz$, cho ba điểm $A(0; -2; 1), B(2; -1; 3), C(-1; 0; 1)$. Tọa độ trọng tâm $G$ của tam giác $ABC$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$G\\left(\\frac{1}{2}; -\\frac{3}{2}; \\frac{5}{2}\\right)$."
+        },
+        {
+          "label": "B",
+          "content": "$G\\left(\\frac{5}{3}; 0; \\frac{1}{3}\\right)$."
+        },
+        {
+          "label": "C",
+          "content": "$G(1; -3; 5)$."
+        },
+        {
+          "label": "D",
+          "content": "$G\\left(\\frac{1}{3}; -1; \\frac{5}{3}\\right)$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1268,9 +1302,26 @@
     {
       "section": null,
       "number": "24",
-      "type": "unknown",
-      "content": "Nếu $\\int f(x)dx = e^{2x} + \\sin x + C$ thì $f(x)$ bằng.\n\nA. $2x \\cdot e^{2x-1} + \\cos x$.\n\nB. $2e^{2x} + \\cos x$.\n\nC. $\\frac{1}{2}e^x - \\cos x$.\n\nD. $\\frac{1}{2}e^{2x} - \\cos x$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Nếu $\\int f(x)dx = e^{2x} + \\sin x + C$ thì $f(x)$ bằng.",
+      "options": [
+        {
+          "label": "A",
+          "content": "$2x \\cdot e^{2x-1} + \\cos x$."
+        },
+        {
+          "label": "B",
+          "content": "$2e^{2x} + \\cos x$."
+        },
+        {
+          "label": "C",
+          "content": "$\\frac{1}{2}e^x - \\cos x$."
+        },
+        {
+          "label": "D",
+          "content": "$\\frac{1}{2}e^{2x} - \\cos x$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1330,9 +1381,26 @@
     {
       "section": null,
       "number": "25",
-      "type": "unknown",
-      "content": "Cho hàm số $y = \\frac{2x-1}{x-1}$. Tiệm cận đứng của đồ thị hàm số là đường thẳng có phương trình\n\nA. $y = 2$.\n\nB. $x = 1$.\n\nC. $y = 1$.\n\nD. $x = 2$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hàm số $y = \\frac{2x-1}{x-1}$. Tiệm cận đứng của đồ thị hàm số là đường thẳng có phương trình",
+      "options": [
+        {
+          "label": "A",
+          "content": "$y = 2$."
+        },
+        {
+          "label": "B",
+          "content": "$x = 1$."
+        },
+        {
+          "label": "C",
+          "content": "$y = 1$."
+        },
+        {
+          "label": "D",
+          "content": "$x = 2$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1392,9 +1460,26 @@
     {
       "section": null,
       "number": "26",
-      "type": "unknown",
-      "content": "Cho hàm số $f(x)$ có đạo hàm liên tục trên đoạn $[a; b]$ và $f(a) = -3, f(b) = 11$. Tích phân\n\n$\\int_b^a f'(x)dx$ bằng\n\nA. 14.\n\nB. -14.\n\nC. -8.\n\nD. 8.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hàm số $f(x)$ có đạo hàm liên tục trên đoạn $[a; b]$ và $f(a) = -3, f(b) = 11$. Tích phân\n\n$\\int_b^a f'(x)dx$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "14."
+        },
+        {
+          "label": "B",
+          "content": "-14."
+        },
+        {
+          "label": "C",
+          "content": "-8."
+        },
+        {
+          "label": "D",
+          "content": "8."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1464,9 +1549,26 @@
     {
       "section": null,
       "number": "27",
-      "type": "unknown",
-      "content": "Một khối chóp có thể tích bằng $V$ và diện tích đáy bằng $S$. Chiều cao $h$ tương ứng của khối chóp là\n\nA. $h = \\frac{V}{S}$.\n\nB. $h = \\frac{S}{V}$.\n\nC. $h = \\frac{V}{3S}$.\n\nD. $h = \\frac{3V}{S}$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Một khối chóp có thể tích bằng $V$ và diện tích đáy bằng $S$. Chiều cao $h$ tương ứng của khối chóp là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$h = \\frac{V}{S}$."
+        },
+        {
+          "label": "B",
+          "content": "$h = \\frac{S}{V}$."
+        },
+        {
+          "label": "C",
+          "content": "$h = \\frac{V}{3S}$."
+        },
+        {
+          "label": "D",
+          "content": "$h = \\frac{3V}{S}$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1526,9 +1628,26 @@
     {
       "section": null,
       "number": "28",
-      "type": "unknown",
-      "content": "Nếu $\\int_0^5 f(x) dx = 8$ và $\\int_3^5 f(x) dx = -2$ thì $\\int_0^3 f(x) dx$ bằng\n\nA. 6.\n\nB. -6.\n\nC. -10.\n\nD. 10.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Nếu $\\int_0^5 f(x) dx = 8$ và $\\int_3^5 f(x) dx = -2$ thì $\\int_0^3 f(x) dx$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "6."
+        },
+        {
+          "label": "B",
+          "content": "-6."
+        },
+        {
+          "label": "C",
+          "content": "-10."
+        },
+        {
+          "label": "D",
+          "content": "10."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1588,9 +1707,26 @@
     {
       "section": null,
       "number": "29",
-      "type": "unknown",
-      "content": "Họ nguyên hàm của hàm số $f(x) = x^3 - x + 1$ là\n\nA. $F(x) = \\frac{x^4}{4} - \\frac{x^2}{2} + x$.\n\nB. $F(x) = x^4 - x^2 + x + C$.\n\nC. $F(x) = 3x^2 - 1$.\n\nD. $F(x) = \\frac{x^4}{4} - \\frac{x^2}{2} + x + C$.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Họ nguyên hàm của hàm số $f(x) = x^3 - x + 1$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$F(x) = \\frac{x^4}{4} - \\frac{x^2}{2} + x$."
+        },
+        {
+          "label": "B",
+          "content": "$F(x) = x^4 - x^2 + x + C$."
+        },
+        {
+          "label": "C",
+          "content": "$F(x) = 3x^2 - 1$."
+        },
+        {
+          "label": "D",
+          "content": "$F(x) = \\frac{x^4}{4} - \\frac{x^2}{2} + x + C$."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1650,9 +1786,26 @@
     {
       "section": null,
       "number": "30",
-      "type": "unknown",
-      "content": "Đồ thị của hàm số $y = -x^4 + 4x^2 - 3$ cắt trục tung tại điểm có tung độ bằng\n\nA. 0.\n\nB. 3.\n\nC. 1.\n\nD. -3.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Đồ thị của hàm số $y = -x^4 + 4x^2 - 3$ cắt trục tung tại điểm có tung độ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "0."
+        },
+        {
+          "label": "B",
+          "content": "3."
+        },
+        {
+          "label": "C",
+          "content": "1."
+        },
+        {
+          "label": "D",
+          "content": "-3."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1712,9 +1865,26 @@
     {
       "section": null,
       "number": "31",
-      "type": "unknown",
-      "content": "Cho cấp số nhân $(u_n)$ với $u_1 = 3$ và $u_2 = 9$. Công bội của cấp số nhân đã cho bằng\n\nA. 6.\n\nB. $\\frac{1}{3}$.\n\nC. -6.\n\nD. 3.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho cấp số nhân $(u_n)$ với $u_1 = 3$ và $u_2 = 9$. Công bội của cấp số nhân đã cho bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "6."
+        },
+        {
+          "label": "B",
+          "content": "$\\frac{1}{3}$."
+        },
+        {
+          "label": "C",
+          "content": "-6."
+        },
+        {
+          "label": "D",
+          "content": "3."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1774,9 +1944,26 @@
     {
       "section": null,
       "number": "32",
-      "type": "unknown",
-      "content": "Cho hàm số $f(x)$ có $f'(x) = x(x-3)^2(x^2-2x-3)$. Số điểm cực đại của hàm số $f(x)$ là\n\nA. 1.\n\nB. 2.\n\nC. 4.\n\nD. 3.",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hàm số $f(x)$ có $f'(x) = x(x-3)^2(x^2-2x-3)$. Số điểm cực đại của hàm số $f(x)$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "1."
+        },
+        {
+          "label": "B",
+          "content": "2."
+        },
+        {
+          "label": "C",
+          "content": "4."
+        },
+        {
+          "label": "D",
+          "content": "3."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -1871,7 +2058,7 @@
           "alt": "Graph of a function y with arrows showing the shape: coming from +infinity, decreasing to a local minimum at (-4, -4), increasing to a local maximum at (-3, -3), decreasing to a local minimum at (-4, -4), and then increasing to +infinity."
         }
       ],
-      "solution": null,
+      "solution": "Hàm số nghịch biến trên khoảng $\\left(-\\infty; -\\frac{1}{2}\\right)$. Đáp án C là sai vì hàm số đồng biến trên $(1; +\\infty)$.",
       "source_blocks": [
         {
           "id": "/page/2/Text/56",
@@ -2667,9 +2854,26 @@
     {
       "section": null,
       "number": "47",
-      "type": "unknown",
-      "content": "Cho x, y là các số thực dương thoả mãn $\\log2((2x^2 + 5y^2)/(2 + xy)) = 5 + 2xy - 2x^2 - 5y^2$. Biết rằng biểu thức $P = (2x - y + 2)/(x - 2y + 4)$ đạt giá trị lớn nhất khi $x = m, y = n$. Giá trị của tổng m + n bằng\nA. 4 . B. 3 . C. 1 . D. 2 .",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho x, y là các số thực dương thoả mãn $\\log2((2x^2 + 5y^2)/(2 + xy)) = 5 + 2xy - 2x^2 - 5y^2$. Biết rằng biểu thức $P = (2x - y + 2)/(x - 2y + 4)$ đạt giá trị lớn nhất khi $x = m, y = n$. Giá trị của tổng m + n bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "4 ."
+        },
+        {
+          "label": "B",
+          "content": "3 ."
+        },
+        {
+          "label": "C",
+          "content": "1 ."
+        },
+        {
+          "label": "D",
+          "content": "2 ."
+        }
+      ],
       "parts": [],
       "images": [],
       "solution": null,
@@ -2767,12 +2971,29 @@
     {
       "section": null,
       "number": "50",
-      "type": "unknown",
-      "content": "Cho hàm số $f(x) = x^3 - 6x^2 + 9x - 2$. Tổng các giá trị nguyên dương của tham số m để hàm số $y =$ |f(x^2 + m - 5)| có ít nhất 7 điểm cực trị bằng\nA. 8 . B. 6 . C. 21 . D. 23 .",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hàm số $f(x) = x^3 - 6x^2 + 9x - 2$. Tổng các giá trị nguyên dương của tham số m để hàm số $y =$ |f(x^2 + m - 5)| có ít nhất 7 điểm cực trị bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "8 ."
+        },
+        {
+          "label": "B",
+          "content": "6 ."
+        },
+        {
+          "label": "C",
+          "content": "21 ."
+        },
+        {
+          "label": "D",
+          "content": "23 ."
+        }
+      ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Các giá trị $m=1,2,3,4,5,6$ đều cho hàm số có ít nhất 7 điểm cực trị, tổng của chúng là $21$. Chọn C.",
       "source_blocks": [
         {
           "id": "/page/5/Text/8",

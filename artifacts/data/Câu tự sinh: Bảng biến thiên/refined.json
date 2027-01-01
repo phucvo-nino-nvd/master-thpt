@@ -5,6 +5,45 @@
   "questions": [
     {
       "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|cccccc} x & -\\infty & & -1 & & 1 & +\\infty \\\\ \\hline $f'(x)$ & & + & 0 & - & 0 & + \\\\ \\hline $f(x)$ & -\\infty & \\nearrow & 2 & \\searrow & -3 & \\nearrow & +\\infty \\end{array}\\]\n\nHàm số đã cho có bao nhiêu điểm cực trị?",
+      "options": [
+        {
+          "label": "A",
+          "content": "A. 1"
+        },
+        {
+          "label": "B",
+          "content": "B. 2"
+        },
+        {
+          "label": "C",
+          "content": "C. 3"
+        },
+        {
+          "label": "D",
+          "content": "D. 0"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "$f'(x)$ đổi dấu tại $x=-1$ và $x=1$ nên hàm số có hai điểm cực trị. Chọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|cccccc} x & -\\infty & & 1 & & 3 & +\\infty \\\\ \\hline $f'(x)$ & & - & 0 & + & 0 & - \\\\ \\hline $f(x)$ & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty \\end{array}\\]\n\nHàm số đã cho có bao nhiêu điểm cực trị?",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
+      "section": "I",
       "number": "2",
       "type": "multiple_choice",
       "content": "Bảng biến thiên sau đây mô tả sự biến thiên của số lượng vi khuẩn (đơn vị: nghìn con) trong một môi trường nuôi cấy theo thời gian $t$ (giờ). Hàm số $N(t)$ xác định trên $[0; +\\infty)$.\n\n\\[\\begin{array}{c|ccccccc} t & 0 & & 2 & & 5 & & +\\infty \\\\ \\hline $N'(t)$ & & + & 0 & - & 0 & + & \\\\ \\hline $N(t)$ & 0 & \\nearrow & 10 & \\searrow & 4 & \\nearrow & +\\infty \\end{array}\\]\n\nTại thời điểm nào thì số lượng vi khuẩn đạt giá trị lớn nhất?",

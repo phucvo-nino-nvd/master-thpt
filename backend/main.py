@@ -24,6 +24,7 @@ from roles.learner.main import classify, diagnose_answer, restock_concept
 from roles.learner.schema import ErrorDiagnosis
 from roles.learner.service import MIN_QUESTIONS, crawl_requests, knowledge_of, run_learner, stocked_count
 from roles.tagger.main import BATCH_SIZE, save_tags, tag_with_llm
+from scripts import bank_coverage
 from common.schema import Document, Evaluation
 from common.utils import normalized, write_json
 from api.account import settings_of
@@ -267,7 +268,11 @@ def item_bank(state: State) -> State:
         items.extend(build_item_bank(document))
 
     # Only new items are tagged, so re-ingesting a document costs no LLM calls.
-    return {"items": items, "tags": tagger(items)}
+    try:
+        tags = tagger([item for item in items if item.id not in bank_coverage.OUTSIDE])
+        return {"items": items, "tags": tags}
+    finally:
+        bank_coverage.report()
 
 
 @traceable(name="[INGEST]: Content Ingestion", run_type="chain")

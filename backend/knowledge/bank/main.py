@@ -57,12 +57,27 @@ class Item(BaseModel):
     source_blocks: list[SourceBlock] = Field(default_factory=list)
 
 
-def load_items() -> list[dict]:
+def bank_rows() -> list[dict]:
     if not ITEM_BANK_PATH.exists():
         return []
 
     with open(ITEM_BANK_PATH, "r", encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def title_only(source: str, title: str, content: str) -> bool:
+    if not source.startswith(GENERATED_PREFIX):
+        return False
+    stem = content.strip().casefold().removeprefix("câu tự sinh:").strip()
+    topic = title.strip().casefold().removeprefix("câu tự sinh:").strip()
+    return not stem or stem == topic
+
+
+def load_items() -> list[dict]:
+    return [
+        row for row in bank_rows()
+        if not title_only(row["source_url"], row["source_title"], row["content"])
+    ]
 
 
 def source_urls() -> list[str]:
@@ -86,7 +101,7 @@ def make_item_id(source_url: str, section: str | None, number: str) -> str:
 def numbered(questions: list[Question], source_url: str) -> list[Question]:
     counters: dict[str | None, int] = {}
 
-    for item in load_items():
+    for item in bank_rows():
         if item["source_url"] == source_url:
             section = item["section"]
             counters[section] = max(counters.get(section, 0), int(item["number"]))
@@ -171,6 +186,8 @@ def document_to_items(document: Document, *, notices: list[str] | None = None) -
             continue
 
         issue = question_issue(question)
+        if title_only(document.source_url, document.title, question.content):
+            issue = "chưa có đề bài, chỉ có tên chủ đề."
         if issue:
             message = f"Dòng {line}: Câu {question.number} {issue}"
             if notices is None:
@@ -281,7 +298,7 @@ def save_solution(item: Item, student_answer: str | list[bool | None], evaluatio
 
     with open(ITEM_BANK_PATH.with_suffix(".lock"), "a") as lock:
         lock_bank(lock)
-        rows = load_items()
+        rows = bank_rows()
         row = next((row for row in rows if row["id"] == item.id), None)
         if row is None or row.get("solution"):
             return

@@ -1095,7 +1095,7 @@
           "alt": "Other diagram: Geometric diagram of triangle ABC with an interior point D and labeled segment lengths."
         }
       ],
-      "solution": null,
+      "solution": "Có ba chu trình qua cả bốn trụ: $A\\to B\\to C\\to D\\to A$ có $10+12+14+9=45$, $A\\to B\\to D\\to C\\to A$ có $10+11+14+11=46$, $A\\to C\\to B\\to D\\to A$ có $11+12+11+9=43$. Kết quả: 43",
       "source_blocks": [
         {
           "id": "/page/3/Text/2",
@@ -1204,7 +1204,7 @@
       "options": [],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Lợi nhuận $P(x)=F(x)-xG(x)=x^3-2000x^2+1000000x=x(x-1000)^2$. $P'(x)=3x^2-4000x+1000000=0 \\Leftrightarrow x=\\frac{1000}{3}$ hoặc $x=1000$. Trên $[1;500]$, $P$ đạt lớn nhất gần $x=\\frac{1000}{3}$; so sánh $P(333)=148148037>P(334)=148147704$. Kết quả: 333",
       "source_blocks": [
         {
           "id": "/page/3/Text/8",
