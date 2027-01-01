@@ -145,11 +145,6 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 				reply_id: reply.id, question_id: question.id, prompt, response: reply.content,
 				rating: rating === 'up' ? 'up' : rating ? 'down' : null,
 				...(typeof rating === 'object' ? rating : {}),
-			}).catch(failure => {
-				if (typeof rating === 'object') onThread(current => ({
-					...current, feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: rating },
-				}));
-				throw failure;
 			});
 		}
 		onThread(current => ({
@@ -213,6 +208,9 @@ export function Tutor({ question, number, answer, thread, onThread, onClose }: T
 									disabled={!!pending}
 									rating={ratings[reply.id]}
 									draft={thread.feedbackDrafts?.[reply.id]}
+									onDraft={draft => onThread(current => ({
+										...current, feedbackDrafts: { ...current.feedbackDrafts, [reply.id]: draft },
+									}))}
 									onRate={(rating) => rate(turn.prompt, reply, rating)}
 									voice={voice?.at === reply.at ? voice : null}
 									onSpeak={() => void toggle(reply)}
@@ -358,6 +356,7 @@ type ActionProps = {
 	disabled: boolean;
 	rating: Rating;
 	draft?: Feedback;
+	onDraft: (draft: Feedback) => void;
 	onRate: (rating: Rating) => Promise<void>;
 	voice: Voice | null;
 	onSpeak: () => void;
@@ -366,7 +365,7 @@ type ActionProps = {
 	onVersion: (version: number) => void;
 };
 
-function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
+function TutorActions({ turn, disabled, rating, draft, onDraft, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
 	const { replies, selected } = turn;
 	const { id, content, at } = replies[selected];
 	const [notice, setNotice] = useState('');
@@ -493,7 +492,7 @@ function TutorActions({ turn, disabled, rating, draft, onRate, voice, onSpeak, o
 					editing={typeof rating === 'object'}
 					saving={saving}
 					error={error}
-					onClose={() => { setError(''); setFeedback(false); }}
+					onClose={value => { onDraft(value); setError(''); setFeedback(false); }}
 					onSave={save}
 				/>
 			)}
@@ -506,13 +505,14 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 	editing: boolean;
 	saving: boolean;
 	error: string;
-	onClose: () => void;
+	onClose: (draft: Feedback) => void;
 	onSave: (value?: Feedback) => void;
 }) {
 	const modal = useRef<HTMLDialogElement>(null);
 	const [reasons, setReasons] = useState(initial?.reasons ?? []);
 	const [details, setDetails] = useState(initial?.details ?? '');
 	const empty = !reasons.length && !details.trim();
+	const close = () => { if (!saving) onClose({ reasons, details }); };
 
 	useLayoutEffect(() => {
 		const dialog = modal.current!;
@@ -525,13 +525,13 @@ function FeedbackDialog({ initial, editing, saving, error, onClose, onSave }: {
 			ref={modal}
 			className={s.feedback}
 			aria-label="Chia sẻ góp ý"
-			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); if (!saving) onClose(); }}
-			onClick={(event) => { if (!saving && event.target === event.currentTarget) onClose(); }}
+			onCancel={(event) => { event.stopPropagation(); event.preventDefault(); close(); }}
+			onClick={(event) => { if (event.target === event.currentTarget) close(); }}
 		>
 			<form onSubmit={(event) => { event.preventDefault(); if (!empty) onSave({ reasons, details: details.trim() }); }}>
 				<header>
 					<h3>Chia sẻ góp ý</h3>
-					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={onClose}>✕</button>
+					<button type="button" aria-label="Đóng góp ý" disabled={saving} onClick={close}>✕</button>
 				</header>
 				<div className={s.reasons} role="group" aria-label="Lý do góp ý">
 					{REASONS.map((reason) => {

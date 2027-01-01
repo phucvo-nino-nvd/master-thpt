@@ -42,3 +42,31 @@ export async function feedbackKeyboard(page) {
 	assert.ok(await focused(trigger));
 	assert.equal(await trigger.getAttribute('aria-pressed'), 'false');
 }
+
+export async function feedbackDrafts(page) {
+	await ask(page, 'Câu thứ nhất');
+	await ask(page, 'Câu thứ hai');
+	const triggers = button(page, 'Chưa hữu ích');
+	const reason = page.getByRole('button', { name: /Lạc đề/ });
+	await triggers.first().click();
+	await reason.click();
+	await details(page).fill('Nháp');
+	await page.route('**/api/teacher/feedback', route => route.abort(), { times: 1 });
+	await button(page, 'Gửi góp ý').click();
+	await page.getByRole('dialog', { name: 'Chia sẻ góp ý' }).getByRole('alert').waitFor();
+	await details(page).fill('  Nháp mới  ');
+	await page.keyboard.press('Escape');
+	await triggers.last().click();
+	assert.equal(await details(page).inputValue(), '');
+	await details(page).fill('Lượt khác');
+	await button(page, 'Đóng góp ý').click();
+	await button(page, 'Đóng trợ lý').click();
+	await button(page, 'Hỏi trợ lý').click();
+	await triggers.first().click();
+	assert.equal(await details(page).inputValue(), '  Nháp mới  ');
+	assert.equal(await reason.getAttribute('aria-pressed'), 'true');
+	await button(page, 'Gửi góp ý').click();
+	await details(page).waitFor({ state: 'hidden' });
+	await triggers.last().click();
+	assert.equal(await details(page).inputValue(), 'Lượt khác');
+}
