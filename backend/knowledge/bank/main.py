@@ -161,6 +161,7 @@ def question_issue(question: Question) -> str | None:
         from roles.teacher.rubric import VERDICT_RE as part_verdict
 
         keyed = any(part.solution for part in question.parts)
+        solution = re.sub(r"[*_]", "", question.solution or "")
         for part in question.parts:
             if not part.content.strip():
                 return f"thiếu nội dung ý {part.label}."
@@ -169,9 +170,16 @@ def question_issue(question: Question) -> str | None:
             verdict = part_verdict.match(part.solution or "")
             if not verdict:
                 return f"thiếu đáp án ý {part.label}."
-            if part_verdict.match(part.solution[verdict.end():].lstrip(" .:*\n")):
-                return f"có nhiều đáp án cho ý {part.label}."
-            conclusions = re.findall(rf"\b{part.label}\)\s*(đúng|sai)\b", question.solution or "", re.I)
+            # The key table and the explanation can both start with the same verdict.
+            rest = part.solution[verdict.end():].lstrip(" .:*\n")
+            while repeated := part_verdict.match(rest):
+                if repeated[1].upper() != verdict[1].upper():
+                    return f"có nhiều đáp án cho ý {part.label}."
+                rest = rest[repeated.end():].lstrip(" .:*\n")
+            for label in re.findall(r"^\s*([a-d])\)\s*\**(?:đúng|sai)\b", rest, re.I | re.M):
+                if label.lower() != part.label:
+                    return f"có lời giải ý {part.label} chứa đáp án ý {label.lower()}."
+            conclusions = re.findall(rf"\b{part.label}\)\s*(đúng|sai)\b", solution, re.I)
             if any(word.upper() != verdict[1].upper() for word in conclusions):
                 return f"có đáp án ý {part.label} khác với lời giải."
 

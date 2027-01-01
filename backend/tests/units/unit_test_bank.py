@@ -227,10 +227,22 @@ def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
         assert item.solution.endswith(conclusion + "."), item.id
 
 
+def test_key_can_be_repeated_before_the_explanation():
+    from knowledge.bank.main import question_issue
+
+    parts = [QuestionPart(label=c, content=c, solution="ĐÚNG.\n\nĐúng: theo định nghĩa.") for c in "abcd"]
+    parts[1].solution = "SAI.\n\n**Sai**: thiếu điều kiện."
+    question = Question(number="1", type="true_false", content="Xét các ý.", parts=parts)
+    assert question_issue(question) is None
+    assert answer_of(question) == [True, False, True, True]
+
+
 @pytest.mark.parametrize("fault,reason", [
     ("empty", "thiếu nội dung ý c"),
     ("key", "thiếu đáp án ý c"),
     ("conflict", "có đáp án ý c khác với lời giải"),
+    ("markdown", "có đáp án ý c khác với lời giải"),
+    ("merged", "có lời giải ý c chứa đáp án ý d"),
     ("duplicate", "có nhiều đáp án cho ý c"),
 ])
 def test_statement_warning_names_the_line_and_label(fault, reason):
@@ -242,6 +254,10 @@ def test_statement_warning_names_the_line_and_label(fault, reason):
         parts[2].solution = None
     elif fault == "duplicate":
         parts[2].solution = "ĐÚNG. SAI."
+    elif fault == "markdown":
+        question.solution = "Kết luận: **c)** **sai**."
+    elif fault == "merged":
+        parts[2].solution = "ĐÚNG.\n\nd) Đúng: theo định nghĩa."
     else:
         question.solution = "Mệnh đề c) sai."
     control = Question(number="6", type="short_answer", content="Tính $1+1$.")
