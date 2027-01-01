@@ -7,6 +7,7 @@ import { examHref } from '@/lib/format';
 import { diagnose, transcribe } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { type AnswerValue, type VoiceMeter, formatArithmetic, recordAnswer, voiceWav } from './lib/helpers';
+import { checkStep, stepCount, stepFor, type Step } from './lib/step-review';
 import s from './review-feedback.module.css';
 
 function answerLabel(value: AnswerValue | undefined) {
@@ -14,6 +15,55 @@ function answerLabel(value: AnswerValue | undefined) {
 	return value.map((part, index) =>
 		`${String.fromCharCode(97 + index)}) ${part == null ? 'Bỏ trống' : part ? 'Đúng' : 'Sai'}`
 	).join(' · ');
+}
+
+function StepCheck({ guidance }: { guidance: NonNullable<Awaited<ReturnType<typeof diagnose>>> }) {
+	const [index, setIndex] = useState(0);
+	const step = stepFor(guidance, index);
+	if (!step) return null;
+	return (
+		<details className={s.tryStep}>
+			<summary>{step.title}</summary>
+			<StepInputs step={step} key={index} focus={index > 0} onNext={index + 1 < stepCount ? () => setIndex(index + 1) : undefined} />
+		</details>
+	);
+}
+
+function StepInputs({ step, focus, onNext }: { step: Step; focus: boolean; onNext?: () => void }) {
+	const [answers, setAnswers] = useState(() => step.fields.map(() => ''));
+	const [feedback, setFeedback] = useState<ReturnType<typeof checkStep>>();
+	const check = () => setFeedback(checkStep(step, answers));
+	return (
+		<fieldset className={s.stepFields}>
+			<legend>{step.prompt}</legend>
+			<div className={s.answerRow}>
+				{step.fields.map(([label], n) => (
+					<label key={label}>
+						{label}
+						<input type="text" inputMode="decimal" autoComplete="off" maxLength={16} value={answers[n]} autoFocus={focus && n === 0}
+							onChange={event => {
+								setAnswers(answers.map((value, i) => i === n ? event.target.value : value));
+								setFeedback(undefined);
+							}}
+							onKeyDown={event => {
+								if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+									event.preventDefault();
+									event.stopPropagation();
+									check();
+								}
+							}} />
+					</label>
+				))}
+				{feedback?.correct && onNext
+					? <button type="button" onClick={onNext}>Thử số khác</button>
+					: <button type="button" onClick={check}>Kiểm tra bước này</button>}
+			</div>
+			<div role="status" className={feedback?.correct ? s.stepRight : s.stepHint}>
+				{feedback && <p><strong>{feedback.correct ? 'Đúng rồi.' : 'Thử lại nhé.'}</strong> {feedback.message}</p>}
+			</div>
+			<p className={s.hint}>Bài tự kiểm trên máy này. Điểm và tiến độ không thay đổi.</p>
+		</fieldset>
+	);
 }
 
 export type VoiceNote = 'unclear' | (VoiceMeter & {
@@ -195,7 +245,8 @@ export function ReviewFeedback({ historyId, questionId, answer, missedParts, not
 							Nhận xét này không thay đổi điểm bài làm.
 						</p>
 					</details>
-					{result?.status === 'guided' && !practice && <p className={s.hint}>Chưa có câu mới phù hợp. Em thử lại bước trên ngay trong bài này nhé.</p>}
+					{result?.status === 'guided' && <StepCheck guidance={result} />}
+					{result?.status === 'guided' && !practice && <p className={s.hint}>Chưa có câu mới phù hợp trong kho. Em có thể kiểm tra lại bài gốc theo gợi ý trên.</p>}
 					{practice && result?.practice_reason && <p className={s.reason}>{result.practice_reason}</p>}
 					<div className={s.buttons}>
 						{practice && <Link className={s.go} href={practice} prefetch={false}>Thử một câu mới</Link>}

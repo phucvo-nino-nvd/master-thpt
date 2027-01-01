@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 import re
 
 from pydantic import ValidationError
 
 from common.utils import normalized
 from history.main import attempted_question_ids
+from knowledge.bank import main as bank_store
 from knowledge.bank.dedup import make_fingerprint
 from knowledge.bank.main import Item, items_of, question_issue
 from knowledge.graph.query import requires
@@ -87,14 +89,33 @@ FIGURE_REFERENCE = re.compile(
 
 def has_explanation(transcript: str) -> bool:
     # An answer or an admission of guessing alone is not a worked step.
-    text = " ".join(normalized(transcript).split()).strip(" .!?")
+    text = " ".join(normalized(transcript).split()).strip(" .!?…")
+    if re.fullmatch(r"(?:dung|sai|d|s)(?:[ ,;./-]+(?:dung|sai|d|s)){1,3}", text):
+        return False
     return bool(re.search(r"\w", text)) and not re.fullmatch(
-        r"(?:em |minh )?(?:(?:khong|chua) (?:biet|hieu|nho)(?: cach)?(?: lam)?(?: (?:cau|bai|cho|y) nay)?|"
-        r"(?:(?:chon|khoanh|doan|tra loi) )?(?:bua |dai )?(?:dap an (?:la )?)?(?:[a-d]|[+-]?\d+(?:[.,]\d+)?)|"
-        r"(?:chon|khoanh|doan)(?: bua| dai)?)"
-        r"(?: thoi)?(?: a)?",
+        r"(?:em |minh )?(?:da )?(?:(?:khong|chua) (?:biet|hieu|nho|ro|chac)(?: cach)?(?: lam)?(?: (?:cau|bai|cho|y) nay)?|"
+        r"(?:(?:chon|khoanh|doan|tra loi|nghi|tinh ra) )?(?:bua |dai )?(?:(?:dap an|phuong an|ket qua) )?"
+        r"(?:la )?(?:[a-d]|dung|sai|[+-]?\d+(?:[.,]\d+)?(?:/[+-]?\d+)?)|"
+        r"(?:chon|khoanh|doan)(?: bua| dai)?|lam sai|quen roi)"
+        r"(?: thoi| nua)?(?: a)?",
         text,
     )
+
+
+def _reviewed_pairs() -> set[tuple[str, str, str, str]]:
+    """Optional teacher-reviewed source/skill/error/target links, never answer text."""
+    path = bank_store.ITEM_BANK_PATH.with_name("practice_pairs.csv")
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as source:
+            return {
+                (row["source_id"], row["knowledge_id"], row["error_type"], row["practice_id"])
+                for row in csv.DictReader(source, strict=True)
+                if row.get("review_status") == "teacher_verified" and None not in row
+                and all(row.get(k) for k in ("source_id", "knowledge_id", "error_type", "practice_id"))
+            }
+    except (OSError, UnicodeError, csv.Error):
+        # A missing or malformed optional review sheet must not suppress normal feedback.
+        return set()
 
 
 def _usable(item: Item) -> bool:
@@ -192,14 +213,20 @@ def feedback_for(
     bank = {row["id"]: row for row in items_of(ids)}
     candidate_tags = knowledge_of(sorted(ids))
     prerequisites = set(edges)
+    reviewed = _reviewed_pairs()
     used = {make_fingerprint(item) for item in items.values()}
     for qid, kind in preferred.items():
         hint = feedback[qid]
         target = hint["knowledge_id"]
+        diagnosis = diagnoses[qid]
+        assert diagnosis is not None and target is not None
 
-        def priority(candidate: str) -> tuple[bool, bool, str]:
+        def approved(candidate: str) -> bool:
+            return (qid, target, diagnosis.error_type, candidate) in reviewed
+
+        def priority(candidate: str) -> tuple[bool, bool, bool, str]:
             question_type = bank.get(candidate, {}).get("type")
-            return question_type != kind, question_type != items[qid].type, candidate
+            return not approved(candidate), question_type != kind, question_type != items[qid].type, candidate
 
         for candidate in sorted(pending.get(target, []), key=priority):
             if candidate not in bank or candidate in seen:
@@ -215,7 +242,9 @@ def feedback_for(
             if fingerprint in used or not _usable(item):
                 continue
             hint["practice_question_id"] = candidate
-            hint["practice_reason"] = PRACTICE_REASON[item.type]
+            hint["practice_reason"] = (
+                "Giáo viên đã đối chiếu câu này với bước cần luyện. " if approved(candidate) else ""
+            ) + PRACTICE_REASON[item.type]
             seen.add(candidate)
             used.add(fingerprint)
             break

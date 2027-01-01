@@ -329,7 +329,7 @@ export type ReviewGuidance = {
 };
 
 type DiagnosisResponse = {
-	diagnoses: Record<string, { confidence: number; knowledge_id: string | null } | null>;
+	diagnoses: Record<string, { error_type: string; confidence: number; knowledge_id: string | null } | null>;
 	feedback?: Record<string, ReviewGuidance>;
 };
 
@@ -343,7 +343,7 @@ export async function diagnose(history_id: string, question_id: string, transcri
 	if (!entry || (entry.status === 'guided' && (!entry.knowledge_id || entry.knowledge_id !== diagnosis?.knowledge_id))) {
 		return null;
 	}
-	return { ...entry, confidence: diagnosis?.confidence };
+	return { ...entry, confidence: diagnosis?.confidence, error_type: diagnosis?.error_type };
 }
 
 export const streamChat = (body: ChatBody, onChunk: (text: string) => void, onModel?: (model: string) => void, cancel?: AbortSignal) =>

@@ -200,3 +200,63 @@ def test_multiple_transcripts_are_scoped_and_never_reuse_an_exercise(setup_bank)
     assert results["source2"]["status"] == "guided" and results["source2"]["practice_question_id"] is None
     assert results["source3"]["status"] == "clarify"
     assert feedback.feedback_for(diagnoses={}, items={}, transcripts={}, user_id="me") == {}
+
+
+@pytest.mark.parametrize("text", [
+    "Em đã chọn phương án B ạ.", "Em nghĩ đáp án là C", "Em không chắc nữa ạ…",
+    "Đúng, đúng, sai, đúng", "Đ S Đ S", "Kết quả là 1/3.", "Em đoán đúng", "Em chưa rõ ạ",
+])
+def test_more_answer_only_replies_clarify_instead_of_diagnosing(text):
+    assert not feedback.has_explanation(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Em nghĩ đáp án là C vì đạo hàm đổi dấu từ âm sang dương.",
+    "Em tính ra 1/3 = 3.", "Em không chắc có phải chia cho độ dài vectơ pháp tuyến không.",
+    "Em lấy 1 chia 3 được 3", "Em thay x bằng 0.", "2/3 + 1/3",
+])
+def test_a_step_is_preserved_even_if_the_student_says_they_are_unsure(text):
+    assert feedback.has_explanation(text)
+
+
+def write_pairs(*rows):
+    bank.ITEM_BANK_PATH.with_name("practice_pairs.csv").write_text(
+        "source_id,practice_id,knowledge_id,error_type,review_status,solution\n" +
+        "\n".join(rows), encoding="utf-8-sig",
+    )
+
+
+def test_reviewed_pair_outranks_format_only_for_the_exact_source_skill_and_error(setup_bank):
+    setup_bank((item("mc"), "tangent"), (item("target", "short_answer"), "tangent"))
+    assert hint()["practice_question_id"] == "mc"
+    for row in (
+        "other,target,tangent,wrong_formula,teacher_verified,private",
+        "source,target,derivative,wrong_formula,teacher_verified,private",
+        "source,target,tangent,wrong_setup,teacher_verified,private",
+        "source,target,tangent,wrong_formula,pending,private",
+        'source,"bad input',
+    ):
+        write_pairs(row)
+        assert hint()["practice_question_id"] == "mc"
+    write_pairs("source,target,tangent,wrong_formula,teacher_verified,private")
+    result = hint()
+    assert result["practice_question_id"] == "target"
+    assert "Giáo viên" in result["practice_reason"]
+    assert "private" not in json.dumps(result)
+    assert hint("wrong_concept")["practice_question_id"] == "mc"
+
+
+def test_reviewed_pair_cannot_bypass_history_key_topic_or_duplicate_filters(setup_bank):
+    setup_bank(
+        (item("fallback"), "tangent"),
+        (item("old"), "tangent"), (item("another"), "area"),
+        (item("duplicate", content=item("source").content), "tangent"),
+        (item("broken", solution=""), "tangent"),
+    )
+    history.start_history(
+        "exam", "exam", user_id="me", answers=[("old", "A", Evaluation(correct=False, score=0, feedback="Sai."), 1)],
+    )
+    write_pairs(*(f"source,{key},tangent,wrong_formula,teacher_verified,private"
+                  for key in ("old", "another", "duplicate", "broken", "missing")))
+    result = hint()
+    assert result["practice_question_id"] == "fallback" and "Giáo viên" not in result["practice_reason"]
