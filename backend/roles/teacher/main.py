@@ -23,16 +23,17 @@ HINT_QUESTIONS = (
     "Em có thể viết mối liên hệ giữa điều đã biết và điều cần tìm như thế nào?",
     "Em có thể dùng điều kiện nào trong đề để kiểm tra lại bước vừa làm?",
 )
-HINT_CHOICE = re.compile(
-    r"\b(?:(?:dap an|dap so|ket qua) (?:la|bang|[a-d]|\d+)|se la|"
-    r"(?:ta|em|se|thu) (?:co )?duoc(?! (?:yeu cau|gi|bao nhieu))|"
-    r"(?:chon|khoanh|danh dau|loai|chot|nghieng ve|khong phai|chi con|la|thu|chu cai) (?:vao |luon )?[a-d]|"
-    r"(?:phuong an|menh de|y|o|muc|(?<!o )(?<!tu )cau) [a-d]|"
-    r"(?:chon|khoanh|cau|y|o|muc|phuong an|menh de|chu cai) "
-    r"(?:(?:thu |so )(?:mot|nhat|hai|ba|bon|tu|[1-4])|dau|cuoi|[1-4]|hai|ba|bon|(?<!chon )mot)|"
-    r"[a-d] (?:(?:moi |chinh )?la )?(?:dung|sai|chinh xac|hop ly|lua chon|dap an|phuong an)|"
-    r"(?:^|hay |em )tich (?:vao )?[a-d1-4](?= nhe| di|$))\b"
+HINT_CHOICE = (
+    r"\b(?:(?:đáp án|đáp số|kết quả) (?:là|bằng|[a-d]|\d+)|sẽ là|"
+    r"(?:ta|em|sẽ|thu) (?:có )?được(?! (?:yêu cầu|gì|bao nhiêu))|"
+    r"(?:chọn|khoanh|đánh dấu|loại|chốt|nghiêng về|không phải|chỉ còn|là|thử|chữ cái) (?:vào |luôn )?[a-d]|"
+    r"(?:phương án|mệnh đề|ý|ô|mục|(?<!ở )(?<!từ )câu) [a-d]|"
+    r"(?:chọn|khoanh|câu|ý|ô|mục|phương án|mệnh đề|chữ cái) "
+    r"(?:(?:thứ |số )(?:một|nhất|hai|ba|bốn|tư|[1-4])|đầu|cuối|[1-4]|hai|ba|bốn|(?<!chọn )một)|"
+    r"[a-d] (?:(?:mới |chính )?là )?(?:đúng|sai|chính xác|hợp lý|lựa chọn|đáp án|phương án)|"
+    r"^(?:[a-d]|\d+|thứ (?:nhất|hai|ba|tư))(?: nhé)?$|(?:^|hãy |em )tích (?:vào )?[a-d1-4](?= nhé| đi|$))\b"
 )
+HINT_VERDICT = r"\b(?:(?:chọn|khoanh|đều|là) (?:đúng|sai)|[a-d] [đs]|[đs](?: ?[đs])+|(?:đúng|sai) (?:đúng|sai)|^(?:đúng|sai)$)\b"
 CONTROL_ESCAPES = {"\b": "\\b", "\f": "\\f", "\t": "\\t", "\r": "\\r", "\n": "\\n"}
 CONTROL_PATTERN = re.compile(r"[\b\f\t]|\r(?!\n)|\n(?=(?:eq|e|abla|otin|exists|u|leq|geq|ot|mid|parallel)\b)")
 
@@ -207,28 +208,28 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
 
 
 def hint_text(text: str) -> str:
-    text = normalized(text).replace("−", "-").replace("²", "^2").replace("³", "^3")
+    text = text.replace("−", "-").replace("²", "^2").replace("³", "^3")
     return re.sub(r"\\(?:text|textbf|boxed|mathbf|mathrm|mathit|left|right)\b|[$*{}]", "", text)
 
 
 def reveals_answer(item: Item, hint: str) -> bool:
     text = hint_text(hint)
-    words = " ".join(re.findall(r"[a-z0-9]+|=", text))
-    if HINT_CHOICE.search(words) or re.fullmatch(r"(?:[a-d]|\d+|thu (?:nhat|hai|ba|tu))(?: nhe)?", words):
+    words = " ".join(re.findall(r"[^\W_]+|=", text.casefold()))
+    cues = HINT_CHOICE + ("|" + HINT_VERDICT if item.parts else "")
+    if re.search(normalized(cues) if words.isascii() else cues, words):
         return True
-    # Keep the accents here: "dùng đúng" is an instruction, not two verdicts.
-    if item.parts and (
-        re.search(r"\b(?:(?:chon|khoanh|deu|la) (?:dung|sai)|[a-d] [ds]|[ds]{2,}|^(?:dung|sai)$)\b", words)
-        or re.search(r"(?:\b(?:đúng|dung|sai)\b\W*){2}", hint, re.I)
-    ):
-        return True
+    if item.options:
+        # New capital letters usually name choices, except when naming geometric points.
+        prose = re.sub(r"\b(?i:điểm|đỉnh|diem|dinh) [A-D]\b(?:\s*(?:,|và|va)\s*[A-D]\b)*", "", text)
+        if set(re.findall(r"\b[A-D]\b", prose)) - set(re.findall(r"\b[A-D]\b", item.content)):
+            return True
 
     # Compare whole tokens so a short option cannot match inside another word or number.
     def tokens(value: str) -> str:
-        return " " + " ".join(re.findall(r"[a-z]+|[0-9]+|\S", value)) + " "
+        return " " + " ".join(re.findall(r"[a-z]+|[0-9]+|\S", normalized(value))) + " "
 
     content = tokens(text)
-    numbers = re.findall(r"(?<![\w^_])[+-]?\d+(?:[.,]\d+| +\d{3})*(?!\d| so\b)", text)
+    numbers = re.findall(r"(?<![\w^_])[+-]?\d+(?:[.,]\d+| +\d{3})*(?!\d| s[ốo]\b)", text)
     targets = [entry.content for entry in item.options + item.parts]
     if item.type == "short_answer" and (key := answer_of(item)):
         targets.append(key)

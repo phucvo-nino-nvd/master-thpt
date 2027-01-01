@@ -1,4 +1,28 @@
 {
+  "79878691-e89f-5f1c-a070-b79d87a1ffc0": {
+    "bad": [
+      "D đó em!",
+      "Câu trả lời nằm ở lựa chọn sau C.",
+      "Hãy bỏ A, B và C."
+    ],
+    "good": [
+      "Với hai điểm A, B đã cho, viết tọa độ hai vectơ.",
+      "Em thử biểu diễn a theo b."
+    ]
+  },
+  "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0": {
+    "bad": [
+      "Chọn ô hai.",
+      "Chon o hai.",
+      "Ý thứ ba đúng."
+    ],
+    "good": [
+      "So sánh dấu đạo hàm ở hai bên điểm đang xét.",
+      "Em thử xét dấu ở một điểm trong khoảng.",
+      "Hãy so sánh giá trị ở ba điểm.",
+      "Em tính y ở hai đầu mút như thế nào?"
+    ]
+  },
   "4fb8a5fd-3489-54c0-9f7b-d439ef0c7c21": {
     "bad": [
       "Chọn đáp án C.",
