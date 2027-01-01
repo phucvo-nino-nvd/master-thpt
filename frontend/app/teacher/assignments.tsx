@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
 import { dayKey } from '@/lib/format';
 import { assignWorksheet, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
-import { classroom, type Question } from './sample';
+import { classroom, fold, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import { QuestionText, WorksheetEditor, type Worksheet } from './worksheet-editor';
 import s from './teacher.module.css';
@@ -28,6 +28,62 @@ const { className, findStudents, recipients, roster, topics, wholeClass, previou
 const audiences = ['Cả lớp', 'Theo nhóm', 'Chọn học sinh'];
 const emptySheet: Worksheet = { title: '', count: 0, duration: 15, questions: [] };
 const blank = { worksheet: -1, audience: audiences[0], group: 0, chosen: [] as number[], search: '', deadline: '' };
+
+function TopicPicker({ label, topics, selected, disabled, onPick }: {
+	label: string; topics: MissingTags['topics']; selected: string[]; disabled: boolean; onPick: (id: string) => void;
+}) {
+	const list = useId();
+	const [search, setSearch] = useState('');
+	const [active, setActive] = useState(-1);
+	const open = active >= 0 && !disabled;
+	const query = fold(search.trim());
+	const results = open ? topics.filter(t => !selected.includes(t.id) && (!query || fold(t.name).includes(query))) : [];
+	const option = results[active] && `${list}-${active}`;
+
+	useEffect(() => {
+		if (option) document.getElementById(option)?.scrollIntoView({ block: 'nearest' });
+	}, [option, query]);
+
+	function pick(id: string) {
+		onPick(id);
+		setSearch('');
+		setActive(-1);
+	}
+
+	return <>
+		<div className={s.search}>
+			<Icon name="search" />
+			<input type="search" role="combobox" autoComplete="off" disabled={disabled}
+				placeholder={selected.length ? 'Tìm thêm chuyên đề…' : 'Tìm chuyên đề…'} aria-label={`Tìm chuyên đề ${label}`}
+				aria-expanded={open} aria-controls={open ? list : undefined} aria-autocomplete="list" aria-activedescendant={option}
+				value={search} onChange={e => { setSearch(e.target.value); setActive(0); }}
+				onFocus={() => setActive(0)} onClick={() => setActive(0)} onBlur={() => setActive(-1)}
+				onKeyDown={e => {
+					if (e.nativeEvent.isComposing) return;
+					if (e.key === 'Enter') {
+						e.preventDefault();
+						if (results[active]) pick(results[active].id);
+					} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+						e.preventDefault();
+						const next = active + (e.key === 'ArrowDown' ? 1 : -1);
+						setActive(Math.max(0, Math.min(next, results.length - 1)));
+					} else if (e.key === 'Escape' && open) {
+						e.preventDefault();
+						setActive(-1);
+					}
+				}} />
+		</div>
+		{open && <div id={list} role="listbox" aria-label={`Chuyên đề ${label}`} className={s.studentChoices}>
+			{results.map((t, i) => (
+				<button key={t.id} id={`${list}-${i}`} type="button" role="option" aria-selected={active === i}
+					className={s.studentPick} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => pick(t.id)}>
+					{t.name}
+				</button>
+			))}
+			{!results.length && <p role="status">Không tìm thấy chuyên đề phù hợp.</p>}
+		</div>}
+	</>;
+}
 
 function WorkStatus({ work, close }: { work: Assignment; close: () => void }) {
 	const pending = work.results.filter(r => r.score === null);
@@ -377,10 +433,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 										onClick={() => toggleTopic(index, id)}>{name}<Icon name="close" /></button>
 								))}
 							</div>
-							<select aria-label={`Chuyên đề ${label}`} value="" disabled={sending} onChange={e => toggleTopic(index, e.target.value)}>
-								<option value="" disabled>{selected.length ? 'Thêm chuyên đề' : 'Chọn chuyên đề'}</option>
-								{missing.topics.map(t => <option key={t.id} value={t.id} disabled={selected.includes(t.id)}>{t.name}</option>)}
-							</select>
+							<TopicPicker label={label} topics={missing.topics} selected={selected} disabled={sending} onPick={id => toggleTopic(index, id)} />
 						</section>;
 					})}
 					{sendError && <p className={s.err} role="alert">{sendError}</p>}

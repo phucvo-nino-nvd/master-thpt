@@ -217,6 +217,11 @@
 }
 .classForm .iconbtn { flex: none; }
 .classForm .editActions { justify-content: flex-end; }
+.classForm .search { width: 100%; }
+.classForm .search input { padding-left: 34px; }
+.classForm .studentPick { width: 100%; text-align: left; }
+.classForm .studentPick[aria-selected="true"] { background: var(--light); color: var(--blue); }
+.classForm .studentChoices p { padding: 10px 4px; }
 .classForm .danger, .classForm .err { color: #b82e2e; }
 .classForm .deleteMember, .classForm .deleteMember:hover:not(:disabled) { color: white; background: #c33131; }
 .classForm .inviteCode {
