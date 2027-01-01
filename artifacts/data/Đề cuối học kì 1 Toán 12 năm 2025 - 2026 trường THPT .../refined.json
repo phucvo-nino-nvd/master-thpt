@@ -879,36 +879,26 @@
         {
           "label": "a",
           "content": "Đường thẳng đi qua điểm cực đại và điểm cực tiểu của đồ thị hàm số là $y = 2x + 3$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "b",
-          "content": "Đồ thị $(",
-          "solution": null
+          "content": "Đồ thị $(C)$ có tiệm cận ngang là đường thẳng $x = -1$.",
+          "solution": "SAI."
         },
         {
           "label": "c",
-          "content": "$ có tiệm cận ngang là đường thẳng $$x =$ -1$.",
-          "solution": null
-        },
-        {
-          "label": "c",
-          "content": "Đường thẳng $y = x + 1$ là tiệm cận xiên của đồ thị $(",
-          "solution": null
-        },
-        {
-          "label": "c",
-          "content": "$.",
-          "solution": null
+          "content": "Đường thẳng $y = x + 1$ là tiệm cận xiên của đồ thị $(C)$.",
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Hàm số nghịch biến trên khoảng $(-4; -1)$ và $(-1; 2)$.",
-          "solution": null
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Ta có $y=x-4+\\frac{9}{x+1}$ nên tiệm cận đứng là $x=-1$, tiệm cận xiên là $y=x-4$. Đạo hàm $y'=1-\\frac{9}{(x+1)^2}$ âm trên $(-4;-1)$ và $(-1;2)$. Hai điểm cực trị $(-4;-11)$ và $(2;1)$ nằm trên đường thẳng $y=2x-3$. Do đó a, b, c sai và d đúng.",
       "source_blocks": [
         {
           "id": "/page/2/Text/4",

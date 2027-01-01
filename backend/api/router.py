@@ -514,15 +514,16 @@ def post_ingest_approve(
         document = parse_question(data, provider=provider, title=title, grade=GRADE)
     except SmartReaderNotConfigured as error:
         raise HTTPException(503, f"{error} Hãy chọn Datalab để đọc đề.") from None
-    except (DatalabError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+    except (DatalabError, OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         raise HTTPException(502, "Không đọc được đề. Hãy thử lại hoặc chọn công cụ OCR khác.") from None
     for question in document.questions:
         if question.type in {"unknown", "free_response"}:
             question.type = "short_answer"
-    items = [item.model_dump() for item in document_to_items(document)]
+    items = [item.model_dump() for item in document_to_items(document, notices=document.warnings)]
     if not items:
         raise HTTPException(422, "Không nhận diện được câu hỏi trong tệp.")
-    return exam_of(document_id_of(document.source_url), document.title, GRADE, 15, items)
+    exam = exam_of(document_id_of(document.source_url), document.title, GRADE, 15, items)
+    return {**exam, "pages_read": document.pages_read, "warnings": document.warnings}
 
 
 @app.get("/api/review")

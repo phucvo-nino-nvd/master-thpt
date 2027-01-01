@@ -32,6 +32,21 @@ def test_log_parentheses_require_agreement_with_both_repeated_stem_and_solution(
         assert refine(ocr, "qa", "QA").questions[0].content == expected
 
 
+def test_end_marker_with_instructions_keeps_the_data_table_but_not_the_answer_sheet():
+    lines = [
+        "PHẦN I", "Câu 1: Cho bảng số liệu sau.",
+        "<table><tr><td>12</td><td>34</td></tr></table>",
+        "A. 12 B. 34 C. 46 D. 22",
+        "----- HẾT -----<br>Thí sinh không được sử dụng tài liệu.",
+        "<table><tr><td>Mã 101</td><td>C</td></tr></table>",
+    ]
+    ocr = {"children": [{"block_type": "Page", "children": [{"html": text} for text in lines]}]}
+    question, = refine(ocr, "qa", "QA").questions
+    assert "<td>12</td><td>34</td>" in question.content
+    assert "Thí sinh" not in question.content and "Mã 101" not in question.content
+    assert [option.label for option in question.options] == list("ABCD")
+
+
 def test_two_exams_with_repeated_numbers_keep_separate_solutions(tmp_path, monkeypatch):
     monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
     pages = []

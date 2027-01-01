@@ -9,13 +9,16 @@ from datalab_sdk import DatalabClient, ConvertOptions
 from dotenv import load_dotenv
 
 import base64
+import json
 import os
+import re
 import requests
 
 from common.schema import Document
 from common.utils import write_json
+from ..crawler.refine import page_count
 from ..crawler.schema import CrawledDoc, CrawlerResponse
-from .refine import image_markers, refine, refine_exams
+from .refine import image_markers, refine, refine_exams, smartreader_blocks
 
 
 load_dotenv(override=True)
@@ -41,6 +44,11 @@ textbook_options = ConvertOptions(
 
 class SmartReaderNotConfigured(RuntimeError):
     pass
+
+
+class WorksheetPreview(Document):
+    pages_read: int
+    warnings: list[str]
 
 
 def scan_smartreader(url: str | bytes) -> dict:
@@ -116,7 +124,7 @@ def file_format(data: bytes) -> str | None:
 def parse_question(
     crawled: CrawlerResponse | bytes, *, provider: Literal["datalab", "smartreader"] = "datalab",
     title: str = "Đề tải lên", grade: int | None = None,
-) -> list[Path] | Document:
+) -> list[Path] | WorksheetPreview:
     if provider not in {"datalab", "smartreader"}:
         raise ValueError(f"Unknown OCR provider: {provider}")
 
@@ -139,9 +147,9 @@ def parse_question(
             images = {}
         else:
             if upload is not None:
-                with NamedTemporaryFile(suffix=f".{file_format(upload)}") as temp:
+                with NamedTemporaryFile(suffix=f".{file_format(upload)}", delete_on_close=False) as temp:
                     temp.write(upload)
-                    temp.flush()
+                    temp.close()
                     reader = DatalabClient(api_key=os.getenv("DATALAB_API_KEY"))
                     result = reader.convert(file_path=temp.name, options=question_options)
             else:
@@ -150,8 +158,29 @@ def parse_question(
             images = result.images or {}
 
         if upload is not None:
+            notices = []
+            if provider == "smartreader":
+                ocr = smartreader_blocks(ocr, notices)
+            elif isinstance(ocr, str):
+                ocr = json.loads(ocr)
+            pages = [page for page in ocr["children"] if page.get("block_type") == "Page"]
+            expected = page_count(upload) if upload.startswith(b"%PDF-") else 1
+            if len(pages) < expected:
+                notices.append(f"OCR chỉ đọc được {len(pages)}/{expected} trang. Hãy kiểm tra các trang còn thiếu.")
+            elif not expected and b"/ObjStm" in upload:
+                notices.append("Không xác định được số trang trong PDF gốc. Hãy kiểm tra lại số trang.")
+            for index, page in enumerate(pages, 1):
+                if not page.get("children"):
+                    notices.append(f"OCR không đọc được nội dung ở trang {index}.")
             refined = refine(ocr, doc.url, doc.title, "images", grade)
+            previous = {}
             for question in refined.questions:
+                number = int(question.number)
+                if question.section in previous and number != previous[question.section] + 1:
+                    notices.append(f"Số thứ tự bị ngắt ở câu {number}. Hãy đối chiếu đề gốc.")
+                previous[question.section] = number
+                if re.search(r"^\s*\$?c\wu\s*\d+\b", question.content, re.I | re.M):
+                    notices.append(f"Câu {number} có thể bị gộp với câu khác. Hãy kiểm tra lại nội dung.")
                 for image in question.images:
                     encoded = images.get(image.id, "")
                     kind = file_format(base64.b64decode(encoded[:16]))
@@ -160,7 +189,7 @@ def parse_question(
                         replacement = f"![{image.alt or ''}](data:image/{kind};base64,{encoded})"
                     question.content = question.content.replace(image_markers([image]), replacement)
                 question.images.clear()
-            return refined
+            return WorksheetPreview(**dict(refined), pages_read=len(pages), warnings=list(dict.fromkeys(notices)))
 
         directory = artifacts_dir / ("smartreader" if provider == "smartreader" else "data")
         write_json(directory / doc.title / "raw.json", {"ocr": ocr})

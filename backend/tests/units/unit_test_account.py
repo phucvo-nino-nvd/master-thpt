@@ -268,6 +268,66 @@ def test_teacher_upload_previews_both_ocr_providers_without_publishing(client, t
     assert not (tmp_path / "artifacts").exists()
 
 
+@pytest.mark.parametrize("provider", ["datalab", "smartreader"])
+def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypatch, provider):
+    from roles.parser import main as parser
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    files = {"file": ("test.pdf", b"%PDF-1.7\n/Type/Page\n/Type/Page\n")}
+    for second in ("Câu 2.", "C4u 2.", "C4u 2", "Câu 3.", "", None):
+        pages = [["PHẦN III", "Câu 1. Tính tổng."]]
+        if second is None:
+            pages.append([])
+        elif second:
+            pages.append([second + " Tính hiệu."])
+        ocr = {"children": [{"block_type": "Page", "children": [{"html": t} for t in lines]} for lines in pages]}
+        smart = {"paragraphs": [{"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]} for lines in pages]}
+        monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=SimpleNamespace(json=ocr, images={})))
+        monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value=smart))
+        response = http.post("/api/ingest/approve", params={"provider": provider}, files=files)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["pages_read"] == len(pages)
+        assert data["total_questions"] == (2 if second and second.startswith("Câu") else 1)
+        assert bool(data["warnings"]) == (second != "Câu 2.")
+
+
+def test_smartreader_preview_identifies_page_with_missing_figures(client, monkeypatch):
+    from roles.parser import main as parser
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    cells = [{"type": "Paragraph", "text": "PHẦN III\nCâu 1. Đếm số cạnh."}, {"type": "Figure"}, {"type": "Chart"}]
+    monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [{"cells": cells}]}))
+    response = http.post("/api/ingest/approve?provider=smartreader", files={"file": ("test.pdf", b"%PDF-test")})
+    notice, = response.json()["warnings"]
+    assert "trang 1" in notice and "ảnh" in notice
+
+
+def test_datalab_closes_temp_file_before_conversion_and_cleans_up_on_failure(client, monkeypatch):
+    from roles.parser import main as parser
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    make_file = parser.NamedTemporaryFile
+    opened = []
+
+    def capture(**kwargs):
+        opened.append(make_file(**kwargs))
+        return opened[-1]
+
+    def convert(self, file_path, options):
+        assert opened[0].closed and Path(file_path).read_bytes() == b"%PDF-test"
+        raise PermissionError("file locked")
+
+    monkeypatch.setattr(parser, "NamedTemporaryFile", capture)
+    monkeypatch.setattr(parser.DatalabClient, "convert", convert)
+    response = http.post("/api/ingest/approve", files={"file": ("test.pdf", b"%PDF-test")})
+    assert response.status_code == 502
+    assert not Path(opened[0].name).exists()
+
+
 def test_teacher_questions_require_stored_teacher_role(client):
     http, creds = client
     account.save_account("user-b", AccountUpdate(role="teacher"))

@@ -2,10 +2,11 @@ from uuid import NAMESPACE_URL, uuid5
 from pydantic import BaseModel, Field
 from pathlib import Path
 
-import fcntl
 import json
+import os
 import re
 import tempfile
+import warnings
 
 from common.schema import (
     Document,
@@ -105,12 +106,20 @@ def numbered(questions: list[Question], source_url: str) -> list[Question]:
     return ordered
 
 
-def document_to_items(document: Document) -> list[Item]:
+def document_to_items(document: Document, *, notices: list[str] | None = None) -> list[Item]:
     items: list[Item] = []
 
     for question in document.questions:
         if question.type not in SECTIONS:
             continue
+        if question.type == "true_false":
+            labels = [part.label for part in question.parts]
+            if labels != list("abcd") or any(not part.content.strip() for part in question.parts):
+                message = f"Câu {question.number} có nhãn {', '.join(labels) or 'trống'}. Cần đủ bốn ý a, b, c, d có nội dung."
+                if notices is None:
+                    warnings.warn(message)
+                    continue
+                notices.append(message)
 
         item = Item(
             id=make_item_id(
@@ -142,6 +151,17 @@ def document_to_items(document: Document) -> list[Item]:
         items.append(item)
 
     return items
+
+
+def lock_bank(lock) -> None:
+    if os.name == "nt":
+        import msvcrt
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
 
 def build_item_bank(document: Document) -> list[Item]:
     from .dedup import dedup_items, make_fingerprint
@@ -176,7 +196,7 @@ def build_item_bank(document: Document) -> list[Item]:
         new_items.append(item)
 
     with open(path.with_suffix(".lock"), "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_bank(lock)
         with open(path, "a", encoding="utf-8") as f:
             for item in new_items:
                 f.write(
@@ -203,7 +223,7 @@ def save_solution(item: Item, student_answer: str | list[bool | None], evaluatio
         return
 
     with open(ITEM_BANK_PATH.with_suffix(".lock"), "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_bank(lock)
         rows = load_items()
         row = next((row for row in rows if row["id"] == item.id), None)
         if row is None or row.get("solution"):

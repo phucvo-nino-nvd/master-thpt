@@ -690,7 +690,7 @@
         {
           "label": "a",
           "content": "Có hai phương trình tiếp tuyến thỏa mãn.",
-          "solution": "ĐÚNG.\n\nĐúng: Có hai phương trình tiếp tuyến thỏa mãn.\n\nb) Đúng: Hệ số góc của tiếp tuyến bằng $-2$\n\nc) Đúng: Phương trình tiếp tuyến đi qua điểm $A(1;5)$\n\nd) Đúng: Phương trình tiếp tuyến đi qua điểm $B(1;-7)$"
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
@@ -699,17 +699,17 @@
         },
         {
           "label": "c",
-          "content": "Phương trình tiếp tuyến đi qua điểm $A(1; 5)$",
+          "content": "Có ít nhất một tiếp tuyến thỏa mãn đi qua điểm $A(1;5)$.",
           "solution": "ĐÚNG."
         },
         {
           "label": "d",
-          "content": "Phương trình tiếp tuyến đi qua điểm $B(1; -7)$",
-          "solution": "ĐÚNG."
+          "content": "Có ít nhất một tiếp tuyến thỏa mãn đi qua điểm $B(1;-7)$.",
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": "Viết được phương trình tiếp tuyến của đồ thị hàm số $y = \\frac{x+9}{x+1}$ biết tiếp tuyến vuông góc với đường thẳng $d : x - 2y + 2 = 0$. Khi đó:\na) Có hai phương trình tiếp tuyến thỏa mãn.\nb) Hệ số góc của tiếp tuyến bằng $-2$\nc) Phương trình tiếp tuyến đi qua điểm $A(1;5)$\nd) Phương trình tiếp tuyến đi qua điểm $B(1;-7)$\n\nLời giải\n\nĐường thẳng $d : x - 2y + 2 = 0 \\Rightarrow y = \\frac{1}{2}x + 1$ nên đường thẳng $d$ có hệ số góc là $k_d = \\frac{1}{2}$.\n\nTiếp tuyến cần tìm có hệ số góc $k$ vuông góc với đường thẳng $d$\n\n$$\\Rightarrow k \\cdot k_d = -1 \\Rightarrow k = -\\frac{1}{k_d} = -2.$$\n\nHoành độ tiếp điểm là nghiệm của phương trình $y' = k \\Rightarrow \\frac{-8}{(x+1)^2} = -2 \\Rightarrow \\begin{cases} x = 1 \\\\ x = -3 \\end{cases}$.\n\nVới $x = 1$, phương trình tiếp tuyến là $y = -2x + 7$.\n\nVới $x = -3$, phương trình tiếp tuyến là $y = -2x - 9$.\n\nVậy có hai phương trình tiếp tuyến thỏa mãn là $d_1 : y = -2x + 7; y = -2x - 9$.",
+      "solution": "Đường thẳng $d$ có hệ số góc $\\frac{1}{2}$ nên tiếp tuyến vuông góc với $d$ có hệ số góc $-2$. Giải $y'=-\\frac{8}{(x+1)^2}=-2$ được $x=1$ hoặc $x=-3$. Hai tiếp tuyến là $y=-2x+7$ và $y=-2x-9$. Tại $x=1$, chúng lần lượt có tung độ $5$ và $-11$. Vì thế tiếp tuyến thứ nhất đi qua $A(1;5)$ và không tiếp tuyến nào đi qua $B(1;-7)$. Các ý a, b, c đúng, ý d sai.",
       "source_blocks": [
         {
           "id": "/page/2/ListGroup/2",

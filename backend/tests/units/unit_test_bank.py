@@ -1,14 +1,16 @@
 from pathlib import Path
 
 import sys
+import pytest
 
-BACKEND = Path(__file__).resolve().parents[1]
+BACKEND = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND))
 
-from common.schema import Document
-from knowledge.bank.main import Item, build_item_bank
+from common.schema import Document, Question, QuestionPart
+from knowledge.bank.main import Item, build_item_bank, document_to_items
 from main import tagger
 from roles.tagger.main import BATCH_SIZE, MAX_TAGS, node_names
+from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 
 
 ROOT = BACKEND.parent
@@ -21,6 +23,61 @@ def load_bank(path: Path) -> list[Item]:
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def test_bank_questions_have_complete_parts_and_balanced_delimiters():
+    for item in load_bank(BANK_PATH):
+        if item.type == "true_false":
+            assert [part.label for part in item.parts] == list("abcd"), item.id
+            assert all(part.content.strip() for part in item.parts), item.id
+        for field in [item, *item.options, *item.parts]:
+            assert field.content.replace(r"\$", "").count("$") % 2 == 0, item.id
+
+
+def test_malformed_parts_stay_in_the_teacher_preview_only(tmp_path, monkeypatch):
+    from knowledge.bank import main as bank
+
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "bank.jsonl")
+    document = Document(source_url="test", title="Test", questions=[
+        Question(number=str(number), type="true_false", content="Xét các ý.",
+                 parts=[QuestionPart(label=label, content=label) for label in labels])
+        for number, labels in enumerate(["abbcd", "abcd"], 1)
+    ])
+    notices = []
+    assert len(document_to_items(document, notices=notices)) == 2
+    assert len(notices) == 1 and "a, b, b, c, d" in notices[0]
+    with pytest.warns(UserWarning, match="Câu 1"):
+        assert [item.number for item in build_item_bank(document)] == ["2"]
+    assert [item["number"] for item in bank.load_items()] == ["2"]
+
+
+def test_reviewed_bank_answers():
+    bank = {item.id: item for item in load_bank(BANK_PATH)}
+    graph = bank["e5538fb4-205d-5533-90bf-8d23bb4c5574"]
+    assert graph.images[0].path in graph.content and "<table" not in graph.content
+    assert [option.label for option in graph.options] == list("ABCD")
+    assert r"a^{\frac{5}{2}}" in bank["c34f53ab-cd4c-50eb-9657-6b907637700d"].content
+    assert "Không tồn tại" in bank["062830bb-d8e8-5c5e-9cc5-c57b6e55040e"].options[3].content
+
+    for question_id, correct in {
+        "79878691-e89f-5f1c-a070-b79d87a1ffc0": "D",
+        "c34f53ab-cd4c-50eb-9657-6b907637700d": "C",
+        "062830bb-d8e8-5c5e-9cc5-c57b6e55040e": "D",
+    }.items():
+        item = bank[question_id]
+        for label in "ABCD":
+            result = key_evaluation(item, label)
+            assert score_on_ten(result.score, maximum_score(item)) == (10 if label == correct else 0)
+
+    for question_id, key in {
+        "730d3ffe-e8c9-583e-90c5-44e50691afd5": "ĐĐĐS",
+        "54b9b78f-2e71-5e4e-951c-eae4f9d0c7e0": "SĐĐĐ",
+        "8aed2a80-231d-5b25-8419-f5b036ba862e": "ĐSĐS",
+        "225c9c80-773a-583d-837a-75bace79bcde": "SSSĐ",
+        "5e924a75-2443-548f-8adb-23973ad1397b": "ĐĐSS",
+        "dcc8287a-001d-5606-b85d-4b9c95827ae3": "ĐĐSS",
+    }.items():
+        assert answer_of(bank[question_id]) == [label == "Đ" for label in key]
 
 
 if __name__ == "__main__":

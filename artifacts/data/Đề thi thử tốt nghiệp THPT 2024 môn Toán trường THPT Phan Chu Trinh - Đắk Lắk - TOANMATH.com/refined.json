@@ -2556,12 +2556,29 @@
     {
       "section": null,
       "number": "45",
-      "type": "unknown",
-      "content": "Cho $z1, z2$ là hai số phức thoả mãn |z1|=|z2|=8. Gọi M, N lần lượt là các điểm biểu diễn của các số phức $z1$ và $iz2$. Biết $MON = 60 ^\\circ$. Tính $T =$ |z1^2 + z2^2|.\n$A. T = 48 \\sqrt 3$ . $B. T = 64 \\sqrt 3$ . $C. T = 64$ . $D. T = 48$ .",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho $z_1, z_2$ là hai số phức thoả mãn $|z_1|=|z_2|=8$. Gọi $M, N$ lần lượt là các điểm biểu diễn của các số phức $z_1$ và $iz_2$. Biết $\\widehat{MON}=60^\\circ$. Tính $T=|z_1^2+z_2^2|$.",
+      "options": [
+        {
+          "label": "A",
+          "content": "$T = 48 \\sqrt 3$ ."
+        },
+        {
+          "label": "B",
+          "content": "$T = 64 \\sqrt 3$ ."
+        },
+        {
+          "label": "C",
+          "content": "$T = 64$ ."
+        },
+        {
+          "label": "D",
+          "content": "$T = 48$ ."
+        }
+      ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Chọn B. Ta có $T=|z_1-iz_2|\\cdot|z_1+iz_2|$. Từ góc $\\widehat{MON}=60^\\circ$ và $OM=ON=8$, suy ra $|z_1-iz_2|^2=128-128\\cos 60^\\circ=64$ và $|z_1+iz_2|^2=128+128\\cos 60^\\circ=192$. Do đó $T=64\\sqrt{3}$.",
       "source_blocks": [
         {
           "id": "/page/5/Text/1",
@@ -2672,12 +2689,29 @@
     {
       "section": null,
       "number": "48",
-      "type": "unknown",
-      "content": "Cho hai số phức $z1, z2$ thoả mãn |z1 + 2 + 8i| $= 2 \\sqrt 5$ và |z2 + 3 + 5i| $=$ |z2 - 1 - 3i|. Giá trị nhỏ nhất của biểu thức $P =$ |z1 - z2| + |z2 - 3 + i| + |z2 + 3 + 4i| bằng\n$A. 4 \\sqrt 5$ . $B. 3 \\sqrt 5$ . $C. 5 \\sqrt 5$ . $D. 6 \\sqrt 5$ .",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Cho hai số phức $z_1, z_2$ thoả mãn $|z_1+2+8i|=2\\sqrt{5}$ và $|z_2+3+5i|=|z_2-1-3i|$. Giá trị nhỏ nhất của biểu thức $P=|z_1-z_2|+|z_2-3+i|+|z_2+3+4i|$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "$4 \\sqrt 5$ ."
+        },
+        {
+          "label": "B",
+          "content": "$3 \\sqrt 5$ ."
+        },
+        {
+          "label": "C",
+          "content": "$5 \\sqrt 5$ ."
+        },
+        {
+          "label": "D",
+          "content": "$6 \\sqrt 5$ ."
+        }
+      ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Chọn A. Điểm biểu diễn $z_1$ nằm trên đường tròn tâm $I(-2;-8)$, bán kính $2\\sqrt{5}$. Điểm biểu diễn $z_2$ thuộc đường thẳng $x+2y+3=0$, cách $I$ một khoảng $3\\sqrt{5}$. Do đó $|z_1-z_2|\\ge\\sqrt{5}$. Hai số hạng còn lại có tổng ít nhất bằng khoảng cách giữa $(3;-1)$ và $(-3;-4)$, tức $3\\sqrt{5}$. Cả hai dấu bằng cùng đạt khi $z_2=1-2i$ và $z_1=-4i$. Giá trị nhỏ nhất là $4\\sqrt{5}$.",
       "source_blocks": [
         {
           "id": "/page/5/Text/6",
@@ -2694,12 +2728,29 @@
     {
       "section": null,
       "number": "49",
-      "type": "unknown",
-      "content": "Trong không gian Oxyz, cho hai điểm $A(-1;2;4), B(-1;-2;2)$ và mặt phẳng $(P): z - 1 = 0$. Điểm $M(a;b;c)$ thuộc mặt phẳng (P) sao cho tam giác MAB vuông tại M và diện tích tam giác MAB nhỏ nhất. Tính $a^2 + b^2 + c^2$.\nA. 2 . B. 1 . C. 13 . D. 3 .",
-      "options": [],
+      "type": "multiple_choice",
+      "content": "Trong không gian Oxyz, cho hai điểm $A(-1;2;4), B(-1;-2;2)$ và mặt phẳng $(P): z - 1 = 0$. Điểm $M(a;b;c)$ thuộc mặt phẳng (P) sao cho tam giác MAB vuông tại M và diện tích tam giác MAB nhỏ nhất. Tính $a^2 + b^2 + c^2$.",
+      "options": [
+        {
+          "label": "A",
+          "content": "2 ."
+        },
+        {
+          "label": "B",
+          "content": "1 ."
+        },
+        {
+          "label": "C",
+          "content": "13 ."
+        },
+        {
+          "label": "D",
+          "content": "3 ."
+        }
+      ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Chọn D. Vì $M$ thuộc $(P)$ nên $c=1$. Điều kiện $\\overrightarrow{MA}\\cdot\\overrightarrow{MB}=0$ cho $(a+1)^2+b^2=1$, suy ra $-1\\le b\\le 1$. Khi đó $MA^2=14-4b$ và $MB^2=6+4b$. Với diện tích $S$ của tam giác vuông, $4S^2=(14-4b)(6+4b)=100-16(b-1)^2$. Trên $[-1;1]$, $(b-1)^2$ lớn nhất khi $b=-1$. Khi đó $a=-1$, $M(-1;-1;1)$ và $S=3$ nhỏ nhất. Suy ra $a^2+b^2+c^2=3$.",
       "source_blocks": [
         {
           "id": "/page/5/Text/7",

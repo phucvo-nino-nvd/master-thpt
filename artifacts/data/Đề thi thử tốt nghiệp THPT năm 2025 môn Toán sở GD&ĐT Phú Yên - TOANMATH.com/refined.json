@@ -674,27 +674,22 @@
         {
           "label": "a",
           "content": "Tọa độ điểm $A'(0; 0; 4)$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Đường thẳng $A'D'$ có phương trình tham số là $\\begin{cases} x = 25t \\\\ y = 0 \\\\ z = 4 - t \\end{cases}, t \\in \\mathbb{R}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
-          "content": "Bác An đặt một camera ở vị trí $E$ trên cột $AA'$ và cách mặt đất $7m$. Một vật ở vị trí $M(a; b;",
-          "solution": null
-        },
-        {
-          "label": "c",
-          "content": "$ thỏa mãn $$MA = MB = MC = MD =$ \\sqrt{\\frac{697}{2}}$ thì cách camera $\\frac{\\sqrt{1266}}{2}m$.",
-          "solution": null
+          "content": "Bác An đặt một camera ở vị trí $E$ trên tia $AA'$ và cách mặt đất $7m$. Một vật ở vị trí $M(a; b; c)$ thỏa mãn $MA = MB = MC = MD = \\sqrt{\\frac{697}{2}}$ thì cách camera $\\frac{\\sqrt{1266}}{2}m$.",
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Gọi $\\alpha$ là góc hợp bởi đường thẳng $A'D'$ và mặt đất. Khi đó $\\cos \\alpha = \\frac{1}{\\sqrt{626}}$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [
@@ -711,7 +706,7 @@
           "alt": "Scientific illustration: Rectangular prism in a 3D coordinate system with vertices labeled."
         }
       ],
-      "solution": null,
+      "solution": "Ta có $A'(0;0;4)$ và $D'(25;0;3)$ nên $\\overrightarrow{A'D'}=(25;0;-1)$, đúng với phương trình ở b. Vì $M$ cách đều bốn đỉnh của đáy nên $a=b=25/2$ và $c^2=697/2-2(25/2)^2=36$. Với $E(0;0;7)$, ta có $ME^2=625/2+(c-7)^2$, khác $1266/4$ với cả $c=6$ và $c=-6$. Hình chiếu của $A'D'$ trên mặt đất dài $25$ nên $\\cos\\alpha=25/\\sqrt{626}$. Do đó a, b đúng và c, d sai.",
       "source_blocks": [
         {
           "id": "/page/1/Text/9",

@@ -796,31 +796,26 @@
         {
           "label": "a",
           "content": "$P(\\overline{B}) = 0,9$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "$P(\\overline{A}|",
-          "solution": null
-        },
-        {
-          "label": "b",
-          "content": "$=$ 0,2$.",
-          "solution": null
+          "content": "$P(\\overline{A}|B) = 0,2$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "$P(\\overline{A}) = 0,89$.",
-          "solution": null
+          "solution": "SAI."
         },
         {
           "label": "d",
           "content": "Ti lệ người bị nhiễm bệnh X trong số những người cho kết quả âm tính thấp hơn 2%.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Ta có $P(\\overline B)=0{,}9$ và $P(\\overline A\\mid B)=1-0{,}8=0{,}2$. Xác suất xét nghiệm âm tính là $P(\\overline A)=0{,}1\\cdot 0{,}2+0{,}9\\cdot 0{,}91=0{,}839$. Trong số người có kết quả âm tính, tỉ lệ nhiễm bệnh là $P(B\\mid\\overline A)=\\frac{0{,}02}{0{,}839}\\approx 2{,}38\\%$. Do đó a, b đúng và c, d sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/5",

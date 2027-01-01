@@ -852,42 +852,27 @@
       "parts": [
         {
           "label": "a",
-          "content": "Xác suất $P(",
-          "solution": null
+          "content": "Xác suất $P(B) = \\frac{21}{40}$ và $P(\\bar{B}) = \\frac{19}{40}$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "$=$ \\frac{21}{40}$ và $P(\\bar{B}) $=$ \\frac{19}{40}$.",
-          "solution": null
-        },
-        {
-          "label": "b",
-          "content": "Xác suất có điều kiện $P(A|",
-          "solution": null
-        },
-        {
-          "label": "b",
-          "content": "$=$ 0,3$.",
-          "solution": null
+          "content": "Xác suất có điều kiện $P(A|B) = 0,3$.",
+          "solution": "SAI."
         },
         {
           "label": "c",
-          "content": "Xác suất $P(",
-          "solution": null
-        },
-        {
-          "label": "a",
-          "content": "$=$ 0,51$.",
-          "solution": null
+          "content": "Xác suất $P(A) = 0,51$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Trong số những người được phỏng vấn thực sự sẽ mua sản phẩm có 70% người đã trả lời “sẽ mua” khi được phỏng vấn (kết quả tính theo phần trăm được làm tròn đến hàng đơn vị).",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Ta có $P(B)=105/200=21/40$, $P(\\overline B)=19/40$ và $P(A\\mid B)=0{,}7$. Theo công thức xác suất toàn phần, $P(A)=0{,}7\\cdot 21/40+0{,}3\\cdot 19/40=0{,}51$. Theo công thức Bayes, $P(B\\mid A)=\\frac{0{,}7\\cdot 21/40}{0{,}51}\\approx 72\\%$. Do đó a, c đúng và b, d sai.",
       "source_blocks": [
         {
           "id": "/page/2/Text/4",

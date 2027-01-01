@@ -313,7 +313,7 @@ def smartreader_formula(text: str) -> str:
     return prefix + text
 
 
-def smartreader_blocks(ocr: dict) -> dict:
+def smartreader_blocks(ocr: dict, notices: list[str] | None = None) -> dict:
     pages = []
     for number, page in enumerate(ocr["paragraphs"]):
         blocks = []
@@ -326,7 +326,11 @@ def smartreader_blocks(ocr: dict) -> dict:
             if kind in {"Header", "Footer"}:
                 continue
             if kind in {"Figure", "Chart"}:
-                warnings.warn(f"SmartReader không trả ảnh ở trang {number + 1}. Cần đối chiếu đề gốc.")
+                message = f"SmartReader không trả ảnh ở trang {number + 1}. Cần đối chiếu đề gốc."
+                if notices is None:
+                    warnings.warn(message)
+                elif message not in notices:
+                    notices.append(message)
                 continue
             content = cell.get("html" if kind == "Table" else "text")
             if not isinstance(content, str):
@@ -408,7 +412,7 @@ def infer_question_type(header: str, section: str | None) -> str:
 
 
 def is_end_marker(text: str) -> bool:
-    normalized = fold(text)
+    normalized = fold(text.partition("\n")[0])
     only_letters = re.sub(r"[^A-Z]", "", normalized)
     return only_letters == "HET"
 
