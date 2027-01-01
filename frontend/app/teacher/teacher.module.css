@@ -644,6 +644,8 @@
 .sheetEditor .finePrint { font-size: 12px; color: var(--muted); line-height: 1.6; }
 .sheetEditor .uploadError { font-size: 13px; color: #af361c; margin-top: 14px; }
 .ocrWarning { margin-top: 14px; padding: 12px; border-radius: 8px; background: #fff5dd; color: #754206; font-size: 13px; }
+.ocrWarning .link { margin-top: 8px; text-decoration: underline; }
+span.ocrWarning { display: block; margin-top: 4px; padding: 6px 10px; }
 
 .sheetEditor.composer { width: min(94%, 1250px); padding-top: clamp(20px, 2.4cqw, 38px); }
 .crumb .link { color: var(--muted); }

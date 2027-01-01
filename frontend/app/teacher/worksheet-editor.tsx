@@ -3,7 +3,7 @@ import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
 import { getDocument, getTeacherQuestions, readWorksheet } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
-import { fold, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
+import { fold, imageNote, imageNotes, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
 import { Dialog, Icon } from './ui';
 import s from './teacher.module.css';
 
@@ -37,15 +37,22 @@ type Props = {
 const DRAFT_REMINDER = 'Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy trước khi lưu đề.';
 const formats = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
+// Brackets in OCR reminders would otherwise be typeset as maths.
+function content(text: string) {
+	return text.split(imageNote).map((part, i) => i % 2
+		? <span key={i} className={s.ocrWarning}>{part}</span>
+		: <MathText key={i} text={part.trim()} />);
+}
+
 const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
 	const text = item.text.replace(/\]\(hinh-(\d+)\)/g, (match, n) => {
 		const url = item.figures?.[Number(n) - 1];
 		return url ? `](${url})` : match;
 	});
 	return <>
-		<MathText text={text} />
-		{item.options?.map((value, i) => <span className={s.statement} key={i}>{letters[i]}. <MathText text={value} /></span>)}
-		{item.parts?.map((part, i) => <span className={s.statement} key={i}>{part.label}) <MathText text={part.content} /></span>)}
+		{content(text)}
+		{item.options?.map((value, i) => <span className={s.statement} key={i}>{letters[i]}. {content(value)}</span>)}
+		{item.parts?.map((part, i) => <span className={s.statement} key={i}>{part.label}) {content(part.content)}</span>)}
 	</>;
 });
 
@@ -200,6 +207,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	const [title, setTitle] = useState(sheet.title);
 	const [duration, setDuration] = useState(String(sheet.duration));
 	const [questions, setQuestions] = useState(sheet.questions ?? []);
+	const [warnings, setWarnings] = useState(sheet.warnings);
 	const [active, setActive] = useState(0);
 	const [draft, setDraft] = useState<{ original: Question; item: Question } | null>(null);
 	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : 'exam');
@@ -212,7 +220,8 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	const questionText = useRef<HTMLTextAreaElement>(null);
 	const draftActions = useRef<HTMLDivElement>(null);
 	const question = draft?.item ?? questions[active];
-	const dirty = !!draft || questions !== sheet.questions || title !== sheet.title || duration !== String(sheet.duration);
+	const notes = question ? imageNotes(question) : [];
+	const dirty = !!draft || warnings !== sheet.warnings || questions !== sheet.questions || title !== sheet.title || duration !== String(sheet.duration);
 
 	useEffect(() => {
 		window.scrollTo(0, 0);
@@ -309,7 +318,10 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 			setShowKeys(false);
 			setPreview(true);
 		} else {
-			onSave({ title: title.trim(), file: sheet.file, questions, count: questions.length, duration: Number(duration) });
+			onSave({
+				title: title.trim(), file: sheet.file, questions, count: questions.length,
+				duration: Number(duration), warnings, pagesRead: sheet.pagesRead,
+			});
 		}
 	}
 
@@ -327,10 +339,11 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 					<button className={`${s.btn} ${s.primary}`} onClick={() => submit(false)}>Lưu và chọn đề <Icon name="arrow" /></button>
 				</div>
 			</div>
-			{!!sheet.warnings?.length && (
+			{!!warnings?.length && (
 				<div className={s.ocrWarning} role="alert">
-					<strong>Đã tách {sheet.count} câu{sheet.pagesRead ? ` từ ${sheet.pagesRead} trang` : ''}. Hãy đối chiếu với bản gốc trước khi lưu.</strong>
-					{sheet.warnings.map(warning => <p key={warning}>{warning}</p>)}
+					<strong>Đề có {questions.length} câu{sheet.pagesRead ? `. OCR đã đọc ${sheet.pagesRead} trang` : ''}. Hãy đối chiếu với bản gốc trước khi lưu.</strong>
+					{warnings.map(warning => <p key={warning}>{warning}</p>)}
+					<button className={s.link} onClick={() => setWarnings([])}>Đã đối chiếu bản gốc</button>
 				</div>
 			)}
 			<div className={`${s.group} ${s.paneSwitch}`} ref={paneSwitch}>
@@ -381,6 +394,10 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 									)}
 								</div>
 							</div>
+							{!!notes.length && <div role="alert" className={s.ocrWarning}>
+								<strong>Thay lời nhắc trong câu hỏi bằng hình hoặc mô tả tương ứng.</strong>
+								{notes.map((note, i) => <p key={i}>{note}</p>)}
+							</div>}
 							<label>Nội dung câu hỏi
 								<textarea ref={questionText} name="question" rows={4} value={question.text} onChange={e => edit({ text: e.target.value })} placeholder="Nhập câu hỏi…" required />
 							</label>
