@@ -113,6 +113,8 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const [confirmation, setConfirmation] = useState<'leave' | 'end' | 'submit' | null>(null);
 	const confirmationDialog = useRef<HTMLDialogElement>(null);
 	const article = useRef<HTMLElement>(null);
+	const heading = useRef<HTMLDivElement>(null);
+	const shown = useRef(index);
 	const closed = useRef(false);
 	const sending = useRef(false);
 	const [now, setNow] = useState(Date.now());
@@ -200,6 +202,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	};
 
 	useEffect(() => {
+		if (shown.current === index) return;
+		shown.current = index;
+		// Keyboard focus follows, or it can stay on a button far below the new question.
+		heading.current!.focus({ preventScroll: true });
 		if (article.current!.getBoundingClientRect().top < 0) article.current!.scrollIntoView();
 	}, [index]);
 
@@ -365,7 +371,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 				<section className={s.layout}>
 					<article ref={article} className={s.question}>
 						<div className={s.questionHead}>
-							<div className={s.questionLabel}>
+							<div ref={heading} tabIndex={-1} className={s.questionLabel}>
 								<span className={s.questionNum}>{index + 1}</span>
 								CÂU {index + 1} / {questions.length}
 							</div>
