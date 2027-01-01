@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import json
 import sys
 import pytest
 
@@ -7,7 +8,7 @@ BACKEND = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BACKEND))
 
 from common.schema import Document, Question, QuestionPart
-from knowledge.bank.main import Item, build_item_bank, document_to_items
+from knowledge.bank.main import Item, build_item_bank, document_to_items, unbalanced_math
 from main import tagger
 from roles.tagger.main import BATCH_SIZE, MAX_TAGS, node_names
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
@@ -30,8 +31,44 @@ def test_bank_questions_have_complete_parts_and_balanced_delimiters():
         if item.type == "true_false":
             assert [part.label for part in item.parts] == list("abcd"), item.id
             assert all(part.content.strip() for part in item.parts), item.id
-        for field in [item, *item.options, *item.parts]:
-            assert field.content.replace(r"\$", "").count("$") % 2 == 0, item.id
+
+    def check(value):
+        if isinstance(value, dict):
+            for v in value.values():
+                check(v)
+        elif isinstance(value, list):
+            for v in value:
+                check(v)
+        elif isinstance(value, str):
+            assert not unbalanced_math(value), value
+
+    for line in BANK_PATH.read_text().splitlines():
+        check(json.loads(line))
+    for path in (ROOT / "frontend/public/guest").glob("*.json"):
+        check(json.loads(path.read_text()))
+
+
+def test_import_reports_unpaired_math_including_solutions():
+    assert not unbalanced_math(r"Giá \$5 và $x$.")
+    assert unbalanced_math(r"x\\$")
+    q = Question(number="1", type="short_answer", content="Tính $x$.", solution=r"$\frac{1}{2}")
+    doc = Document(source_url="test", title="Test", questions=[q])
+    with pytest.warns(UserWarning, match="không thành cặp"):
+        assert not document_to_items(doc)
+    notices = []
+    assert document_to_items(doc, notices=notices) and notices
+
+
+def test_complex_number_formulas_match_the_printed_questions():
+    bank = {q.id: q for q in load_bank(BANK_PATH)}
+    first = bank["a7cb2d05-bae5-5888-92ee-1d9ce7f58ea8"]
+    second = bank["37f93af6-110f-5988-bf9c-124181e809b8"]
+    assert r"$T=|z_1^2+z_2^2|$" in first.content and "$T = 48$" in first.options[-1].content
+    assert r"$P=|z_1-z_2|+|z_2-3+i|+|z_2+3+4i|$" in second.content
+    assert r"$6 \sqrt 5$" in second.options[-1].content
+    assert all("</td>" not in option.content for item in bank.values() for option in item.options)
+    solution = bank["578c0e59-3d0a-526d-ba9d-a32bdc3e4137"].solution
+    assert r"$P\geq |z+3w|-4=12\sqrt{2}-4$" in solution
 
 
 def test_malformed_parts_stay_in_the_teacher_preview_only(tmp_path, monkeypatch):

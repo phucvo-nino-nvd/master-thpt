@@ -2384,7 +2384,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Xét các số phức z, w thỏa mãn |z| = 3, |w| = 5 và (z - w)z̄ là số ảo. Giá trị nhỏ nhất của P = |z + 3w + 4i| bằng\n\nA. 8. B. 3*sqrt(2) - 1. C. 12*sqrt(2) - 4. D. 14.\n\nLời giải\n\nChọn C\n\nGọi z = x + yi. Ta có: |z| = 3 => x^2 + y^2 = 9.\n\nw = a + bi. Ta có: |w| = 5 => a^2 + b^2 = 25.\n\n(z - w)z̄ = z.z̄ - w.z̄ là số ảo nên x^2 + y^2 - ax - by = 0 <=> ax + by = 9\n\n$$\\begin{aligned}\n|z + 3w| &= |(x + yi) + 3(a + bi)| = \\sqrt{(x + 3a)^2 + (y + 3b)^2} \\\\\n&= \\sqrt{(x^2 + y^2) + 6(ax + by) + 9(a^2 + b^2)} = \\sqrt{9 + 6 \\cdot 9 + 9 \\cdot 25} = 12\\sqrt{2}\n\\end{aligned}$$\n\n$$P = |z + 3w + 4i| \\geq ||z + 3w| - |4i|| = 12\\sqrt{2} - 4.$$\n\nVậy giá trị nhỏ nhất của $P$ bằng $12\\sqrt{2} - 4$.",
+      "solution": "Chọn C. Từ điều kiện $(z-w)\\bar z$ là số ảo, ta có $\\operatorname{Re}(w\\bar z)=|z|^2=9$. Suy ra\n$$|z+3w|^2=|z|^2+6\\operatorname{Re}(w\\bar z)+9|w|^2=288.$$\nTheo bất đẳng thức tam giác, $P\\geq |z+3w|-4=12\\sqrt{2}-4$. Dấu bằng đạt được khi $z+3w=-12\\sqrt{2}i$. Thật vậy, bắt đầu với $z=3$, $w=3+4i$ rồi nhân cả hai với cùng một số phức có môđun bằng $1$ để quay tổng $z+3w$ về hướng âm của trục ảo. Phép quay này bảo toàn các điều kiện đã cho.",
       "source_blocks": [
         {
           "id": "/page/4/Text/11",

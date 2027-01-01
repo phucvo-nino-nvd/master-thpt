@@ -122,6 +122,10 @@ def answer_table(text: str) -> bool:
     )
 
 
+def unbalanced_math(text: str) -> bool:
+    return len(re.findall(r"(?<!\\)(?:\\\\)*\$", text)) % 2 == 1
+
+
 def question_issue(question: Question) -> str | None:
     if question.type == "true_false":
         labels = [part.label for part in question.parts]
@@ -129,8 +133,11 @@ def question_issue(question: Question) -> str | None:
             return f"có nhãn {', '.join(labels) or 'trống'}. Cần đủ bốn ý a, b, c, d có nội dung."
 
     for field in [question, *question.options, *question.parts]:
-        if answer_table(field.content) or answer_table(getattr(field, "solution", None) or ""):
-            return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
+        for text in (field.content, getattr(field, "solution", None) or ""):
+            if answer_table(text):
+                return "có bảng giống bảng đáp án. Hãy kiểm tra lại với đề gốc."
+            if unbalanced_math(text):
+                return "có dấu $ không thành cặp. Hãy kiểm tra lại công thức."
     return None
 
 
