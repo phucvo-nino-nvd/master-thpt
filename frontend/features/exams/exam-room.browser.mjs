@@ -106,3 +106,30 @@ test('partial true/false answers show what is missing even when every other ques
 	assert.equal(await cell.textContent(), '15');
 	await page.getByText('22 / 22 câu', { exact: true }).waitFor();
 });
+
+test('reloading during a hint preserves the draft and offers the same level again', async t => {
+	const { page, button, option } = await room(t);
+	await option('A').click();
+	await button('KIỂM TRA').click();
+	await button('Xem lời giải').waitFor();
+	await button('02').click();
+	await option('B').click();
+	await button('Đánh dấu câu').click();
+	await button('Gợi ý (0/3)').click();
+	await button('Gợi ý (1/3)').waitFor();
+	const path = '**/api/hints';
+	const request = page.waitForRequest(path);
+	await page.route(path, () => {}, { times: 1 });
+	await button('Gợi ý (1/3)').click();
+	assert.equal((await request).postDataJSON().level, 2);
+	await page.reload();
+	await button('Bỏ đánh dấu').waitFor();
+	assert.equal(await option('B').getAttribute('aria-pressed'), 'true');
+	const retry = page.waitForRequest(path);
+	await button('Thử lại').click();
+	assert.equal((await retry).postDataJSON().level, 2);
+	await button('Gợi ý (2/3)').waitFor();
+	await button('01').click();
+	assert.ok(await option('A').isDisabled());
+	await page.getByText('2 / 22 câu', { exact: true }).waitFor();
+});

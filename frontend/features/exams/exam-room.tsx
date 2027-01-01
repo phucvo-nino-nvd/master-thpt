@@ -66,6 +66,7 @@ type ExamDraft = {
 	checked: Record<string, Evaluation>;
 	flags: Record<string, boolean>;
 	hints: Record<string, string[]>;
+	pendingHint?: string;
 };
 
 export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: ExamRoomProps) {
@@ -99,7 +100,9 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	);
 	const [flags, setFlags] = useState<ExamDraft['flags']>(draft?.flags ?? {});
 	const [hints, setHints] = useState<ExamDraft['hints']>(draft?.hints ?? {});
-	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(null);
+	const [pendingHint, setPendingHint] = useState<{ id: string; text: string; error?: string } | null>(() =>
+		draft?.pendingHint ? { id: draft.pendingHint, text: '', error: 'Gợi ý bị gián đoạn. Em thử lại ở mức này nhé.' } : null,
+	);
 	const [solutions, setSolutions] = useState<Record<string, string>>({});
 	const [threads, setThreads] = useState<Record<string, TutorThread>>({});
 	const [notes, setNotes] = useState<Record<string, VoiceNote | undefined>>({});
@@ -142,10 +145,11 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		if (readOnly || closed.current) return;
 		const current: ExamDraft = {
 			attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints,
+			pendingHint: pendingHint?.id,
 			questions: dynamic ? questions : undefined,
 		};
 		setStorageError(!saveSession(draftKey, current));
-	}, [readOnly, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, dynamic, questions]);
+	}, [readOnly, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, pendingHint?.id, dynamic, questions]);
 
 	const clearDraft = () => {
 		closed.current = true;
@@ -178,7 +182,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const leave = (end = false) => {
 		if (busy) return;
-		const unfinished = questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
+		const unfinished = pendingHint || questions.some(entry => !checked[entry.id] && (answers[entry.id] !== undefined || flags[entry.id] || hints[entry.id]));
 		if (readOnly || (!frozen && !unfinished)) exit(end);
 		else setConfirmation(end ? 'end' : 'leave');
 	};
@@ -391,12 +395,10 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 										{shownPendingHint.error ? (
 											<>
 												{shownPendingHint.error}{' '}
-												<button type="button" className={s.retry} disabled={frozen} onClick={hint}>
+												<button type="button" className={s.retry} disabled={busy || frozen || !!evaluation} onClick={hint}>
 													Thử lại
 												</button>
 											</>
-										) : shownPendingHint.text ? (
-											<MathText text={shownPendingHint.text} />
 										) : (
 											'Đang lấy gợi ý…'
 										)}
