@@ -69,7 +69,8 @@ def graded(submission: dict) -> tuple[Evaluation, bool]:
     if matched:
         return matched, False
 
-    return evaluate(item, student_answer), not (bool(item.solution) or settled(item))
+    needs_review = not settled(item) and (item.type == "multiple_choice" or not item.solution)
+    return evaluate(item, student_answer), needs_review
 
 
 @traceable(name="Crawler", run_type="chain")

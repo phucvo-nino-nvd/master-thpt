@@ -62,6 +62,18 @@ def test_verified_answer_is_reused_by_the_next_user(monkeypatch, kind, first, se
     assert final.feedback in calls[-1][1]
 
 
+def test_choice_with_solution_but_no_key_still_needs_verification(monkeypatch):
+    item = stock("multiple_choice", solution="Lời giải chưa có kết luận.")
+    teacher = Evaluation(score=0, correct=False, feedback="Chưa đúng.")
+    verified = Evaluation(score=0.25, correct=True, feedback="Đúng.")
+    monkeypatch.setattr(main, "evaluate", lambda *args: teacher)
+    monkeypatch.setattr(main, "verify", lambda *args: verified)
+    assert grade(item, "B") == verified
+    item.solution = "Đáp án B."
+    assert grade(item, "A") == teacher
+    assert grade(item, "B").correct
+
+
 def test_true_false_caches_statement_truth_not_student_correctness(monkeypatch):
     item = stock("true_false", parts=[
         QuestionPart(label=label, content=label) for label in "abcd"

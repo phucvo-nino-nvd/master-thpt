@@ -48,9 +48,9 @@ const TAGS: Record<HistoryMode, string> = {
 const clock = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 
 function optionTone(question: ExamQuestion, label: string, answer: AnswerValue | undefined, evaluation?: Evaluation) {
-	if (evaluation && label === question.answer) return s.right;
-	if (answer === label) return evaluation ? s.wrong : s.selected;
-	return '';
+	if (!evaluation) return answer === label ? s.selected : '';
+	if (answer === label) return evaluation.correct ? s.right : s.wrong;
+	return !evaluation.correct && label === question.answer ? s.right : '';
 }
 
 type ExamRoomProps = { exam: Exam; mode: HistoryMode; review?: HistoryDetail; retake?: boolean };

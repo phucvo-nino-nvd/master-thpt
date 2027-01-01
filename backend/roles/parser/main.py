@@ -15,7 +15,7 @@ import requests
 from common.schema import Document
 from common.utils import write_json
 from ..crawler.schema import CrawledDoc, CrawlerResponse
-from .refine import image_markers, refine
+from .refine import image_markers, refine, refine_exams
 
 
 load_dotenv(override=True)
@@ -141,16 +141,8 @@ def parse_question(
             ocr = result.json
             images = result.images or {}
 
-        if upload is None:
-            document_dir = artifacts_dir / ("smartreader" if provider == "smartreader" else "data") / doc.title
-            images_dir = document_dir / "images"
-            images_dir.mkdir(parents=True, exist_ok=True)
-            write_json(document_dir / "raw.json", {"ocr": ocr})
-            for image_name, image in images.items():
-                (images_dir / image_name).write_bytes(base64.b64decode(image))
-
-        refined = refine(ocr=ocr, source_url=doc.url, title=doc.title, image_path_prefix="images", grade=grade)
         if upload is not None:
+            refined = refine(ocr, doc.url, doc.title, "images", grade)
             for question in refined.questions:
                 for image in question.images:
                     encoded = images.get(image.id, "")
@@ -162,12 +154,23 @@ def parse_question(
                 question.images.clear()
             return refined
 
-        if provider == "smartreader" and not refined.questions:
+        directory = artifacts_dir / ("smartreader" if provider == "smartreader" else "data")
+        write_json(directory / doc.title / "raw.json", {"ocr": ocr})
+        exams = refine_exams(ocr, doc.url, doc.title, "images", grade)
+        if provider == "smartreader" and not any(exam.questions for exam in exams):
             raise ValueError("Không tìm thấy câu hỏi trong kết quả SmartReader.")
 
-        refined_path = document_dir / "refined.json"
-        write_json(refined_path, refined.model_dump())
-        saved.append(refined_path)
+        for exam in exams:
+            document_dir = directory / exam.title
+            images_dir = document_dir / "images"
+            images_dir.mkdir(parents=True, exist_ok=True)
+            names = images if exam.title == doc.title else {image.id for question in exam.questions for image in question.images}
+            for name in names:
+                if name in images:
+                    (images_dir / name).write_bytes(base64.b64decode(images[name]))
+            refined_path = document_dir / "refined.json"
+            write_json(refined_path, exam.model_dump())
+            saved.append(refined_path)
 
     return saved
 

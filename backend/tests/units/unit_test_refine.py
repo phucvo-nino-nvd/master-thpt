@@ -6,13 +6,56 @@ import json
 import pytest
 import sys
 
+from common.schema import Document
+from knowledge.bank.main import document_to_items, make_item_id
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
 from roles.parser import main as parser
 from roles.parser.main import client, question_options
 from roles.parser.refine import refine
+from roles.teacher.rubric import answer_of
 
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_two_exams_with_repeated_numbers_keep_separate_solutions(tmp_path, monkeypatch):
+    monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
+    pages = []
+    for i, key in enumerate(("B", "A")):
+        lines = [
+            "CHƯƠNG IX", "ĐỀ TEST SỐ 01", "PHẦN I",
+            f"Câu 6: Đề {i + 1}<br>A. 13. B. 11. C. 10. D. 12.",
+            "HẾT", "HƯỚNG DẪN GIẢI", "PHẦN I", f"Câu 6: Chọn {key}.",
+        ]
+        pages.append({"block_type": "Page", "page": i, "children": [{"html": text} for text in lines]})
+    ocr = {"children": pages}
+    monkeypatch.setattr(client, "convert", Mock(return_value=MagicMock(json=ocr, images={})))
+    doc = CrawledDoc(url="https://toanmath.com/exams.pdf", title="Đạo hàm")
+    crawled = CrawlerResponse(request=CrawlerRequest(grade=12, concept="Đạo hàm"), query="", docs=[doc], missing=0)
+    paths = parser.parse_question(crawled)
+    assert len(paths) == 2
+    items = [document_to_items(Document.model_validate_json(path.read_text()))[0] for path in paths]
+    assert items[0].id == make_item_id(doc.url, "I", "6")
+    assert items[0].id != items[1].id
+    assert [item.solution for item in items] == ["Chọn B.", "Chọn A."]
+    assert all([option.label for option in item.options] == list("ABCD") for item in items)
+    assert all("A. 13" not in item.content for item in items)
+    preview = document_to_items(refine(ocr, doc.url, doc.title))
+    assert [answer_of(item) for item in preview] == ["B", "A"]
+    assert len({item.id for item in preview}) == 2
+
+
+def test_recovered_parts_use_the_answer_table_and_ignore_graph_labels():
+    lines = [
+        "PHẦN II", "Câu 3: Cho đồ thị (C).<br>a) Đồ thị (C) qua O.<br>b) Hai.<br>c) Ba.<br>d) Bốn.",
+        "HƯỚNG DẪN GIẢI", "PHẦN II", "Câu 3: Cho đồ thị (C).", "a) Đồ thị (C) qua O.", "Lời giải",
+        "<table><tr><td>a) Đúng</td><td>b) Sai</td><td>c) Đúng</td><td>d) Sai</td></tr></table>",
+    ]
+    ocr = {"children": [{"block_type": "Page", "children": [{"html": text} for text in lines]}]}
+    item, = document_to_items(refine(ocr, "qa", "QA"))
+    assert [p.label for p in item.parts] == list("abcd")
+    assert "(C)" in item.content and "(C)" in item.parts[0].content
+    assert answer_of(item) == [True, False, True, False]
 
 
 def test_smartreader_is_opt_in_and_does_not_replace_datalab_output(tmp_path, monkeypatch):

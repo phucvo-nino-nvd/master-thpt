@@ -8,9 +8,16 @@ from common.schema import Evaluation, QuestionType
 from knowledge.bank.main import Item
 
 
-CHOICE_RE = re.compile(r"Chọn\s+\**\s*([A-D])")
+CHOICE_RE = re.compile(
+    r"(?:^|[.!?:,])\s*(?i:(?:vậy\s+)?(?:chọn|đáp án(?: đúng)?(?: là)?|tương ứng phương án))"
+    r"[\s:]+[*$]*([A-D])[*$]*(?=[.!]|\s*$)", re.MULTILINE
+)
+CONCLUSION_RE = re.compile(
+    r"(?:(?:^|[.!?]\s+)(?:Vậy|Khi đó|Kết quả)\b(?:[^$\n]*\blà)?[ ,:]+|\A(?=\$[^\n]*\Z))"
+    r"\$*([^$\n:]+?)\$*(?: *\([a-z]+/[a-z]+\))?\.? *$", re.MULTILINE | re.IGNORECASE
+)
 RESULT_RE = re.compile(r"Kết quả:\s*([^\n_]+)")
-TRUE_RE = re.compile(r"\s*\**\s*ĐÚNG")
+VERDICT_RE = re.compile(r"\s*\**\s*(ĐÚNG|SAI)\b", re.IGNORECASE)
 
 TRUE_FALSE_POINTS = (0.0, 0.1, 0.25, 0.5, 1.0)
 KEYED_TYPES = {"multiple_choice", "true_false"}
@@ -81,15 +88,33 @@ def answer_of(item: Item) -> str | list[bool]:
     solution = item.solution or ""
 
     if item.type == "multiple_choice":
-        match = CHOICE_RE.search(solution)
+        solution = solution.strip()
+        results = list(CONCLUSION_RE.finditer(solution))
+        if solution.casefold().count("lời giải") > 1 or len(results) > 1:
+            return ""
 
-        return match.group(1) if match else ""
+        labels = set(CHOICE_RE.findall(solution))
+        if results and results[0].end() == len(solution):
+            def formula(text: str) -> str:
+                return "".join(text.split()).lstrip("$").rstrip(".$").replace(r"\dfrac", r"\frac")
+
+            value = formula(results[0].group(1))
+            answers = {value}
+            if not re.search(r"[<>!;]|,(?!\d)|\\(?:ne|le|ge|lor|land)\b", value):
+                answers.add(value.rsplit("=", 1)[-1])
+            answers.discard("")
+            labels.update(option.label for option in item.options if formula(option.content) in answers)
+
+        return labels.pop() if len(labels) == 1 else ""
 
     if item.type == "true_false":
-        if not item.parts or not all(part.solution for part in item.parts):
-            return []
-
-        return [bool(TRUE_RE.match(part.solution or "")) for part in item.parts]
+        verdicts = []
+        for part in item.parts:
+            match = VERDICT_RE.match(part.solution or "")
+            if not match:
+                return []
+            verdicts.append(match.group(1).upper() == "ĐÚNG")
+        return verdicts
 
     results = RESULT_RE.findall(solution)
 

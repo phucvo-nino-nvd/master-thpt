@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from roles.teacher.rubric import apply_rubric, key_evaluation, settled
+from roles.teacher.rubric import answer_of, apply_rubric, key_evaluation, settled
 from common.schema import Evaluation
 from knowledge.bank.main import Item
 
@@ -84,6 +84,42 @@ def test_choice_without_a_key_still_leaves_the_verdict_to_the_llm():
 def test_only_a_keyed_choice_skips_the_verifier():
     assert settled(KEYED_CHOICE)
     assert not settled(UNKEYED_CHOICE)
+
+
+def test_choice_key_requires_an_unambiguous_verdict():
+    for text in ("Đáp án B.", "Đáp án đúng là **B**.", "Kết quả là 2, tương ứng phương án B."):
+        assert answer_of(choice_item(text)) == "B"
+    for text in ("Chọn cách tính.", "Đáp án C là sai.", "Em chọn B.", "Chọn A. Đáp án B."):
+        assert answer_of(choice_item(text)) == ""
+
+
+def test_final_formula_must_match_one_entire_option():
+    item = choice_item(r"Vậy $y' = \frac{1}{2\sqrt{x}}$.")
+    for option, value in zip(item.options, (r"2\sqrt{x}", r"\frac{1}{2\sqrt{x}}", r"\frac{1}{\sqrt{x}}", r"\sqrt{x}")):
+        option.content = f"${value}$."
+    assert answer_of(item) == "B"
+    assert key_evaluation(item, "B").correct
+    item.solution = r"$\dfrac{1}{2\sqrt{x}}$"
+    assert answer_of(item) == "B"
+    item.options[0].content = item.options[1].content
+    assert answer_of(item) == ""
+
+
+def test_intermediate_or_mixed_solutions_do_not_set_a_key():
+    item = choice_item("Khi đó, vận tốc của chuyển động là $v(1) = 13$ (m/s).")
+    item.options[0].content = "13."
+    assert answer_of(item) == "A"
+    for text in (
+        "Ta có $v(1) = 13$.",
+        "Suy ra $v(1) = 13$.",
+        "Vậy $v(1) = 11$.\nVậy $v(1) = 13$.",
+        "Vậy $x = 11, y = 13$.",
+        "Vậy $x >= 13$.",
+        "Chọn B.\nVậy $v(1) = 13$.",
+        "Lời giải\nChọn A.\nLời giải\nVậy $v(1) = 13$.",
+    ):
+        item.solution = text
+        assert answer_of(item) == ""
 
 
 def test_key_evaluation_grades_both_ways_without_the_llm():

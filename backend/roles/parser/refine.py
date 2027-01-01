@@ -22,7 +22,8 @@ from common.schema import (
 PART_RE = re.compile(r"\bPHẦN\s+(I{1,3}|IV|V)\b", re.IGNORECASE)            # PHẦN I, PHẦN II, PHẦN III, PHẦN IV, PHẦN V
 QUESTION_RE = re.compile(r"^\s*Câu\s+(\d+)\s*[.:]?\s*", re.IGNORECASE)      # Câu 1, Câu 2, Câu 3, ...
 OPTION_RE = re.compile(r"(?<!\w)([A-D])\.\s*")                              # A. ..., B. ..., C. ..., D. ...
-PART_ITEM_RE = re.compile(r"(?<!\w)([a-d])[\)\.]\s*", re.IGNORECASE)        # a) ..., b) ..., c) ..., d) ...
+PART_ITEM_RE = re.compile(r"(?<!\S)([a-d])[).](?=\s|$)\s*", re.IGNORECASE)
+EXAM_RE = re.compile(r"^[ĐD]E\s+(?:TEST\s+)?(?:SO\s+)?\d+\s*$", re.MULTILINE)
 PART_ITEM_START_RE = re.compile(r"^\s*([a-d])[\)\.]\s*", re.IGNORECASE)     # a) ..., b) ..., c) ..., d) ... at the start of a block
 
 
@@ -583,6 +584,8 @@ def extract_multiple_parts(text: str) -> list[QuestionPart]:
         c) ...
         d) ...
     """
+    if text.startswith("<table>") and re.search(r"<td>\s*a\)\s*</td>", text, re.I):
+        text = re.sub(r"</?(?:table|tr|t[hd])(?:\s[^>]*)?>", " ", text)
     markers = list(PART_ITEM_RE.finditer(text))
 
     if len(markers) < 2:
@@ -773,6 +776,7 @@ def parse_questions(
                 if current_question.type == "unknown":
                     current_question.type = "multiple_choice"
 
+                append_content(current_question, OPTION_RE.split(text, maxsplit=1)[0])
                 current_question.options.extend(options)
                 append_source(current_question, block)
                 continue
@@ -915,6 +919,13 @@ def parse_solutions(
         #   a) ĐÚNG: ...
         #   b) SAI: ...
         if current_section == "II":
+            if text.startswith("<table>"):
+                keys = re.findall(r">\s*([a-d])\)\s*(Đúng|Sai)\s*<", text, re.IGNORECASE)
+                if "".join(label.lower() for label, _ in keys) == "abcd":
+                    for label, verdict in keys:
+                        part_solutions[(*current_question_key, label.lower())] = verdict.upper() + "."
+                    current_part = None
+                    continue
             part_match = PART_ITEM_START_RE.match(text)
 
             if part_match:
@@ -1128,6 +1139,28 @@ def refine(
         - If "HƯỚNG DẪN GIẢI" exists, attaches solutions back to
           the corresponding (section, question number).
     """
+    first, *others = refine_exams(ocr, source_url, title, image_path_prefix, grade)
+    if not others:
+        return first
+
+    counts = {}
+    for question in first.questions:
+        counts[question.section] = max(counts.get(question.section, 0), int(question.number))
+    for document in others:
+        for question in document.questions:
+            counts[question.section] = counts.get(question.section, 0) + 1
+            question.number = str(counts[question.section])
+            first.questions.append(question)
+    return first
+
+
+def refine_exams(
+    ocr: dict[str, Any] | str,
+    source_url: str,
+    title: str,
+    image_path_prefix: str = "",
+    grade: int | None = None,
+) -> list[Document]:
     if isinstance(ocr, str):
         ocr = json.loads(ocr)
 
@@ -1136,49 +1169,36 @@ def refine(
 
     blocks = flatten_blocks(ocr)
 
-    solution_start = next(
-        (
-            index
-            for index, block in enumerate(blocks)
-            if "HUONG DAN GIAI"
-            in fold(parse_html(block.get("html"))[0])
-        ),
-        None,
-    )
+    texts = [parse_html(block.get("html"))[0] for block in blocks]
+    starts = [0]
+    page_start = 0
+    has_questions = False
+    for i, text in enumerate(texts):
+        if i and blocks[i]["page"] != blocks[i - 1]["page"]:
+            page_start = i
+        if has_questions and EXAM_RE.search(fold(text)):
+            preface = not texts[page_start] or fold(texts[page_start]).startswith("CHUONG")
+            starts.append(page_start if preface and page_start > starts[-1] else i)
+            has_questions = False
+        if QUESTION_RE.match(text):
+            has_questions = True
 
-    if solution_start is None:
-        question_blocks = blocks
-        solution_blocks: list[dict[str, Any]] = []
-    else:
-        question_blocks = blocks[:solution_start]
-        solution_blocks = blocks[solution_start + 1:]
-
-    records = parse_questions(
-        question_blocks,
-        image_path_prefix=image_path_prefix,
-    )
-
-    if solution_blocks:
-        question_solutions, part_solutions = parse_solutions(solution_blocks)
-
+    documents = []
+    for index, (start, stop) in enumerate(zip(starts, starts[1:] + [len(blocks)]), 1):
+        split = next((i for i in range(start, stop) if "HUONG DAN GIAI" in fold(texts[i])), stop)
+        records = parse_questions(blocks[start:split], image_path_prefix)
+        solutions, parts = parse_solutions(blocks[split + 1:stop])
         for section, question in records:
-            question.solution = question_solutions.get((section, question.number))
-
+            rescued(question)
+            question.solution = solutions.get((section, question.number), question.solution)
             for part in question.parts:
-                part.solution = part_solutions.get(
-                    (
-                        section,
-                        question.number,
-                        part.label,
-                    )
-                )
+                part.solution = parts.get((section, question.number, part.label), part.solution)
 
-    for _, question in records:
-        rescued(question)
+        documents.append(Document(
+            source_url=source_url if index == 1 else f"{source_url}#exam={index}",
+            title=title if index == 1 else f"{title} - Đề {index}",
+            grade=grade,
+            questions=[question for _, question in records],
+        ))
 
-    return Document(
-        source_url=source_url,
-        title=title,
-        grade=grade,
-        questions=[question for _, question in records],
-    )
+    return documents
