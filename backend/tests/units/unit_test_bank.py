@@ -80,6 +80,35 @@ def test_reviewed_bank_answers():
         assert answer_of(bank[question_id]) == [label == "Đ" for label in key]
 
 
+def check_attempts(tmp_path, monkeypatch, item, cases):
+    from api.router import recorded
+    from api.schema import SubmitRequest
+    from history import db, main as history
+
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "history.db")
+    db.init_db()
+    for choice, score in cases.items():
+        answer = choice if len(choice) == 1 else [None if c == "-" else c == "Đ" for c in choice]
+        result = recorded(
+            SubmitRequest(exam_id="test", answers=[]),
+            [{"item": item, "student_answer": answer}],
+            {"final_evaluations": [key_evaluation(item, answer)]},
+            "student",
+        )
+        saved = history.get_history(result.history_id, user_id="student")
+        assert result.total_score == saved.total_score == score
+        assert saved.questions[0].student_answer == answer
+
+
+def test_minimum_triangle_area(tmp_path, monkeypatch):
+    from roles.teacher.main import reference_solution
+
+    item = next(q for q in load_bank(BANK_PATH) if q.id == "79878691-e89f-5f1c-a070-b79d87a1ffc0")
+    assert "M(-1;-1;1)" in reference_solution(item)
+    assert "S=3" in item.solution
+    check_attempts(tmp_path, monkeypatch, item, {"D": 10, "B": 0})
+
+
 if __name__ == "__main__":
     refined_path = (
         Path(sys.argv[1])
