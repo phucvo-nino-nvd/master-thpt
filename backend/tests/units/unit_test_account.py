@@ -480,6 +480,29 @@ def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypat
     assert question.content.count("[Xem hình trong bản gốc]") == 1
 
 
+@pytest.mark.parametrize("leading", [True, False])
+def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading):
+    from roles.parser import main as parser
+
+    blocks = [
+        {"block_type": "Picture", "html": '<img src="logo.png">'},
+        {"block_type": "SectionHeader", "html": "ĐẠO HÀM"},
+        {"html": "Câu 1. Hình có mấy cạnh?"},
+        {"html": "A. 3 B. 4 C. 5 D. 6"},
+    ]
+    figure = {"block_type": "Figure", "html": '<img src="a.png"><img src="b.png">'}
+    blocks.insert(2 if leading else len(blocks), figure)
+    blocks.append({"html": "Câu 2. Tính tổng."})
+    ocr = {"children": [{"block_type": "Page", "children": blocks}]}
+    result = SimpleNamespace(json=ocr, images={"a.png": "iVBORw0KGgoAAAAN"})
+    monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=result))
+    first, second = parser.parse_question(b"%PDF-1.7\n/Type/Page\n").questions
+    assert first.content.count("data:image/png;base64,iVBORw0KGgoAAAAN") == 1
+    assert first.content.count("[Xem hình trong bản gốc]") == 1
+    assert [option.content for option in first.options] == ["3", "4", "5", "6"]
+    assert second.content == "Tính tổng."
+
+
 @pytest.mark.parametrize("fail", [False, True])
 def test_datalab_closes_temp_file_before_conversion_and_cleans_up(client, monkeypatch, fail):
     from roles.parser import main as parser

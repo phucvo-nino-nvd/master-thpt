@@ -678,8 +678,9 @@ def parse_questions(
 
     for block in blocks:
         text, parsed_images = parse_html(block.get("html"))
+        images = extract_images(block, parsed_images, image_path_prefix)
 
-        if not text and not parsed_images:
+        if not text and not images:
             continue
 
         if is_end_marker(text):
@@ -717,20 +718,14 @@ def parse_questions(
                 source_blocks=[source_block(block)],
             )
 
-            # SmartReader can put a figure above the first question on the page.
-            for figure, reminder in leading_figures:
+            # Both readers can put a figure above the first question on the page.
+            for figure, marker, refs in leading_figures:
                 if figure["page"] == block["page"]:
-                    append_content(current_question, reminder)
+                    current_question.images.extend(refs)
+                    append_content(current_question, marker)
                     append_source(current_question, figure)
             leading_figures.clear()
             in_inline_solution = False
-
-            # Very rare but safe: question-start block itself may contain image.
-            images = extract_images(
-                block,
-                parsed_images,
-                image_path_prefix,
-            )
 
             if images:
                 current_question.images.extend(images)
@@ -739,15 +734,11 @@ def parse_questions(
             continue
 
         if current_question is None:
-            if block.get("block_type") in {"Figure", "Chart"} and text.startswith("[Xem "):
-                leading_figures.append((block, text))
+            if block.get("block_type") == "SectionHeader":
+                leading_figures.clear()  # Discard logos above an exam title.
+            elif images or (block.get("block_type") in {"Figure", "Chart"} and text.startswith("[Xem ")):
+                leading_figures.append((block, image_markers(images) if images else text, images))
             continue
-
-        images = extract_images(
-            block,
-            parsed_images,
-            image_path_prefix,
-        )
 
         if images:
             current_question.images.extend(images)
