@@ -132,12 +132,14 @@ def answer_table(text: str) -> bool:
         else:
             cells = re.split(r"[|\n]", table[0])
         values = [re.sub(r"<[^>]+>", "", cell).strip(" \n\r\t*$.") for cell in cells]
+        if sum(bool(re.fullmatch(r"\d{1,3}\s*[.:–-]\s*[A-D]", value)) for value in values) >= 4:
+            return True
         letters = sum(value in ("A", "B", "C", "D") for value in values)
         if not letters:
             continue
 
         heading = text[:table.start()].rstrip().rpartition("\n")[2].strip(" *#")
-        if any(re.match(r"m[ãā]\s*(?:đề\s*)?:?\s*\d+|đáp án\b", value, re.I) for value in [heading, *values]):
+        if any(re.match(r"m[ãā]\s*(?:đề\b|:?\s*\d+)|đáp án\b", value, re.I) for value in [heading, *values]):
             return True
         if any(re.fullmatch(r"câu\s*\d*", value, re.I) for value in values):
             return True
