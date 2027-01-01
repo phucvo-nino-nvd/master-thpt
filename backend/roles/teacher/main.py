@@ -7,6 +7,7 @@ from langsmith import traceable
 
 import os
 import re
+import unicodedata
 
 from common.schema import Evaluation
 from common.utils import chat_model, normalized
@@ -23,23 +24,23 @@ HINT_QUESTIONS = (
     "Em có thể viết mối liên hệ giữa điều đã biết và điều cần tìm như thế nào?",
     "Em có thể dùng điều kiện nào trong đề để kiểm tra lại bước vừa làm?",
 )
-HINT_CHOICE = (
-    r"\b(?:đáp án|đáp số|kết quả (?:là|bằng|nằm|[a-d]|\d+)|sẽ là|(?<!các )(?<!những )phương án|"
-    r"(?:ta|em|sẽ|thu) (?:có )?được(?! (?:yêu cầu|gì|bao nhiêu))|"
-    r"(?:chọn|khoanh|đánh dấu|chốt|loại|mệnh đề|ý|ô|mục|chữ cái|(?<!ở )(?<!từ )câu) "
-    r"(?:(?:ngay|luôn|vào|là|ở) ){0,2}(?:(?:vị trí|chữ cái) )?"
-    r"(?:[a-d]|[1-4]|(?:thứ |số )(?:một|nhất|hai|ba|bốn|tư|[1-4])|đầu|cuối)|"
-    r"(?:câu|ý|ô|mục|mệnh đề) (?:một|hai|ba|bốn)|"
-    r"lấy (?:(?:ngay|luôn) )?(?:[a-d1-4](?: nhé| đi| thôi)?$|(?:vị trí|chữ cái|thứ|đầu|cuối))|"
-    r"(?:nghiêng về|không phải|chỉ còn|là|thử|thứ) (?:luôn )?[a-d]|"
-    r"[a-d] (?:(?:mới |chính )?là )?(?:chính xác|hợp lý|lựa chọn)|"
-    r"^(?:[a-d]|\d+|thứ (?:nhất|hai|ba|tư))(?: nhé)?$|(?:^|hãy |em )tích (?:vào )?[a-d1-4](?= nhé| đi|$))\b"
+HINT_CHOICE = re.compile(
+    r"\b(?:đáp án|đáp số|phương án|kết quả là|"
+    r"(?:chọn|khoanh|tích|đánh dấu|chốt|câu|ý|mục|ô|lựa chọn)\W+"
+    r"(?:(?:ngay|luôn|vào|là|ở)\W+){0,2}"
+    r"(?:(?:vị\s+trí|chữ\s+cái)\W+)?(?:thứ|đầu|cuối|[a-d]|\d+|số\W+(?:một|hai|ba|bốn|tư|\d+))|"
+    r"lấy\W+(?:(?:ngay|luôn)\W+)?[a-d](?=(?:\W+(?:nhé|đi|thôi))?\W*$)|"
+    r"(?:câu|ý|mục|ô|lựa chọn)\W+(?:số|nhất|một|hai|ba|bốn|tư)|"
+    r"[a-d]\W+(?:là\s+)?(?:đúng|sai))\b", re.IGNORECASE,
 )
-# "Đúng" and "sai" give a true/false question away, except in "dùng đúng công thức" or "đúng hay sai".
-HINT_VERDICT = (
-    r"\b(?:(?<!dùng )(?<!dụng )(?<!xét )(?<!tính )(?<!viết )(?<!đọc )(?<!hiểu )(?<!đã )đúng(?! hay | hoặc )|"
-    r"(?<!hay )(?<!hoặc )sai(?! số)|[a-d] [đs]|[đs](?: ?[đs])+)\b"
+HINT_NUMBERS = {word: str(number) for number, word in enumerate("một hai ba bốn năm sáu bảy tám chín mười".split(), 1)}
+# More ways to point at an option or to give verdicts, matched on plain lower-case words.
+OPTION_CUES = re.compile(
+    r"\b(?:(?:mệnh đề|phát biểu|khẳng định|chữ cái) (?:thứ |số )?(?:một|nhất|hai|ba|bốn|tư|[a-d1-4]|đầu|cuối)|"
+    r"(?:đó|đây|loại|nghiêng về|không phải|chỉ còn|đúng|sai) (?:là )?[a-d]|cần tìm (?:là|bằng) \d+|"
+    r"lấy (?:(?:ngay|luôn) )?(?:vị trí|chữ cái|thứ|đầu(?! mút)|cuối))\b"
 )
+VERDICT_CUES = re.compile(r"\b(?:[a-d] [đs]|[đs](?: ?[đs])+)\b")
 CONTROL_ESCAPES = {"\b": "\\b", "\f": "\\f", "\t": "\\t", "\r": "\\r", "\n": "\\n"}
 CONTROL_PATTERN = re.compile(r"[\b\f\t]|\r(?!\n)|\n(?=(?:eq|e|abla|otin|exists|u|leq|geq|ot|mid|parallel)\b)")
 
@@ -213,21 +214,60 @@ def evaluate(item: Item, student_answer: str | list[bool | None]) -> Evaluation:
     )
 
 
+def reveals_answer(item: Item, hint: str) -> bool:
+    key = answer_of(item)
+    if not key:
+        return False
+    if isinstance(key, list):
+        verdicts = r"\W*".join("Đ" if correct else "S" for correct in key)
+        return bool(re.search(rf"\b{verdicts}\b", hint, re.I))
+    if item.type == "multiple_choice":
+        if hint.strip(" *$.!?").upper() == key:
+            return True
+        key = next((o.content for o in item.options if o.label == key), "")
+
+    def compact(text: str) -> str:
+        value = "".join(text.split()).replace("$", "").replace(r"\dfrac", r"\frac")
+        return re.sub(r"\^\{(\d+)\}", r"^\1", value).rstrip(".!?")
+
+    key = re.sub(r"^[a-zA-Z]=", "", compact(key))
+    if not key:
+        return False
+    if re.fullmatch(r"[+-]?\d+(?:[.,]\d+)?", key):
+        values = re.findall(
+            r"(?:^|=|\b(?:là|bằng|được|ra|có)\s+)\s*\$*([+-]?\d+(?:[.,]\d+)?)\$*(?=\s*(?:[.,;!?](?!\d)|$))",
+            hint, re.I,
+        )
+        return any(matches_key(key, value) for value in values)
+    return key in compact(hint)
+
+
 def hint_text(text: str) -> str:
-    text = text.replace("−", "-").replace("²", "^2").replace("³", "^3")
+    text = text.replace("−", "-").replace("²", "^2").replace("³", "^3").replace(r"\dfrac", r"\frac")
     return re.sub(r"\\(?:text|textbf|boxed|mathbf|mathrm|mathit|left|right)\b|[$*{}]", "", text)
 
 
-def reveals_answer(item: Item, hint: str) -> bool:
+def without_accents(text: str) -> str:
+    text = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    return "".join(char for char in text if not unicodedata.combining(char))
+
+
+def points_to_answer(item: Item, hint: str) -> bool:
+    """Ways to give the answer away that the checks above let through."""
     text = hint_text(hint)
-    words = " ".join(re.findall(r"[^\W_]+|=", text.casefold()))
-    cues = HINT_CHOICE + ("|" + HINT_VERDICT if item.parts else "")
-    if re.search(normalized(cues) if words.isascii() else cues, words):
+    words = " ".join(re.findall(r"[^\W_]+", text.casefold()))
+    if hint.isascii() and re.search(without_accents(HINT_CHOICE.pattern), hint, re.I):
+        return True
+    if item.parts and VERDICT_CUES.search(words) or item.options and OPTION_CUES.search(words):
         return True
     if item.options:
-        # New capital letters usually name choices, except when naming geometric points.
-        prose = re.sub(r"\b(?i:điểm|đỉnh|diem|dinh) [A-D]\b(?:\s*(?:,|và|va)\s*[A-D]\b)*", "", text)
-        if set(re.findall(r"\b[A-D]\b", prose)) - set(re.findall(r"\b[A-D]\b", item.content)):
+        # A capital letter names an option unless it is in the question, inside a formula or given a meaning by the hint.
+        prose = re.sub(r"\$([^$]*)\$", lambda math: math[1] if len(re.findall(r"[^\W_]", hint_text(math[1]))) == 1 else " ", hint)
+        given = " ".join([item.content, *(option.content for option in item.options), *re.findall(
+            r"(?i:điểm|đỉnh|hằng số|biến cố|gọi) \$?[A-D]\b(?:\s*(?:,|và)\s*[A-D]\b)*|"
+            r"(?i:đặt|k[ýí] hiệu) [^.?!]*?(?:là|bằng) \$?[A-D]\b", prose
+        )])
+        if set(re.findall(r"\b[A-D]\b", hint_text(prose))) - set(re.findall(r"\b[A-D]\b", given)):
             return True
 
     # Compare whole tokens so a short option cannot match inside another word or number.
@@ -235,29 +275,31 @@ def reveals_answer(item: Item, hint: str) -> bool:
         return " " + " ".join(re.findall(r"[a-z]+|[0-9]+|\S", normalized(value))) + " "
 
     content = tokens(text)
-    numbers = re.findall(r"(?<![\w^_])[+-]?\d+(?:[.,]\d+| +\d{3})*(?!\d| s[ốo]\b)", text)
-    targets = [entry.content for entry in item.options + item.parts]
+    # Numbers of the question and the 1 in "x - 1" belong to the working.
+    numbers = [
+        number for number in re.findall(r"(?<![\w^_])(?<!\w[-+])(?<!\w [-+] )[+-]?\d+(?:[.,]\d+| +\d{3})*(?!\d| s[ốo]\b)", text)
+        if number.lstrip("+-") not in re.findall(r"\d+(?:[.,]\d+)?", item.content)
+    ]
+
+    def quoted(target: str) -> bool:
+        value = hint_text(target).strip().rstrip(".")
+        if isinstance(normalize_answer(value), Decimal):
+            return any(matches_key(value, number) for number in numbers)
+        return len(value) > 1 and (tokens(value) in content or "".join(value.split()) in "".join(text.split()))
+
     key = answer_of(item)
-    if item.type == "short_answer" and key:
-        targets.append(key)
+    if item.type == "short_answer":
+        return bool(key) and quoted(key)
     # "x = 4" is also given away by its value. Other uses of the same number are fine.
     result = next((option.content for option in item.options if option.label == key), "")
     if "=" in result:
         value = hint_text(result).rsplit("=", 1)[-1].strip(" .")
-        stated = re.findall(r"(?:^|[=:]|\b(?:là|bằng|được|ra|có)) *([+-]?\d+(?:[.,]\d+)?)(?= *(?:[.,;!?](?!\d)|là\b|$))", text, re.I)
-        if isinstance(normalize_answer(value), Decimal):
-            if any(matches_key(value, number) for number in stated):
-                return True
-        else:
-            targets.append(value)
-    for target in targets:
-        value = hint_text(target).strip().rstrip(".")
-        if isinstance(normalize_answer(value), Decimal):
-            if any(matches_key(value, n) for n in numbers):
-                return True
-        elif len(value) > 1 and tokens(value) in content:
+        stated = re.findall(r"(?:^|[=:]|\b(?:là|bằng|được|ra|có))\s*([+-]?\d+(?:[.,]\d+)?)(?=\s*(?:[.,;!?](?!\d)|là\b|$))", text, re.I)
+        if any(matches_key(value, number) for number in stated) if isinstance(normalize_answer(value), Decimal) else quoted(value):
             return True
-    return False
+    # One wrong option can be part of the working. Going through several of them leaves the right one.
+    named = [option for option in item.options if quoted(option.content)]
+    return len(named) > 1 or any(option.label == key for option in named) or any(quoted(part.content) for part in item.parts)
 
 
 @traceable(name="[TEACHER]: Give hint")
@@ -268,15 +310,26 @@ def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None
     hint = reply.get("hint") if isinstance(reply, dict) else None
     if not isinstance(hint, str) or not any(char.isalnum() for char in hint):
         raise RuntimeError("Chưa nhận được gợi ý. Em thử lại nhé.")
-    hint = restore_latex(hint.strip())
-    unsafe = reveals_answer(item, hint)
+    hint = restore_latex(hint).strip()
+    # The same words can be written with other accents, spaces, number words or a question at the end.
+    plain = " ".join(unicodedata.normalize("NFC", hint).split())
+    counted = re.sub(r"\w+", lambda word: HINT_NUMBERS.get(word[0].lower(), word[0]), plain)
+    stated = re.sub(r"(?:,? (?:không|phải không|đúng không|nhé|nha))(?=[.?!]*$)", "", counted)
+    unsafe = points_to_answer(item, plain) or any(
+        HINT_CHOICE.search(text) or item.parts and re.search(r"\b(?:đúng|sai)\b", text, re.I) for text in (hint, plain)
+    ) or any(reveals_answer(item, text) for text in (hint, plain, counted, stated))
     if level > 1:
         # These levels ask for plain words. A number or a symbol means the model went further than that.
+        text = hint
         if level == 2:
             hint = re.sub(r"\$[^$]+\$", "___", hint)
+            text = hint.replace("___", " ")
         ending = "." if level == 2 else "?"
-        words = hint.replace("___", " ").removesuffix(ending).replace(",", " ").split()
-        unsafe = unsafe or not hint.endswith(ending) or len(words) < 3 or not all(word.isalpha() for word in words)
+        words = text.removesuffix(ending).replace(",", " ").split()
+        unsafe = (
+            unsafe or not hint.endswith(ending) or len(words) < 3
+            or not all(word.isalpha() for word in words) or re.search(r"\b[A-D]\b", hint, re.I)
+        )
     if unsafe:
         hint = HINT_QUESTIONS[level - 1]
     yield {"type": "content", "content": hint}

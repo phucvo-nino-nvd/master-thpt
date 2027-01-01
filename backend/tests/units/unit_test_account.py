@@ -392,14 +392,14 @@ def test_hint_never_streams_a_rejected_answer(monkeypatch, level, leak):
 
 def test_hint_distinguishes_the_key_from_other_numbers():
     from knowledge.bank.main import Item
-    from roles.teacher.main import reveals_answer
+    from roles.teacher.main import points_to_answer
 
     item = Item(id="q", number="1", type="short_answer", content="Tính tổng.", source_title="QA", source_url="qa", solution="Kết quả: 1990")
-    assert reveals_answer(item, "Em điền 1.990 nhé.")
-    assert not reveals_answer(item, "Em hãy so sánh với 19901.")
+    assert points_to_answer(item, "Em điền 1.990 nhé.")
+    assert not points_to_answer(item, "Em hãy so sánh với 19901.")
     item.solution = "Kết quả: 4"
-    assert not reveals_answer(item, "Em hãy tính tích 4 số liên tiếp.")
-    assert not reveals_answer(item, "Em thử xét dấu của $x^4$.")
+    assert not points_to_answer(item, "Em hãy tính tích 4 số liên tiếp.")
+    assert not points_to_answer(item, "Em thử xét dấu của $x^4$.")
 
 
 @pytest.mark.parametrize("level", [1, 2, 3])
