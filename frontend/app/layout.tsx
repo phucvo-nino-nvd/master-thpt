@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { DM_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import Script from 'next/script';
 import { AccountProvider } from '@/components/account-provider';
@@ -32,7 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
 		<html lang="vi" className={`${sans.variable} ${mono.variable}`}>
 			<body>
 				<ClerkProviderClient>
-					<AccountProvider><ProcessingProvider>{children}</ProcessingProvider></AccountProvider>
+					<AccountProvider><ProcessingProvider><Suspense>{children}</Suspense></ProcessingProvider></AccountProvider>
 				</ClerkProviderClient>
 				<Script src="/rive-slot.js" strategy="afterInteractive" />
 			</body>

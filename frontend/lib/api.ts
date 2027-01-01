@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuth } from '@clerk/nextjs';
+import { useAuth } from '@clerk/clerk-react';
 import { useEffect, useRef, useState } from 'react';
 import { setClerkToken } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';

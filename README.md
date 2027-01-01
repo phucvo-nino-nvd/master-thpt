@@ -258,7 +258,27 @@ cd backend
 docker compose up -d --build
 ```
 
-The frontend deploys as a regular Next.js app with `API_PROXY_TARGET` pointed at that domain.
+The frontend runs on the `masterthpt-web` Cloudflare Worker. The public site
+[`masterthpt.pages.dev`](https://masterthpt.pages.dev) forwards requests through the
+Pages service binding `APP`. The Worker serves the Next.js export and forwards
+`/api/*` to the Lightsail host set in `frontend/wrangler.jsonc`.
+
+Run these commands from the repository root with Wrangler signed in and the public
+Clerk settings in `frontend/.env.local`. The Worker needs no Clerk secret.
+
+```bash
+cd frontend
+npm ci
+npm run build:worker
+npx wrangler@4 deploy
+```
+
+Only redeploy the Pages entry point when its service binding or forwarding code changes.
+
+```bash
+cd frontend
+npm run deploy:pages
+```
 
 ## Tech stack
 
@@ -268,7 +288,7 @@ The frontend deploys as a regular Next.js app with `API_PROXY_TARGET` pointed at
 | **Backend** | Python, FastAPI, Uvicorn, Pydantic, `fastapi-clerk-auth` |
 | **Roles** | LLMs, symbolic maths, web search, OCR, STT, TTS, FSRS |
 | **Storage** | SQLite (`history.db`, `learner.db`), JSONL item bank, JSON documents and knowledge graph, Clerk (users and billing), browser `localStorage`, Neo4j Aura (optional export) |
-| **Deploy** | Docker, Caddy |
+| **Deploy** | Cloudflare Workers, Cloudflare Pages, Lightsail, Docker, Caddy |
 
 ## Repository layout
 

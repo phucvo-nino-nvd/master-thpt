@@ -1,7 +1,7 @@
 'use client';
 
-import { useAuth, useUser } from '@clerk/nextjs';
-import { redirect, useSelectedLayoutSegment } from 'next/navigation';
+import { useAuth, useUser } from '@clerk/clerk-react';
+import { redirect, usePathname, useSelectedLayoutSegment } from 'next/navigation';
 import { createContext, useContext, useState } from 'react';
 import { useLoad } from '@/lib/api';
 import { Account, AccountUpdate, getAccount, MOCK_ACCOUNT, updateAccount } from '@/shared/api/client';
@@ -65,6 +65,7 @@ export function AccountProvider({ children }: Readonly<{ children: React.ReactNo
 	const { user } = useUser();
 	const { isSignedIn } = useAuth();
 	const section = useSelectedLayoutSegment();
+	const path = usePathname();
 	const [version, setVersion] = useState(0);
 	const { data: account, setData, loading, error } = useLoad(
 		() => isSignedIn || MOCK_ACCOUNT ? getAccount() : Promise.resolve(NEW_ACCOUNT), NEW_ACCOUNT, [version],
@@ -80,6 +81,7 @@ export function AccountProvider({ children }: Readonly<{ children: React.ReactNo
 
 	if (section === 'teacher' || section === '(common)') {
 		if (loading) return <CamelLoading title="Đang tải hồ sơ…" />;
+		if (!MOCK_ACCOUNT && !isSignedIn && !path.startsWith('/exams/')) redirect('/onboarding');
 		if (error && account === NEW_ACCOUNT) return <CamelLoading title="Không tải được hồ sơ."><button onClick={value.reload}>Thử lại</button></CamelLoading>;
 		if (!MOCK_ACCOUNT && section === 'teacher' && account.role !== 'teacher') redirect('/today');
 		if (!MOCK_ACCOUNT && section === '(common)' && account.role === 'teacher') redirect('/teacher');

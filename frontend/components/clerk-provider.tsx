@@ -1,8 +1,10 @@
 'use client';
 
 import { viVN } from '@clerk/localizations';
-import { ClerkProvider } from '@clerk/nextjs';
+import { ClerkProvider } from '@clerk/clerk-react';
 import { useSyncClerkToken } from '@/lib/api';
+
+export { SignIn, SignUp } from '@clerk/clerk-react';
 
 const CHUNKY = { borderRadius: '16px', fontWeight: 800, letterSpacing: '0.04em', transition: 'transform 0.1s, box-shadow 0.1s' };
 
@@ -59,7 +61,7 @@ export function ClerkProviderClient({
 	children,
 }: Readonly<{ children: React.ReactNode }>) {
 	return (
-		<ClerkProvider localization={LOCALIZATION} appearance={APPEARANCE}>
+		<ClerkProvider publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY!} localization={LOCALIZATION} appearance={APPEARANCE}>
 			<ClerkApiToken />
 			{children}
 		</ClerkProvider>

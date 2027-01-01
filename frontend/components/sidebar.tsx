@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuth, useClerk } from '@clerk/nextjs';
+import { useAuth, useClerk } from '@clerk/clerk-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MOCK_ACCOUNT } from '@/shared/api/client';

@@ -1,16 +1,16 @@
 'use client';
 
+import { usePathname, useSearchParams } from 'next/navigation';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
 import { ExamRoom, QUEST_MODES } from '@/features/exams/exam-room';
 import { useLoad } from '@/lib/api';
 import { Exam, HistoryMode, getDocument, getQuestTest, getReview } from '@/shared/api/client';
 
-type ExamPageProps = { params: { id: string }; searchParams: { mode?: HistoryMode; limit?: string; retake?: string } };
-
-export default function ExamPage({ params, searchParams }: ExamPageProps) {
-	const id = decodeURIComponent(params.id);
-	const mode = searchParams.mode ?? 'exam';
+export default function ExamPage() {
+	const id = decodeURIComponent(usePathname().split('/')[2]);
+	const searchParams = Object.fromEntries(useSearchParams());
+	const mode = (searchParams.mode ?? 'exam') as HistoryMode;
 	const limit = Number(searchParams.limit) || undefined;
 	const guestExam = () =>
 		fetch(`/guest/12-${mode}.json`).then((res) => (res.ok ? (res.json() as Promise<Exam>) : Promise.reject(res)));

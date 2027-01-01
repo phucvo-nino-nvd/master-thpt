@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuth } from '@clerk/nextjs';
+import { useAuth } from '@clerk/clerk-react';
 import { isAxiosError } from 'axios';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { pendingSources } from '@/lib/processing';

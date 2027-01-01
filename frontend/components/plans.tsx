@@ -1,7 +1,7 @@
 'use client';
 
-import { useClerk } from '@clerk/nextjs';
-import { CheckoutButton, SubscriptionDetailsButton, usePlans } from '@clerk/nextjs/experimental';
+import { useClerk } from '@clerk/clerk-react';
+import { CheckoutButton, SubscriptionDetailsButton, usePlans } from '@clerk/clerk-react/experimental';
 import { useAccount } from '@/components/account-provider';
 import { CheckIcon, CrownIcon } from '@/components/icons';
 import { AccountUpdate, MOCK_ACCOUNT } from '@/shared/api/client';

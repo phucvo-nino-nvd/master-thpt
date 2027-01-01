@@ -1,6 +1,6 @@
 'use client';
 
-import { useClerk } from '@clerk/nextjs';
+import { useClerk } from '@clerk/clerk-react';
 import Link from 'next/link';
 import { Fragment, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useAccount } from '@/components/account-provider';

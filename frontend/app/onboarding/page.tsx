@@ -1,8 +1,8 @@
 'use client';
 
-import { useAuth } from '@clerk/nextjs';
+import { useAuth } from '@clerk/clerk-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { BrandRow } from '@/components/auth-shell';
@@ -142,7 +142,8 @@ const START_ICONS: Record<string, ReactNode> = {
 const isQuestion = (step: Step): step is Question => (QUESTIONS as readonly string[]).includes(step);
 const RESUMABLE: readonly string[] = ['streak', 'save', 'done'];
 
-export default function OnboardingPage({ searchParams }: { searchParams: { step?: string; correct?: string; total?: string; start?: string } }) {
+export default function OnboardingPage() {
+	const searchParams = Object.fromEntries(useSearchParams());
 	const router = useRouter();
 	const { isLoaded, isSignedIn } = useAuth();
 	const { save, reload, loading } = useAccount();

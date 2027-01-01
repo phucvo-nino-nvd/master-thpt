@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CSSProperties, useEffect, useRef, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { TrophyIcon } from '@/components/icons';
@@ -25,9 +25,8 @@ const SCROLL_SLACK = 40;
 
 type Milestone = 'cleared' | 'goal' | 'streak' | null;
 
-type QuestPageProps = { searchParams: { from?: string; correct?: string; total?: string; retake?: string } };
-
-export default function QuestPage({ searchParams }: QuestPageProps) {
+export default function QuestPage() {
+	const searchParams = Object.fromEntries(useSearchParams());
 	const router = useRouter();
 	const { account } = useAccount();
 	const { result, snapshot } = useProcessing();
