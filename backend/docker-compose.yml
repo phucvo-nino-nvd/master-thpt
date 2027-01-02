@@ -5,7 +5,13 @@ services:
     build: .
     env_file: ../.env
     volumes:
-      - ../artifacts:/app/artifacts
+      - type: bind
+        source: ../artifacts
+        target: /app/artifacts
+        bind:
+          create_host_path: false
+    # Allow a running grade (300s timeout) to finish on compose stop.
+    stop_grace_period: 310s
     restart: unless-stopped
 
   caddy:
