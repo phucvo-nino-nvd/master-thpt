@@ -705,8 +705,19 @@ def test_push_public_key_and_subscription_belong_to_authenticated_students(clien
     assert http.get("/api/push/key").json() == key
     worker = http.get("/api/push/sw.js")
     assert worker.headers["service-worker-allowed"] == "/" and "javascript" in worker.headers["content-type"]
-    for url in ("http://fcm.googleapis.com/fcm/send/abc", "https://fcm.googleapis.com.example.org/fcm/send/abc"):
+    for url in (
+        "http://fcm.googleapis.com/fcm/send/abc", "https://fcm.googleapis.com.example.org/fcm/send/abc",
+        "https://fcm.googleapis.com/wp/../other", "https://updates.push.services.mozilla.com/wpush/%2e%2e/other",
+        "https://fcm.googleapis.com@localhost/wp/abc", "https://localhost/wp/abc",
+    ):
         assert http.put(path, json={"endpoint": url}).status_code == 422
+    for url in (
+        "https://updates.push.services.mozilla.com/wpush/v3/a.bc/123%3D",
+        "https://fcm.googleapis.com/wp/id:test.foo-bar?x=1",
+        "https://wns2-test.notify.windows.com/w/?token=abc%3D",
+    ):
+        assert http.put(path, json={"endpoint": url}).status_code == 204
+        assert http.request("DELETE", path, json={"endpoint": url}).status_code == 204
     assert http.put(path, json=device).status_code == 204
     creds.decoded = {"sub": "user-b"}
     assert http.put(path, json=device).status_code == 204

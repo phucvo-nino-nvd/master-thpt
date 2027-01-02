@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '@clerk/clerk-react';
+import { isAxiosError } from 'axios';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -61,8 +62,12 @@ function DeadlineReminder() {
 			} else {
 				setNotice('Cho phép thông báo trong cài đặt trình duyệt để nhận nhắc hạn.');
 			}
-		} catch {
-			setNotice('Chưa cập nhật được thông báo trên thiết bị. Em thử lại nhé.');
+		} catch (error) {
+			const detail = isAxiosError(error) && error.response?.status === 422 ? error.response.data?.detail : null;
+			const endpoint = Array.isArray(detail) && detail.find(item => item.loc?.at(-1) === 'endpoint')?.input;
+			const provider = typeof endpoint === 'string' && URL.canParse?.(endpoint) ? new URL(endpoint).hostname : '';
+			setNotice(provider ? `Chưa đăng ký được thông báo qua ${provider}. Em thử trình duyệt khác nhé.` :
+				typeof detail === 'string' ? detail : 'Chưa cập nhật được thông báo trên thiết bị. Em thử lại nhé.');
 		} finally {
 			setBusy(false);
 		}

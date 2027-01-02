@@ -129,7 +129,6 @@ function SupportDetails({ target, room, dashboard, onAssign, onClose }: {
 				<small>Lớp {room.name} · Tuần từ {weekDate(dashboard.weekly.at(-1)!.date)}</small>
 				{topic && <h3>{topicSummary(topic)}</h3>}
 				{member && <h3>Mức thành thạo {percent(dashboard.students[member.id]?.mastery)}</h3>}
-				<p>Chỉ tính câu đã trả lời đủ ở lượt chấm gần nhất của mỗi phiếu. Với câu đúng/sai, sai một ý cũng tính là sai một câu.</p>
 			</div>
 			{!!mistakes.length && <div>
 				<h3>{topic ? 'Học sinh có câu sai' : 'Chuyên đề cần ôn'}</h3>

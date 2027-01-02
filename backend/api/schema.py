@@ -206,9 +206,17 @@ class PushSubscription(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     endpoint: str = Field(max_length=2048, pattern=(
-        r"^https://((fcm\.googleapis\.com/(fcm/send|wp)|updates\.push\.services\.mozilla\.com/wpush/v[12]"
-        r"|web\.push\.apple\.com)/[a-zA-Z0-9_~:=+-]+|[a-z0-9-]+\.notify\.windows\.com/w/\?token=[a-zA-Z0-9_~:%=&.+/-]+)$"
+        r"^https://(fcm\.googleapis\.com/(fcm/send|wp)|updates\.push\.services\.mozilla\.com/wpush"
+        r"|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com/w)/[a-zA-Z0-9_~:%?=&.+/-]+$"
     ))
+
+    @field_validator("endpoint")
+    @classmethod
+    def validate_path(cls, value: str) -> str:
+        path = value.partition("?")[0]
+        if re.search(r"/(?:\.|%2e){1,2}(?:/|$)", path, re.I):
+            raise ValueError("Địa chỉ nhận thông báo không hợp lệ.")
+        return value
 
 
 class AccountSettings(BaseModel):
