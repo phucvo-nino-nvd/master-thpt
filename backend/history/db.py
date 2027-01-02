@@ -161,8 +161,10 @@ def init_db() -> None:
         )
 
         conn.execute("BEGIN IMMEDIATE")
-        if "max_score" not in {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}:
-            conn.execute("ALTER TABLE history_question ADD COLUMN max_score REAL")
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}
+        for name, kind in (("max_score", "REAL"), ("error_type", "TEXT"), ("error_confidence", "REAL")):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE history_question ADD COLUMN {name} {kind}")
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(class_assignments)")}
         if "member_ids" not in columns:
             conn.execute("ALTER TABLE class_assignments ADD COLUMN member_ids TEXT")

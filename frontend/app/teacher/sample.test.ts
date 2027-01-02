@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ExamQuestion } from '@/shared/api/client';
 import { deadlineText, localDay, localInstant } from '../../lib/format.ts';
-import { classData, classroom, fold, sameQuestion, sampleClass, toQuestion, validQuestion } from './sample.ts';
+import { classData, classroom, errorRecipients, fold, sameQuestion, sampleClass, toQuestion, validQuestion } from './sample.ts';
 
 test('a deadline stays at the same instant across teacher and student time zones', () => {
 	const due = localInstant('2027-01-03T21:00', 'America/New_York');
@@ -43,6 +43,20 @@ test('error groups count each student once across questions and keep the origina
 	assert.deepEqual(groups.map(group => group.ids.length), [11, 8, 4]);
 	assert.deepEqual(cases[0].groups[0].ids, [0, 3, 4, 7, 8, 10, 14, 19]);
 	for (const { ids } of groups) assert.equal(new Set(ids).size, ids.length);
+});
+
+test('weekly error recipients deduplicate within each type across assignments', () => {
+	const calculation = { error_type: 'calculation_error', name: 'Tính nhầm', ids: ['a', 'b'] };
+	const reading = { error_type: 'misread_question', name: 'Đọc nhầm đề', ids: ['b'] };
+	assert.deepEqual(errorRecipients([
+		{ assignment_id: 'first', number: 1, topic_ids: ['T1', 'T2'], groups: [calculation] },
+		{ assignment_id: 'second', number: 1, topic_ids: ['T1'], groups: [{ ...calculation, ids: ['a', 'c'] }, reading] },
+	]), [
+		{ id: 'error:calculation_error', name: 'Tính nhầm', ids: ['a', 'b', 'c'] },
+		{ id: 'error:misread_question', name: 'Đọc nhầm đề', ids: ['b'] },
+	]);
+	assert.deepEqual(calculation.ids, ['a', 'b']);
+	assert.deepEqual(errorRecipients([]), []);
 });
 
 const choice: ExamQuestion = {

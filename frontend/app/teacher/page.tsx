@@ -114,6 +114,43 @@ function topicSummary(topic: ClassDashboard['topics'][number]) {
 	return topic.answered ? `${Object.keys(topic.mistakes).length}/${topic.answered} em có câu sai` : 'Chưa có câu trả lời đầy đủ';
 }
 
+function ErrorGroups({ room, dashboard, onAssign, onClose }: {
+	room: TeacherClass; dashboard: ClassDashboard; onAssign: (selection: Selection) => void; onClose: () => void;
+}) {
+	const week = dashboard.weekly.at(-1)!;
+	const questions = dashboard.error_groups ?? [];
+	const titles = new Map(room.assignments?.map(a => [a.id, a.title]));
+	const names = new Map(dashboard.topics.map(t => [t.id, t.name]));
+	const members = new Map(room.students.map(m => [m.id, m.name]));
+	return <Dialog title={`Nhóm lỗi · Lớp ${room.name}`} onClose={onClose}>
+		<div className={s.stack}>
+			<small>Tuần từ {weekDate(week.date)}</small>
+			{!questions.length && <p>{week.graded ? 'Chưa ghi nhận câu sai trong tuần này.' : 'Tuần này chưa có bài được chấm.'}</p>}
+			{questions.map(({ assignment_id, number, topic_ids, groups }, index) => {
+				const total = groups.reduce((sum, g) => sum + g.ids.length, 0);
+				return <section className={s.topics} key={`${assignment_id}:${number}`}>
+					{questions[index - 1]?.assignment_id !== assignment_id && <h3>{titles.get(assignment_id) ?? 'Phiếu đã giao'}</h3>}
+					<div className={s.flex}><span className={s.tag}>Câu {number}</span><h4>{topic_ids.map(id => names.get(id)).join(' · ')}</h4></div>
+					{groups.map(({ error_type, name, ids }) => (
+						<details key={error_type}>
+							<summary className={s.topic}>
+								<span className={s.between}>{name}<span className={s.flex}>{ids.length} em <Icon name="down" /></span></span>
+								<span className={s.track}><i style={{ width: 100 * ids.length / total + '%' }} /></span>
+							</summary>
+							{ids.map(id => <div className={s.listRow} key={id}>
+								<span className={s.rowname}><Face name={members.get(id) ?? ''} />{members.get(id)}</span>
+							</div>)}
+							<button className={`${s.btn} ${s.primary}`} onClick={() => onAssign({ topic: topic_ids.length === 1 ? topic_ids[0] : '', ids })}>
+								Giao bài cho nhóm {ids.length} học sinh <Icon name="arrow" />
+							</button>
+						</details>
+					))}
+				</section>;
+			})}
+		</div>
+	</Dialog>;
+}
+
 function SupportDetails({ target, room, dashboard, onAssign, onClose }: {
 	target: Detail; room: TeacherClass; dashboard: ClassDashboard; onAssign: (selection: Selection) => void; onClose: () => void;
 }) {
@@ -361,7 +398,7 @@ export default function TeacherPage() {
 	const [weeks, setWeeks] = useState(6);
 	const [week, setWeek] = useState('');
 	const [mastery, setMastery] = useState(false);
-	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | Detail | 'topics' | 'report' | null>(null);
+	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | Detail | 'topics' | 'errors' | 'report' | null>(null);
 	const emptyRoom = room && !room.students.length;
 	const roomId = !MOCK_ACCOUNT && !emptyRoom ? room?.id : undefined;
 	const report = useLoad(async () => roomId ? { week, timeZone, data: await getClassDashboard(roomId, week || undefined) } : null,
@@ -527,7 +564,7 @@ export default function TeacherPage() {
 	}
 
 	function navigate(action: Action, selection?: Selection) {
-		if (dashboard && (action === 'topics' || action === 'report')) return setDialog(action);
+		if (dashboard && (action === 'topics' || action === 'errors' || action === 'report')) return setDialog(action);
 		if (action === 'topics') return open('Mức thành thạo theo chuyên đề', topicBars(avgs, weakOrder));
 		if (action === 'errors') {
 			if (!latest) return;
@@ -574,7 +611,7 @@ export default function TeacherPage() {
 				{items.map(([icon, label, action]) => {
 					const active = view === action || (action === 'classes' && ['all', 'score', 'submitted', 'good'].includes(view));
 					return <button key={action} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
-						disabled={!latest && (action === 'errors' || action === 'absent' || (action === 'topics' && !dashboard) || (action === 'care' && !support.length))}
+						disabled={!latest && (action === 'absent' || ((action === 'topics' || action === 'errors') && !dashboard) || (action === 'care' && !support.length))}
 						className={`${s.navbtn} ${active ? s.active : ''}`} onClick={() => navigate(action)}>
 						<Icon name={icon} /><span>{label}</span>
 					</button>;
@@ -718,7 +755,7 @@ export default function TeacherPage() {
 							onOpen={student => 'score' in student ? profile(student) : setDialog({ memberId: student.id })}
 							dashboard={dashboard} support={support} onManage={setAction} onBack={() => navigate('classes')}>{classStatus || reportStatus}</Students>}
 					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} classes={classes} timeZone={timeZone}
-						classStatus={classStatus} groupStatus={reportStatus} week={summary && weekDate(summary.date)}
+						classStatus={classStatus} groupStatus={reportStatus} week={summary && weekDate(summary.date)} errorGroups={dashboard?.error_groups ?? []}
 						groups={dashboard ? [
 							{ id: 'care', name: 'Cần hỗ trợ', ids: support.map(m => m.id) },
 							...reviewTopics.map(t => ({ id: t.id, name: t.name, ids: Object.keys(t.mistakes) })),
@@ -729,6 +766,8 @@ export default function TeacherPage() {
 			</div>
 			{action && <ClassDialog key={typeof action === 'string' ? action : action.id} action={action} room={room} onSave={saveClass}
 				onClose={() => { if (action === 'invite') setVersion(v => v + 1); setAction(null); }} />}
+			{dialog === 'errors' && dashboard && <ErrorGroups room={room} dashboard={dashboard}
+				onAssign={selection => navigate('assign', selection)} onClose={() => setDialog(null)} />}
 			{dialog === 'topics' && dashboard && <Dialog title="Mức thành thạo theo chuyên đề" onClose={() => setDialog(null)}>
 				<div className={s.topics}>
 					{classTopics.map(t => <button key={t.id} className={s.topic} onClick={() => setDialog({ topicId: t.id })}>

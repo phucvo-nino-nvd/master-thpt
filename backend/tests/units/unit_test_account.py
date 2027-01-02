@@ -221,6 +221,7 @@ def test_class_dashboard_uses_latest_grades_and_class_mastery_per_vietnam_week(c
     assert http.get(path + "?week=2025-W53").status_code == 422
     empty = http.get(path).json()
     assert empty["class_id"] == first["id"] and empty["students"] == {} and empty["topics"] == []
+    assert empty["error_groups"] == []
     assert [row["week"] for row in empty["weekly"]] == [f"2026-W{i}" for i in range(35, 41)]
     assert all(row["score"] is row["mastery"] is None and row["graded"] == 0 for row in empty["weekly"])
 
@@ -361,15 +362,84 @@ def test_topic_evidence_counts_students_once_per_week_and_only_complete_answers(
     }
     assert derivative["id"] == "DAO_HAM" and derivative["answered"] == 2
     assert derivative["mistakes"] == {members["Mai"]: {"wrong": 2, "total": 2, "assignments": ["assignment:b", "assignment:a"]}}
+    assert [(q["assignment_id"], q["number"], q["groups"][0]["ids"]) for q in data["error_groups"]] == [
+        ("assignment:b", 1, [members["Mai"]]),
+        ("assignment:a", 1, [members["Mai"]]),
+        ("assignment:a", 2, [members["Minh"]]),
+    ]
+    assert set(data["error_groups"][0]["topic_ids"]) == {"DAO_HAM", "LOGARIT"}
     assert "private" not in json.dumps(data)
     assert http.get(path).json() == data
     past = http.get(path + "?week=2026-W39").json()
     assert len(past["topics"]) == 2 and all(t["answered"] == 1 and not t["mistakes"] for t in past["topics"])
+    assert past["error_groups"] == []
     creds.decoded = {"sub": "mai"}
     assert http.get(path).status_code == 403
     account.save_account("user-b", AccountUpdate(role="teacher"))
     creds.decoded = {"sub": "user-b"}
     assert http.get(path).status_code == 404
+
+
+def test_class_error_groups_use_grading_and_transcript_without_changing_scores(client, monkeypatch):
+    from api import router
+    from common.schema import Evaluation
+    from roles.learner.schema import ErrorDiagnosis
+
+    http, creds = client
+    monkeypatch.setattr(router, "graded", {})
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A", "grade": 12, "teacher_name": "An"}).json()
+    for name in ("Mai", "Nam"):
+        account.invited_class(name.lower(), room["invite_code"], name)
+    members = {s["name"]: s["id"] for s in http.get("/api/classes").json()[0]["students"]}
+    path = f"/api/classes/{room['id']}"
+    sheet = http.post(path + "/assignments", json={
+        "title": "Phiếu", "duration": 15, "tags": [["DAO_HAM"]],
+        "questions": [{"type": "short", "text": "Đạo hàm của x tại 1?", "answer": "1"}],
+    }).json()
+    qid = sheet["id"] + ":1"
+    body = {"exam_id": sheet["id"], "answers": [{"question_id": qid, "student_answer": "0"}]}
+    creds.decoded = {"sub": "mai"}
+    result = http.post("/api/exams/submit", json=body).json()["result"]
+    history_id = result["history_id"]
+    history = http.get(f"/api/history/{history_id}").json()
+    week = datetime.fromisoformat(history["created_at"]).astimezone(account.VIETNAM).strftime("%G-W%V")
+
+    def dashboard():
+        creds.decoded = {"sub": "user-a"}
+        return http.get(path + "/dashboard", params={"week": week}).json()
+
+    assert dashboard()["error_groups"][0]["groups"][0]["error_type"] == "unknown"
+    creds.decoded = {"sub": "nam"}
+    with monkeypatch.context() as patch:
+        patch.setattr(router, "key_evaluation", lambda *args: None)
+        patch.setattr(router, "grade", lambda *args, **kwargs: {
+            "final_evaluations": [Evaluation(correct=False, score=0, feedback="private")],
+            "error_diagnoses": [ErrorDiagnosis(error_type="wrong_formula", confidence=0.9)],
+        })
+        assert http.post("/api/exams/submit", json=body).status_code == 200
+    before = dashboard()
+    payload = {"history_id": history_id, "transcripts": [{"question_id": qid, "transcript": "private"}]}
+    creds.decoded = {"sub": "nam"}
+    assert http.post("/api/learner/diagnose", json=payload).status_code == 404
+    for confidence, expected in [(0.1, "unknown"), (0.95, "calculation_error"), (0.95, "calculation_error")]:
+        creds.decoded = {"sub": "mai"}
+        diagnosis = ErrorDiagnosis(error_type="calculation_error", confidence=confidence)
+        monkeypatch.setattr(router.main, "diagnose_transcript", lambda state: diagnosis)
+        assert http.post("/api/learner/diagnose", json=payload).status_code == 200
+        assert http.get(f"/api/history/{history_id}").json() == history
+        data = dashboard()
+        case, = data["error_groups"]
+        assert {g["error_type"]: g["ids"] for g in case["groups"]} == {
+            expected: [members["Mai"]], "wrong_formula": [members["Nam"]],
+        }
+        assert "private" not in json.dumps(data)
+        assert data == {**before, "error_groups": [case]}
+    creds.decoded = {"sub": "mai"}
+    body["answers"][0]["student_answer"] = "1"
+    assert http.post("/api/exams/submit", json=body).json()["result"]["total_score"] == 10
+    group, = dashboard()["error_groups"][0]["groups"]
+    assert group["ids"] == [members["Nam"]]
 
 
 def test_assignment_results_require_owner_and_matching_class(client):

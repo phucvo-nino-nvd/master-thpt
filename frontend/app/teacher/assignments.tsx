@@ -3,9 +3,9 @@ import { isAxiosError } from 'axios';
 import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
 import { deadlineText, localInstant, regionText, tomorrowKey } from '@/lib/format';
-import { assignWorksheet, getAssignmentResults, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
+import { assignWorksheet, getAssignmentResults, getDocuments, type ClassAssignment, type ClassDashboard, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
-import { classroom, fold, type Question } from './sample';
+import { classroom, errorRecipients, fold, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
 import { QuestionText, WorksheetEditor, WorksheetPreview, type Worksheet } from './worksheet-editor';
 import s from './teacher.module.css';
@@ -174,8 +174,9 @@ function startDraft(selection?: Selection) {
 	};
 }
 
-export function Assignments({ request, onDirty, classes, room, groups, classStatus, groupStatus, week, timeZone, onRoomChange, onAssigned }: {
+export function Assignments({ request, onDirty, classes, room, groups, errorGroups, classStatus, groupStatus, week, timeZone, onRoomChange, onAssigned }: {
 	request?: { selection?: Selection }; onDirty: (dirty: boolean) => void; timeZone: string;
+	errorGroups: ClassDashboard['error_groups'];
 	groups: { id: string; name: string; ids: string[] }[]; classStatus?: ReactNode; groupStatus?: ReactNode; week?: string;
 	classes: TeacherClass[]; room?: TeacherClass; onRoomChange: (id: string) => void;
 	onAssigned: (id: string, assignment: ClassAssignment) => void;
@@ -231,11 +232,13 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 	const sources: Worksheet[] = [...worksheets, ...shared];
 	const sheet = sources[worksheet];
 	const members = room?.students ?? sampleMembers;
-	const choices = room ? groups : sampleGroups;
-	const selectedGroup = choices.find(g => g.id === group);
+	const firstError = room ? groups.length : 1 + topics.length;
+	const choices = room ? [...groups, ...errorRecipients(errorGroups)] : sampleGroups;
+	const groupIndex = choices.findIndex(g => g.id === group);
+	const selectedGroup = choices[groupIndex];
 	const whole = audience === 'Cả lớp';
 	const byGroup = audience === 'Theo nhóm';
-	const topic = !whole && selectedGroup !== choices[0] ? selectedGroup : undefined;
+	const topic = !whole && groupIndex > 0 && (!room || groupIndex < firstError) ? selectedGroup : undefined;
 	const target = whole ? members : members.filter(m => chosen.includes(m.id));
 	const groupChanged = byGroup && !!group && (chosen.length !== selectedGroup?.ids.length || chosen.some(id => !selectedGroup.ids.includes(id)));
 	const waiting = !!classStatus || (byGroup && !!groupStatus);
@@ -451,8 +454,8 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 											<select className={s.assignGroup} aria-label="Nhóm nhận bài" disabled={sending} value={selectedGroup?.id ?? ''} onChange={e => pickGroup(e.target.value)}>
 												{!selectedGroup && <option value="" disabled>Chọn nhóm học sinh</option>}
 												{options[0]}
-												{options.length > 1 && <optgroup label="Theo chuyên đề">{options.slice(1, room ? undefined : 1 + topics.length)}</optgroup>}
-												{!room && <optgroup label="Theo loại lỗi">{options.slice(1 + topics.length)}</optgroup>}
+												{firstError > 1 && <optgroup label="Theo chuyên đề">{options.slice(1, firstError)}</optgroup>}
+												{options.length > firstError && <optgroup label="Theo loại lỗi">{options.slice(firstError)}</optgroup>}
 											</select>
 											<Icon name="down" />
 										</div>

@@ -47,13 +47,13 @@ from roles.tagger.main import node_names
 from common.schema import Evaluation
 from common.utils import normalized
 from history import db as history_db
-from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
+from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, save_diagnoses, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRequest
 from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
 from .account import account_of, assignment_of, assignment_results, class_dashboard, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
-from .account import push_public_key, remind_assignments, remove_subscription, save_subscription
+from .account import ERROR_PHRASES, push_public_key, remind_assignments, remove_subscription, save_subscription
 from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, PushSubscription, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -63,18 +63,6 @@ PRACTICE_CARD_LIMIT = int(os.getenv("PRACTICE_CARD_LIMIT", "6"))
 PRACTICE_DURATION = int(os.getenv("PRACTICE_DURATION", "0"))
 CLERK_WEBHOOK_SECRET = os.getenv("CLERK_WEBHOOK_SECRET", "")
 SECONDS_PER_QUESTION = (30, 90, 300)
-ERROR_PHRASES = {
-    "wrong_concept": "dùng nhầm khái niệm",
-    "wrong_formula": "nhớ sai công thức",
-    "wrong_condition": "bỏ sót điều kiện",
-    "wrong_setup": "đặt sai hướng làm",
-    "algebra_error": "biến đổi sai",
-    "calculation_error": "tính toán sai",
-    "misread_question": "đọc nhầm đề",
-    "reasoning_error": "lập luận chưa chặt",
-    "final_value_error": "sai ở bước kết luận",
-    "format_error": "ghi đáp án sai định dạng",
-}
 graded: dict[str, GradingStatus] = {}
 submitting: dict[str, SubmitRequest] = {}
 submit_lock = Lock()
@@ -314,6 +302,11 @@ def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_
             (entry["item"].id, entry["student_answer"], evaluation, maximum_score(entry["item"]))
             for entry, evaluation in zip(submissions, state["final_evaluations"], strict=True)
         ),
+        diagnoses={
+            entry["item"].id: diagnosis
+            for entry, diagnosis in zip(submissions, state.get("error_diagnoses", []))
+            if entry.get("class_id") and diagnosis
+        },
     )
 
     return SubmitResponse(
@@ -1119,6 +1112,10 @@ def post_learner_diagnose(
         result = diagnose_transcripts(answers, items, transcripts, user_id=user_id, diagnose=main.diagnose_transcript)
     except (TypeSafeError, KeyError, ValueError):
         raise HTTPException(502, "Chưa phân tích được lời giải thích. Em thử lại nhé.") from None
+
+    if history.exam_id.startswith("assignment:") and result["diagnoses"]:
+        with history_db.get_connection() as conn:
+            save_diagnoses(conn, history.history_id, result["diagnoses"])
 
     if (
         history.mode == "exam"

@@ -19,7 +19,7 @@ from history.db import get_connection, push_key
 from history.main import local_day, runs_of, streak_days
 from roles.learner.db import attach_to
 from roles.learner.mastery import update_mastery
-from roles.learner.service import knowledge_of, passed, quest_groups
+from roles.learner.service import ERROR_CONFIDENCE_THRESHOLD, knowledge_of, passed, quest_groups
 from roles.tagger.main import node_names, save_tags
 from roles.teacher.rubric import score_on_ten
 from .schema import Account, AccountSettings, AccountUpdate, ActivityDay, ClassRequest, DailyTask
@@ -32,6 +32,18 @@ XP_PER_EXAM = 20
 XP_PER_COMBO = 30
 SECONDS_PER_QUESTION = 90
 COMBO_TARGET = 3
+ERROR_PHRASES = {
+    "wrong_concept": "dùng nhầm khái niệm",
+    "wrong_formula": "nhớ sai công thức",
+    "wrong_condition": "bỏ sót điều kiện",
+    "wrong_setup": "đặt sai hướng làm",
+    "algebra_error": "biến đổi sai",
+    "calculation_error": "tính toán sai",
+    "misread_question": "đọc nhầm đề",
+    "reasoning_error": "lập luận chưa chặt",
+    "final_value_error": "sai ở bước kết luận",
+    "format_error": "ghi đáp án sai định dạng",
+}
 
 
 def cups_of(user_id: str) -> int:
@@ -393,14 +405,15 @@ def assignment_results(user_id: str, class_id: str, assignment_id: str, grading:
     }
 
 
-def topic_evidence(conn: Connection, attempts: dict[tuple[str, str], str]) -> dict:
+def topic_evidence(conn: Connection, attempts: dict[tuple[str, str], str]) -> tuple[dict, list[dict]]:
     by_history = {history_id: pair for pair, history_id in attempts.items()}
     rows = conn.execute(
         """
-        SELECT q.history_id, k.knowledge_id, SUM(1 - q.correct) AS wrong, COUNT(*) AS total
+        SELECT q.history_id, q.question_id, q.correct, q.error_type, q.error_confidence,
+               (SELECT json_group_array(knowledge_id) FROM learner.question_knowledge
+                WHERE question_id = q.question_id) AS tags
         FROM json_each(?) run
         JOIN history_question q ON q.history_id = run.value
-        JOIN learner.question_knowledge k ON k.question_id = q.question_id
         WHERE (
             (json_type(q.student_answer) = 'text' AND json_array_length(q.part_correct) = 0
              AND trim(json_extract(q.student_answer, '$'), ' ,' || char(9, 10, 13)) != '')
@@ -408,20 +421,50 @@ def topic_evidence(conn: Connection, attempts: dict[tuple[str, str], str]) -> di
                 AND json_array_length(q.student_answer) = json_array_length(q.part_correct)
                 AND NOT EXISTS (SELECT 1 FROM json_each(q.student_answer) WHERE type NOT IN ('true', 'false')))
           )
-        GROUP BY q.history_id, k.knowledge_id
         ORDER BY run.key DESC
         """,
         (json.dumps(list(by_history)),),
     )
     evidence = defaultdict(dict)
+    errors = {}
+    labels = {**ERROR_PHRASES, "other": "Lỗi khác", "unknown": "Chưa xác định nguyên nhân"}
     for row in rows:
         member, assignment = by_history[row["history_id"]]
-        entry = evidence[row["knowledge_id"]].setdefault(member, {"wrong": 0, "total": 0, "assignments": []})
-        entry["total"] += row["total"]
-        if row["wrong"]:
-            entry["wrong"] += row["wrong"]
-            entry["assignments"].append(assignment)
-    return evidence
+        tags = json.loads(row["tags"])
+        for tag in tags:
+            entry = evidence[tag].setdefault(member, {"wrong": 0, "total": 0, "assignments": []})
+            entry["total"] += 1
+            if not row["correct"]:
+                entry["wrong"] += 1
+                if assignment not in entry["assignments"]:
+                    entry["assignments"].append(assignment)
+        if not row["correct"]:
+            kind = row["error_type"]
+            if kind not in labels or (row["error_confidence"] or 0) < ERROR_CONFIDENCE_THRESHOLD:
+                kind = "unknown"
+            question = errors.setdefault((assignment, row["question_id"]), {"topic_ids": tags, "groups": defaultdict(list)})
+            question["groups"][kind].append(member)
+
+    cases = []
+    for item in conn.execute(
+        """
+        SELECT a.id, q.key + 1 AS number, json_extract(q.value, '$.id') AS question_id
+        FROM class_assignments a, json_each(a.items) q
+        WHERE a.id IN (SELECT value FROM json_each(?))
+        ORDER BY a.rowid DESC, q.key
+        """,
+        (json.dumps(list({assignment for assignment, _ in errors})),),
+    ):
+        question = errors.get((item["id"], item["question_id"]))
+        if question:
+            cases.append({
+                "assignment_id": item["id"], "number": item["number"], "topic_ids": question["topic_ids"],
+                "groups": [
+                    {"error_type": kind, "name": labels[kind].capitalize(), "ids": ids}
+                    for kind, ids in question["groups"].items()
+                ],
+            })
+    return evidence, cases
 
 
 def class_mastery(conn: Connection, class_id: str, start: datetime, end: datetime) -> dict:
@@ -494,7 +537,7 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None, zone: Zone
             scores[week][pair] = score
             if week == weeks[-1]:
                 attempts[pair] = row["history_id"]
-        evidence = topic_evidence(conn, attempts)
+        evidence, errors = topic_evidence(conn, attempts)
 
         for (week, member, topic), mastery in class_mastery(conn, class_id, start, end).items():
             levels[week][member].append(mastery)
@@ -528,7 +571,7 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None, zone: Zone
         })
     summaries.sort(key=lambda t: (-len(t["mistakes"]), t["mastery"] is None, t["mastery"]))
     return {
-        "class_id": class_id, "weekly": weekly, "topics": summaries,
+        "class_id": class_id, "weekly": weekly, "topics": summaries, "error_groups": errors,
         "students": {
             member: {
                 "score": round(fmean(marks_by_student[member]), 2) if member in marks_by_student else None,

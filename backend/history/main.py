@@ -13,6 +13,7 @@ import os
 import re
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
+from roles.learner.schema import ErrorDiagnosis
 from common.schema import Evaluation
 from knowledge.bank.main import Item, load_items
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
@@ -98,6 +99,7 @@ def start_history(
     user_id: str | None = None,
     history_id: str | None = None,
     answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
+    diagnoses: dict[str, ErrorDiagnosis] | None = None,
 ) -> HistoryCreated:
     history_id = history_id or str(uuid4())
 
@@ -111,8 +113,20 @@ def start_history(
         )
         for question_id, answer, evaluation, maximum in answers:
             save_answer(history_id, question_id, answer, evaluation, max_score=maximum, connection=conn)
+        if diagnoses:
+            save_diagnoses(conn, history_id, diagnoses)
 
     return HistoryCreated(history_id=history_id)
+
+
+def save_diagnoses(conn: Connection, history_id: str, diagnoses: dict[str, ErrorDiagnosis]) -> None:
+    conn.executemany(
+        """
+        UPDATE history_question SET error_type = ?, error_confidence = ?
+        WHERE history_id = ? AND question_id = ? AND correct = 0
+        """,
+        [(d.error_type, d.confidence, history_id, qid) for qid, d in diagnoses.items() if d],
+    )
 
 
 def save_answer(

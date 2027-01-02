@@ -209,6 +209,10 @@ export type ClassDashboard = {
 		id: string; name: string; mastery: number | null; count: number; answered: number;
 		mistakes: Record<string, { wrong: number; total: number; assignments: string[] }>;
 	}[];
+	error_groups: {
+		assignment_id: string; number: number; topic_ids: string[];
+		groups: { error_type: string; name: string; ids: string[] }[];
+	}[];
 	students: Record<string, ClassResult>;
 };
 

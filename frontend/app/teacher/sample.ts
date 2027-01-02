@@ -1,4 +1,4 @@
-import type { ExamQuestion } from '@/shared/api/client';
+import type { ClassDashboard, ExamQuestion } from '@/shared/api/client';
 
 export function sampleClass() {
 	const topics = ['Xác suất có điều kiện', 'Công thức Bayes', 'Tính đơn điệu', 'Cực trị của hàm số', 'Giá trị lớn nhất, nhỏ nhất', 'Tiệm cận'];
@@ -146,6 +146,18 @@ export function classData(data?: ReturnType<typeof sampleClass>) {
 
 export const classroom = classData();
 export type Student = typeof classroom.roster[number];
+
+export function errorRecipients(questions: ClassDashboard['error_groups']) {
+	const types = new Map<string, { name: string; ids: Set<string> }>();
+	for (const { groups } of questions) {
+		for (const { error_type, name, ids } of groups) {
+			const group = types.get(error_type) ?? { name, ids: new Set<string>() };
+			for (const id of ids) group.ids.add(id);
+			types.set(error_type, group);
+		}
+	}
+	return Array.from(types, ([type, { name, ids }]) => ({ id: `error:${type}`, name, ids: [...ids] }));
+}
 
 export type Question = {
 	text: string;
