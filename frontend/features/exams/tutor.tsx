@@ -379,6 +379,7 @@ type ActionProps = {
 };
 
 function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice, onSpeak, onRetry, onBranch, onVersion }: ActionProps) {
+	const { account } = useAccount();
 	const { replies, selected } = turn;
 	const { id, content, at } = replies[selected];
 	const { draft, saving = false, error = '' } = state ?? {};
@@ -495,7 +496,7 @@ function TutorActions({ turn, disabled, rating, state, onFeedback, onRate, voice
 				onClose={() => setExpanded(false)}
 				onClick={(event) => { if (event.target === event.currentTarget) menu.current?.close(); }}
 			>
-				<time dateTime={new Date(at).toISOString()}>{new Date(at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</time>
+				<time dateTime={new Date(at).toISOString()}>{new Date(at).toLocaleString('vi-VN', { timeZone: account.settings.timezone, dateStyle: 'short', timeStyle: 'short' })}</time>
 				<button type="button" onClick={() => { menu.current?.close(); onRetry(); }}><ActionIcon name="retry" /> Thử lại</button>
 				<button type="button" onClick={() => { menu.current?.close(); onBranch(); }}><ActionIcon name="branch" /> Tách nhánh trong chat mới</button>
 			</dialog>

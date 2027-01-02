@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useMounted } from '@/lib/api';
-import { WEEKDAYS, hoursLeftToday, streakHue, weekdayIndex } from '@/lib/format';
+import { WEEKDAYS, calendarToday, hoursLeftToday, streakHue, weekdayIndex } from '@/lib/format';
 import { useAccount } from './account-provider';
 import { BoltIcon, CheckIcon, TrophyIcon } from './icons';
 import { Rive } from './rive';
@@ -27,7 +27,7 @@ export function StatPills() {
 
 export function StreakCard() {
 	const { account } = useAccount();
-	const today = useMounted() ? weekdayIndex() : -1;
+	const today = useMounted() ? weekdayIndex(calendarToday(account.settings.timezone)) : -1;
 	const copy = account.kept_today
 		? 'Giữ lửa xong cho hôm nay. Mai quay lại nha.'
 		: account.streak
@@ -69,7 +69,7 @@ export function DailyQuests() {
 		<div className={s.card}>
 			<div className={s.cardHead}>
 				Nhiệm vụ hằng ngày
-				{mounted && <span className={s.badge}>Còn {hoursLeftToday()} tiếng</span>}
+				{mounted && <span className={s.badge}>Còn {hoursLeftToday(account.settings.timezone)} tiếng</span>}
 			</div>
 			{account.daily.map((task, i) => (
 				<div key={task.id} className={`${s.task} ${i % 2 ? s.indigo : ''}`}>

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from contextlib import closing, nullcontext
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from dotenv import load_dotenv
 from sqlite3 import Connection, Row
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import json
 import os
@@ -131,9 +132,6 @@ def save_answer(
     max_score: float | None = None,
     connection: Connection | None = None,
 ) -> None:
-    if connection is None:
-        init_db()
-
     with nullcontext(connection) if connection is not None else get_connection() as conn:
         conn.execute(
             """
@@ -171,8 +169,6 @@ def save_answer(
 
 
 def list_history(*, user_id: str | None = None) -> list[HistoryItem]:
-    init_db()
-
     with get_connection() as conn:
         query = SUMMARY_SQL + "GROUP BY history.id ORDER BY history.created_at DESC"
         params: tuple[str, ...] = ()
@@ -227,8 +223,6 @@ def get_history(
 
 
 def attempted_exam_ids(*, user_id: str | None = None) -> set[str]:
-    init_db()
-
     with get_connection() as conn:
         query = "SELECT DISTINCT exam_id FROM history"
         params: tuple[str, ...] = ()
@@ -255,8 +249,6 @@ def attempted_question_ids(*, user_id: str) -> set[str]:
 
 
 def solved_question_ids(*, user_id: str | None = None) -> set[str]:
-    init_db()
-
     with get_connection() as conn:
         query = """
             SELECT question_id
@@ -275,8 +267,6 @@ def solved_question_ids(*, user_id: str | None = None) -> set[str]:
 
 
 def runs_of(*, user_id: str | None = None) -> list[dict]:
-    init_db()
-
     with get_connection() as conn:
         query = """
             SELECT
@@ -315,37 +305,34 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
     return list(runs.values())
 
 
-def streak(*, user_id: str | None = None) -> int:
-    init_db()
+def local_day(timestamp: str, zone: ZoneInfo) -> date:
+    return datetime.fromisoformat(timestamp).replace(tzinfo=timezone.utc).astimezone(zone).date()
 
-    with get_connection() as conn:
-        today = conn.execute("SELECT DATE('now', 'localtime') AS day").fetchone()["day"]
-        query = """
-            SELECT DISTINCT DATE(answered_at, 'localtime') AS day
-            FROM history_question
-            JOIN history ON history.id = history_question.history_id
-        """
-        params: tuple[str, ...] = ()
-        if user_id:
-            query += " WHERE history.user_id = ?"
-            params = (user_id,)
-        query += " ORDER BY day DESC"
-        rows = conn.execute(query, params).fetchall()
 
-    days = [date.fromisoformat(row["day"]) for row in rows]
-
-    if not days or (date.fromisoformat(today) - days[0]).days > 1:
-        return 0
-
-    count = 1
-
-    for previous, current in zip(days, days[1:]):
-        if (previous - current).days != 1:
-            break
-
+def streak_days(days: set[str], today: date) -> int:
+    cursor = today if today.isoformat() in days else today - timedelta(days=1)
+    count = 0
+    while cursor.isoformat() in days:
         count += 1
-
+        cursor -= timedelta(days=1)
     return count
+
+
+def streak(*, user_id: str | None = None, zone: ZoneInfo | None = None) -> int:
+    zone = zone or ZoneInfo("Asia/Ho_Chi_Minh")
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT q.answered_at
+            FROM history_question q JOIN history h ON h.id = q.history_id
+            WHERE (:user IS NULL OR h.user_id = :user)
+              AND ((json_type(q.student_answer) = 'text' AND TRIM(json_extract(q.student_answer, '$')) != '')
+                OR (json_type(q.student_answer) = 'array' AND json_array_length(q.student_answer) > 0))
+            """,
+            {"user": user_id},
+        )
+        days = {local_day(row["answered_at"], zone).isoformat() for row in rows}
+    return streak_days(days, datetime.now(zone).date())
 
 
 def batches_of(rows: list[Row]) -> list[CrawlerResponse]:
@@ -370,8 +357,6 @@ def batches_of(rows: list[Row]) -> list[CrawlerResponse]:
 
 
 def queue_docs(crawled: CrawlerResponse, user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         conn.executemany(
             """
@@ -387,8 +372,6 @@ def queue_docs(crawled: CrawlerResponse, user_id: str) -> None:
 
 
 def queued_docs(user_id: str) -> list[CrawlerResponse]:
-    init_db()
-
     with get_connection() as conn:
         rows = conn.execute(
             """
@@ -404,8 +387,6 @@ def queued_docs(user_id: str) -> list[CrawlerResponse]:
 
 
 def drop_doc(url: str, user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         conn.execute(
             """
@@ -417,8 +398,6 @@ def drop_doc(url: str, user_id: str) -> None:
 
 
 def take_doc(url: str, user_id: str) -> list[CrawlerResponse]:
-    init_db()
-
     with get_connection() as conn:
         rows = conn.execute(
             """
@@ -473,8 +452,6 @@ def wrong_feedback(question_ids: list[str], *, user_id: str | None = None) -> li
     if not question_ids:
         return []
 
-    init_db()
-
     placeholders = ", ".join("?" * len(question_ids))
     query = f"""
         SELECT history_question.feedback
@@ -495,8 +472,6 @@ def wrong_feedback(question_ids: list[str], *, user_id: str | None = None) -> li
 
 
 def seconds_per_question(*, user_id: str | None = None) -> float | None:
-    init_db()
-
     query = """
         SELECT SUM(duration_seconds) AS seconds, SUM(answered) AS answered
         FROM (
@@ -518,8 +493,6 @@ def seconds_per_question(*, user_id: str | None = None) -> float | None:
 
 
 def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         if feedback.rating is None:
             conn.execute("DELETE FROM chat_feedback WHERE user_id = ? AND reply_id = ?", (user_id, feedback.reply_id))

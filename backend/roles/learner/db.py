@@ -1,31 +1,32 @@
 from __future__ import annotations
 
+from contextlib import closing
 from pathlib import Path
+from threading import Lock
 
 import sqlite3
 
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 DB_PATH = ROOT_DIR / "artifacts" / "learner" / "learner.db"
+init_lock = Lock()
 
 
 def get_connection() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
 
     return conn
 
 
 def attach_to(connection: sqlite3.Connection) -> None:
-    init_db()
     connection.execute("ATTACH DATABASE ? AS learner", (str(DB_PATH),))
 
 
 def init_db() -> None:
-    with get_connection() as conn:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with init_lock, closing(get_connection()) as conn, conn:
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS question_knowledge (

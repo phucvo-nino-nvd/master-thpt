@@ -171,7 +171,7 @@ Use a Clerk bearer token for the routes below, except for the signed Clerk webho
 | `PATCH /api/me` | Update profile fields, settings or saved exams. Choose a role during onboarding. |
 | `GET /api/classes` | List classes you teach or have joined, with their assigned worksheets. Only the teacher receives the roster and invite code. |
 | `POST /api/classes` | **Teacher** · Create a class with `name`, `grade` and `teacher_name`. Each class gets its own six-character code. |
-| `POST /api/classes/{class_id}/assignments` | **Teacher** · Assign a shared `document_id` or a worksheet with `title`, `duration` and `questions` to the class. Students open it in the exam room. |
+| `POST /api/classes/{class_id}/assignments` | **Teacher** · Assign a shared `document_id` or a worksheet with `title`, `duration` and `questions`. Pass a nonempty list of class `member_ids` to limit recipients or omit it for the whole class. An optional ISO 8601 `deadline` with time zone closes submissions at that instant. |
 | `POST /api/classes/preview` | **Student** · Check a `code` and see the class and teacher before joining. |
 | `POST /api/classes/join` | **Student** · Confirm membership with `code` and `student_name`. |
 | `POST /api/classes/{class_id}/invite` | **Teacher** · Replace this class's code and invalidate its previous link. Members stay enrolled. |

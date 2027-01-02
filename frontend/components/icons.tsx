@@ -16,6 +16,12 @@ const line = ({ size = 20, ...props }: IconProps) => ({
 	...props,
 });
 
+export const BellIcon = (p: IconProps) => (
+	<svg {...line(p)}>
+		<path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21a2.5 2.5 0 0 0 4 0" />
+	</svg>
+);
+
 export const SunIcon = (p: IconProps) => (
 	<svg {...line(p)}>
 		<circle cx="12" cy="12" r="4" />

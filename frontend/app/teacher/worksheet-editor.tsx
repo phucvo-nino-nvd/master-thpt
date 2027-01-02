@@ -25,6 +25,7 @@ export type Worksheet = {
 
 type Props = {
 	sheet?: Worksheet;
+	initialTopic?: { id: string; name: string };
 	worksheets: Worksheet[];
 	catalog: { loading: boolean; error: string; retry: () => void };
 	mine: Question[];
@@ -83,6 +84,35 @@ function useQuestions(kind: 'exam' | 'topic', id?: string) {
 		error: current?.error,
 		retry: () => { setResult(undefined); setRetry(value => value + 1); },
 	};
+}
+
+export function WorksheetPreview({ title, duration, questions, documentId, onClose }: {
+	title: string; duration: number; questions?: Question[]; documentId?: string; onClose: () => void;
+}) {
+	const [showKeys, setShowKeys] = useState(false);
+	const remote = useQuestions('exam', documentId);
+	const items = questions ?? remote.questions ?? [];
+	return (
+		<Dialog title={title} onClose={onClose}>
+			{remote.loading ? <p role="status">Đang mở đề…</p> : remote.error ? (
+				<div className={s.stack}>
+					<p role="alert">{remote.error}</p>
+					<button className={s.btn} onClick={remote.retry}>Thử lại</button>
+				</div>
+			) : <>
+				<div className={`${s.between} ${s.wrap}`}>
+					<small>{items.length} câu · {duration} phút</small>
+					<label className={`${s.flex} ${s.s}`}><input type="checkbox" checked={showKeys} onChange={e => setShowKeys(e.target.checked)} /> Hiện đáp án</label>
+				</div>
+				{items.map((q, i) => (
+					<section className={s.paperQ} key={i}>
+						<b>Câu {i + 1}.</b> <QuestionText item={q} />
+						{showKeys && <div><small>Đáp án · <Answer item={q} /></small></div>}
+					</section>
+				))}
+			</>}
+		</Dialog>
+	);
 }
 
 export function WorksheetEditor(props: Props) {
@@ -203,17 +233,16 @@ export function WorksheetEditor(props: Props) {
 	);
 }
 
-function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, onClose, notify }: Props & { sheet: Worksheet }) {
+function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDirty, onSave, onClose, notify }: Props & { sheet: Worksheet }) {
 	const [title, setTitle] = useState(sheet.title);
 	const [duration, setDuration] = useState(String(sheet.duration));
 	const [questions, setQuestions] = useState(sheet.questions ?? []);
 	const [warnings, setWarnings] = useState(sheet.warnings);
 	const [active, setActive] = useState(0);
 	const [draft, setDraft] = useState<{ original: Question; item: Question } | null>(null);
-	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : 'exam');
+	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : initialTopic ? 'topic' : 'exam');
 	const [showBank, setShowBank] = useState(false);
 	const [preview, setPreview] = useState(false);
-	const [showKeys, setShowKeys] = useState(false);
 	const [reminder, setReminder] = useState({ text: '', shown: 0 });
 	const answers = useRef<Partial<Record<Question['type'], Question>>>({});
 	const paneSwitch = useRef<HTMLDivElement>(null);
@@ -321,7 +350,6 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 			return notify(`Kiểm tra nội dung và đáp án câu ${invalid + 1}.`);
 		}
 		if (previewOnly) {
-			setShowKeys(false);
 			setPreview(true);
 		} else {
 			onSave({
@@ -454,29 +482,17 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 						</div>
 					)}
 				</section>
-				<QuestionBank tab={tab} setTab={setTab} sheet={sheet} catalog={catalog} worksheets={worksheets} questions={questions} mine={mine}
+				<QuestionBank tab={tab} setTab={setTab} initialTopic={initialTopic} sheet={sheet} catalog={catalog} worksheets={worksheets} questions={questions} mine={mine}
 					onAdd={add} onOpen={i => canLeaveDraft() && select(i)} onCopy={q => canLeaveDraft() && select(active, q)} />
 			</div>
-			{preview && (
-				<Dialog title={title} onClose={() => setPreview(false)}>
-					<div className={`${s.between} ${s.wrap}`}>
-						<small>{questions.length} câu · {duration} phút</small>
-						<label className={`${s.flex} ${s.s}`}><input type="checkbox" checked={showKeys} onChange={e => setShowKeys(e.target.checked)} /> Hiện đáp án</label>
-					</div>
-					{questions.map((q, i) => (
-						<section className={s.paperQ} key={i}>
-							<b>Câu {i + 1}.</b> <QuestionText item={q} />
-							{showKeys && <div><small>Đáp án · <Answer item={q} /></small></div>}
-						</section>
-					))}
-				</Dialog>
-			)}
+			{preview && <WorksheetPreview title={title} duration={Number(duration)} questions={questions} onClose={() => setPreview(false)} />}
 		</>
 	);
 }
 
-function QuestionBank({ tab, setTab, sheet, catalog, worksheets, mine, questions, onAdd, onOpen, onCopy }: {
+function QuestionBank({ tab, setTab, initialTopic, sheet, catalog, worksheets, mine, questions, onAdd, onOpen, onCopy }: {
 	tab: Tab;
+	initialTopic?: Props['initialTopic'];
 	setTab: (tab: Tab) => void;
 	sheet: Worksheet;
 	catalog: Props['catalog'];
@@ -489,10 +505,11 @@ function QuestionBank({ tab, setTab, sheet, catalog, worksheets, mine, questions
 }) {
 	const { file } = sheet;
 	const [exam, setExam] = useState('');
-	const [topic, setTopic] = useState('');
+	const [topic, setTopic] = useState(initialTopic?.id ?? '');
 	const [retry, setRetry] = useState(0);
 	const topicList = useLoad(async () => (await getTeacherQuestions()).topics, [], [retry]);
-	const topics = topicList.data;
+	const topics = initialTopic && !topicList.data.some(t => t.id === initialTopic.id)
+		? [{ ...initialTopic, count: 0 }, ...topicList.data] : topicList.data;
 	const [search, setSearch] = useState('');
 	const [revealed, setRevealed] = useState<Question | null>(null);
 	const [url, setUrl] = useState('');

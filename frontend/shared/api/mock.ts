@@ -1,6 +1,6 @@
 import { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { isCorrect } from '@/features/exams/lib/helpers';
-import { XP_PER_CORRECT, dayKey, weekdayIndex } from '@/lib/format';
+import { XP_PER_CORRECT, calendarToday, localDay, weekdayIndex } from '@/lib/format';
 import { OBSTACLE_PREFIX } from '@/lib/quest';
 import { ACCOUNT } from './account';
 import type {
@@ -42,7 +42,7 @@ const practiceStatus = (): PracticeStatus => {
 		: { concept: null, stage: null, step: 0, total: 0 };
 };
 
-const today = () => dayKey(new Date());
+const today = () => localDay(new Date(), db.account.settings.timezone);
 
 class MockError extends Error {
 	constructor(readonly status: number, message: string) {
@@ -113,7 +113,7 @@ function reward(answered: number, correct: number) {
 	if (!account.kept_today) {
 		account.kept_today = true;
 		account.streak += 1;
-		account.week[weekdayIndex()] = true;
+		account.week[weekdayIndex(calendarToday(account.settings.timezone))] = true;
 	}
 }
 

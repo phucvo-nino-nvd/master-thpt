@@ -8,7 +8,7 @@ import page from '@/components/page.module.css';
 import { ProcessingCard } from '@/components/processing-widget';
 import { DailyQuests, Rail, StatPills, StreakCard } from '@/components/rail';
 import { useLoad, useMounted } from '@/lib/api';
-import { WEEKDAY_NAMES, dayKey, examHref } from '@/lib/format';
+import { WEEKDAY_NAMES, calendarToday, dayKey, examHref, localDay } from '@/lib/format';
 import { Exam, getHistoryList, getReview } from '@/shared/api/client';
 import s from './practice.module.css';
 
@@ -33,9 +33,9 @@ export default function PracticePage() {
 	const { data: review, loading, error } = useLoad<Exam | null>(getReview, null);
 	const { data: history } = useLoad(getHistoryList, []);
 	const total = review?.questions.length ?? 0;
-	const now = new Date();
+	const now = calendarToday(account.settings.timezone);
 	const done = mounted
-		? history.find((attempt) => attempt.mode === 'review' && attempt.total_questions > 0 && dayKey(new Date(attempt.created_at)) === dayKey(now))
+		? history.find((attempt) => attempt.mode === 'review' && attempt.total_questions > 0 && localDay(new Date(attempt.created_at), account.settings.timezone) === dayKey(now))
 		: undefined;
 	const startHref = review && total ? `${examHref(review.exam_id, 'review')}&limit=${goal}` : '/learning_path';
 

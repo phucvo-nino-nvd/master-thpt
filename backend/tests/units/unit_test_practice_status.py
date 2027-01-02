@@ -184,7 +184,7 @@ def test_practice_request_goes_straight_to_author_when_lacking(history_db, monke
     assert [(task.func, task.args) for task in background.tasks] == [(main.author_practice, ("tích phân", 12, "user-a"))]
 
 
-def test_practice_request_requires_pro(monkeypatch):
+def test_practice_request_requires_pro(database_paths, monkeypatch):
     from types import SimpleNamespace
 
     from fastapi.testclient import TestClient

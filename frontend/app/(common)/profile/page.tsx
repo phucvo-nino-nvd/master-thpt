@@ -1,15 +1,16 @@
 'use client';
 
-import { useClerk, useUser } from '@clerk/clerk-react';
+import { useUser } from '@clerk/clerk-react';
+import { isAxiosError } from 'axios';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { AVATARS, MINUTE_OPTIONS, avatarBg, initialsOf, useAccount } from '@/components/account-provider';
+import { Fragment, useEffect, useState } from 'react';
+import { AVATARS, MINUTE_OPTIONS, TimezoneSelect, avatarBg, deviceSubscription, disablePush, enablePush, initialsOf, useAccount, useStudentSignOut } from '@/components/account-provider';
 import { BoltIcon, FlameIcon, PencilIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
 import { Plans } from '@/components/plans';
 import { useMounted } from '@/lib/api';
-import { dayKey, weekdayIndex } from '@/lib/format';
-import { Account, AccountUpdate, resetQuest } from '@/shared/api/client';
+import { calendarToday, dayKey, weekdayIndex } from '@/lib/format';
+import { Account, AccountUpdate, MOCK_ACCOUNT, resetQuest } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import s from './profile.module.css';
 
@@ -22,7 +23,7 @@ const LEVELS = ['#ECEDF2', '#FFD2C4', '#FF9F80', '#F2542D', '#C23B19'];
 const WEEKS = 52;
 const SAVED_FLASH_MS = 2200;
 const TOGGLES = [
-	['remind', 'Nhắc học mỗi ngày', 'Gửi thông báo lúc 20:00 nếu chưa giữ lửa'],
+	['remind', 'Nhắc hạn nộp bài', 'Nhắc trước hạn 1 giờ với bài chưa nộp.'],
 	['sound', 'Âm thanh khi trả lời', 'Tiếng "ting" khi đúng, "bụp" khi sai'],
 ] as const;
 const EMPTY_PASSWORDS = { current: '', next: '', again: '' };
@@ -31,9 +32,57 @@ type Tab = (typeof TABS)[number][0];
 
 const levelOf = (count: number) => (count === 0 ? 0 : count < 5 ? 1 : count < 10 ? 2 : count < 15 ? 3 : 4);
 
+function DeviceNotifications({ userId }: { userId: string }) {
+	const [subscribed, setSubscribed] = useState<boolean | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [notice, setNotice] = useState('');
+	const supported = !MOCK_ACCOUNT && typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+
+	useEffect(() => {
+		if (supported) void deviceSubscription().then(sub => setSubscribed(!!sub)).catch(() => setNotice('Chưa kiểm tra được thông báo.'));
+	}, [supported, userId]);
+
+	async function togglePush() {
+		if (busy || subscribed === null) return;
+		setBusy(true);
+		setNotice('');
+		try {
+			if (subscribed) {
+				await disablePush();
+				setSubscribed(false);
+			} else if (await enablePush(userId)) {
+				setSubscribed(true);
+			} else {
+				setNotice('Hãy cho phép thông báo trong trình duyệt.');
+			}
+		} catch (error) {
+			const detail = isAxiosError(error) && error.response?.status === 422 ? error.response.data?.detail : null;
+			const endpoint = Array.isArray(detail) && detail.find(item => item.loc?.at(-1) === 'endpoint')?.input;
+			const provider = typeof endpoint === 'string' && URL.canParse?.(endpoint) ? new URL(endpoint).hostname : '';
+			setNotice(provider ? `Không thể đăng ký qua ${provider}.` :
+				typeof detail === 'string' ? detail : 'Chưa cập nhật được. Thử lại nhé.');
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<div className={s.toggle}>
+			<div>
+				<div className={s.toggleTitle} id="device-notifications">Thông báo trên thiết bị này</div>
+				{!supported ? <div className={s.toggleSub}>Trình duyệt chưa hỗ trợ thông báo.</div>
+					: notice && <div className={s.toggleSub} role="status">{notice}</div>}
+			</div>
+			<button type="button" role="switch" aria-labelledby="device-notifications"
+				aria-checked={!!subscribed} disabled={busy || subscribed === null}
+				className={`${s.switch} ${subscribed ? s.on : ''}`} onClick={togglePush} />
+		</div>
+	);
+}
+
 function Heatmap({ account }: { account: Account }) {
 	const counts = new Map(account.activity.map((day) => [day.date, day.count]));
-	const today = new Date();
+	const today = calendarToday(account.settings.timezone);
 	const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - WEEKS * 7 - weekdayIndex(today));
 	const days = Array.from({ length: WEEKS * 7 + weekdayIndex(today) + 1 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
 	const months = Array.from({ length: WEEKS + 1 }, (_, week) => {
@@ -106,7 +155,7 @@ function Heatmap({ account }: { account: Account }) {
 export default function ProfilePage() {
 	const { account, name, save } = useAccount();
 	const { user } = useUser();
-	const { signOut } = useClerk();
+	const signOut = useStudentSignOut();
 	const router = useRouter();
 	const restart = () => {
 		if (window.confirm('Làm lại lộ trình từ đầu? Em sẽ làm lại bài xác định trình độ, lịch sử làm bài vẫn được giữ.')) void resetQuest().then(() => router.push('/learning_path'));
@@ -122,7 +171,7 @@ export default function ProfilePage() {
 	const [error, setError] = useState('');
 	const form = draft ?? { name: account.name || name, avatar: account.avatar };
 	const pro = account.plan === 'pro';
-	const joined = account.joined_at ? new Date(account.joined_at) : null;
+	const joined = account.joined_at ? new Date(account.joined_at).toLocaleDateString('en-GB', { timeZone: account.settings.timezone, month: '2-digit', year: 'numeric' }) : null;
 
 	useEffect(() => {
 		if (!saved) return;
@@ -172,7 +221,7 @@ export default function ProfilePage() {
 						</div>
 						<div className={s.who}>
 							<h1 className={s.name}>{form.name || name}</h1>
-							<div className={s.joined}>{joined ? `Tham gia từ ${String(joined.getMonth() + 1).padStart(2, '0')}/${joined.getFullYear()}` : 'Thành viên mới'}</div>
+							<div className={s.joined}>{joined ? `Tham gia từ ${joined}` : 'Thành viên mới'}</div>
 						</div>
 						<div className={s.pills}>
 							<span className={s.pill}>
@@ -248,21 +297,31 @@ export default function ProfilePage() {
 				{tab === 'settings' && (
 					<>
 						<div className={`${s.card} ${s.toggles}`}>
-							{TOGGLES.map(([key, title, sub]) => (
-								<div key={key} className={s.toggle}>
-									<div>
-										<div className={s.toggleTitle}>{title}</div>
-										<div className={s.toggleSub}>{sub}</div>
-									</div>
-									<button
-										type="button"
-										title={title}
-										role="switch"
-										aria-checked={account.settings[key]}
-										className={`${s.switch} ${account.settings[key] ? s.on : ''}`}
-										onClick={() => update({ settings: { [key]: !account.settings[key] } })}
-									/>
+							<div className={s.toggle}>
+								<div className={s.who}>
+									<label className={s.toggleTitle} htmlFor="timezone">Khu vực và múi giờ</label>
+									<div className={s.toggleSub}>Dùng cho lịch sử, hạn nộp, nhiệm vụ và chuỗi ngày học.</div>
 								</div>
+								<TimezoneSelect className={s.input} />
+							</div>
+							{TOGGLES.map(([key, title, sub]) => (
+								<Fragment key={key}>
+									<div className={s.toggle}>
+										<div>
+											<div className={s.toggleTitle}>{title}</div>
+											<div className={s.toggleSub}>{sub}</div>
+										</div>
+										<button
+											type="button"
+											title={title}
+											role="switch"
+											aria-checked={account.settings[key]}
+											className={`${s.switch} ${account.settings[key] ? s.on : ''}`}
+											onClick={() => update({ settings: { [key]: !account.settings[key] } })}
+										/>
+									</div>
+									{key === 'remind' && account.settings.remind && user && <DeviceNotifications key={user.id} userId={user.id} />}
+								</Fragment>
 							))}
 						</div>
 						<div className={s.card}>
@@ -294,7 +353,7 @@ export default function ProfilePage() {
 								<div className={s.toggleTitle}>Đăng xuất khỏi thiết bị này</div>
 								<div className={s.toggleSub}>Tiến độ đã lưu trên tài khoản, đăng nhập lại là còn nguyên.</div>
 							</div>
-							<button type="button" className={s.logoutButton} onClick={() => signOut({ redirectUrl: '/onboarding' })}>
+							<button type="button" className={s.logoutButton} onClick={signOut}>
 								ĐĂNG XUẤT
 							</button>
 						</div>

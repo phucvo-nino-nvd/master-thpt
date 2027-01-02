@@ -7,7 +7,7 @@ from langsmith import traceable
 import os
 
 from common.utils import chat_model, load_json
-from roles.learner.db import get_connection, init_db
+from roles.learner.db import get_connection
 from knowledge.graph.canonicalize import normalize_name
 from knowledge.graph.config import CANONICAL_MODEL, KNOWLEDGE_GRAPH_PATH
 from knowledge.graph.utils import require_online
@@ -226,8 +226,6 @@ def save_tags(tags: dict[str, list[str]]) -> int:
                 f"Unknown knowledge_id {knowledge_id!r} "
                 f"for item {question_id}"
             )
-
-    init_db()
 
     with get_connection() as conn:
         conn.executemany(

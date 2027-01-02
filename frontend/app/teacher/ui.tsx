@@ -56,7 +56,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 	}, []);
 
 	return (
-		<dialog ref={ref} aria-labelledby={id} className={s.dialog} onCancel={onClose}
+		<dialog ref={ref} aria-labelledby={id} className={s.dialog} onCancel={event => { event.preventDefault(); onClose(); }}
 			onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
 			<div className={s.dialogHead}>
 				<h2 id={id}>{title}</h2>

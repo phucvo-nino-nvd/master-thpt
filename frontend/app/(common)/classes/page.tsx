@@ -8,7 +8,7 @@ import { CamelLoading } from '@/components/camel-loading';
 import { ChecklistIcon, ChevronLeftIcon, SchoolIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
 import { useLoad } from '@/lib/api';
-import { examHref } from '@/lib/format';
+import { deadlineText, examHref } from '@/lib/format';
 import { Classroom, getClasses, joinClass, leaveClass, previewClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 
@@ -38,12 +38,13 @@ function ClassInfo({ room }: { room: Classroom }) {
 export default function ClassesPage() {
 	const router = useRouter();
 	const requested = useSearchParams().get('code');
-	const { name } = useAccount();
+	const { account, name } = useAccount();
 	const [displayName, setDisplayName] = useState('');
 	const needsName = !name.trim() || name.trim() === 'bạn';
 	const student = (needsName ? displayName : name).trim().slice(0, 100);
 	const [revision, setRevision] = useState(0);
 	const { data: classes, setData, loading, error } = useLoad<Classroom[]>(getClasses, [], [revision]);
+	const [now, setNow] = useState(Date.now);
 	const [invite, setInvite] = useState('');
 	const [checking, setChecking] = useState('');
 	const [action, setAction] = useState<Action | null>(null);
@@ -51,6 +52,14 @@ export default function ClassesPage() {
 	const [failure, setFailure] = useState('');
 	const [notice, setNotice] = useState('');
 	const dialog = useRef<HTMLDialogElement>(null);
+
+	useEffect(() => {
+		const deadlines = classes.flatMap(room => room.assignments?.map(work => Date.parse(work.deadline ?? '')) ?? []);
+		const next = Math.min(...deadlines.filter(time => time > now));
+		if (!Number.isFinite(next)) return;
+		const timer = window.setTimeout(() => setNow(Date.now()), Math.min(next - Date.now(), 2_147_483_647));
+		return () => window.clearTimeout(timer);
+	}, [classes, now]);
 
 	useEffect(() => {
 		if (loading || action || invite || checking || requested !== null) return;
@@ -160,13 +169,17 @@ export default function ClassesPage() {
 							<ClassInfo room={room} />
 							<button className={page.leave} aria-label={`Rời lớp ${room.name}`} onClick={() => { setNotice(''); setAction({ room }); }}>Rời lớp</button>
 						</div>
-						{room.assignments?.length ? room.assignments.map(work => (
-							<Link key={work.id} className={page.assignment} href={examHref(work.id)}>
+						{room.assignments?.length ? room.assignments.map(work => {
+							const details = <>
 								<ChecklistIcon size={18} />
-								<span>{work.title}<small>{work.count} câu · {work.duration} phút</small></span>
-								Làm bài →
-							</Link>
-						)) : <p className={page.assignment}><ChecklistIcon size={18} /> Chưa có bài tập được giao.</p>}
+								<span>{work.title}<small>{work.count} câu · {work.duration} phút</small>
+									{work.deadline && <small>Hạn nộp {deadlineText(work.deadline, account.settings.timezone)}</small>}
+								</span>
+							</>;
+							return work.deadline && Date.parse(work.deadline) <= now
+								? <div key={work.id} className={page.assignment}>{details}Đã hết hạn</div>
+								: <Link key={work.id} className={page.assignment} href={examHref(work.id)}>{details}Làm bài →</Link>;
+						}) : <p className={page.assignment}><ChecklistIcon size={18} /> Chưa có bài tập được giao.</p>}
 					</article>
 				)) : (
 					<section className={`${page.classPanel} ${page.firstClass}`}>

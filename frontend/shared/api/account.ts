@@ -1,4 +1,4 @@
-import { XP_PER_CORRECT, dayKey, weekdayIndex } from '@/lib/format';
+import { VIETNAM_TIMEZONE, XP_PER_CORRECT, dayKey, weekdayIndex } from '@/lib/format';
 import type { Account, DocumentItem, ExamQuestion, HistoryDetail, KnowledgeNode, Quest } from './client';
 
 type MockDb = {
@@ -110,7 +110,7 @@ export const ACCOUNT: MockDb = {
 		],
 		activity,
 		saved_exam_ids: ['off-2025'],
-		settings: { remind: true, sound: true, minutes: 20 },
+		settings: { remind: true, sound: true, minutes: 20, timezone: VIETNAM_TIMEZONE },
 	},
 
 	documents: [

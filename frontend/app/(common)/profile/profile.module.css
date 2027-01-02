@@ -563,3 +563,110 @@
 		transform: translateY(-6px) scale(0.96);
 	}
 }
+
+@media (max-width: 960px) {
+	.heroBody {
+		flex-wrap: wrap;
+		gap: 16px;
+	}
+
+	.who {
+		overflow-wrap: anywhere;
+	}
+
+	.pills {
+		flex-basis: 100%;
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-width: 640px) {
+	.main {
+		padding: 16px 14px 140px;
+	}
+
+	.inner {
+		gap: 16px;
+	}
+
+	.banner {
+		height: 68px;
+	}
+
+	.heroBody {
+		margin-top: -34px;
+		padding: 0 16px 16px;
+		gap: 12px;
+	}
+
+	.avatar {
+		width: 78px;
+		height: 78px;
+		border-radius: 24px;
+		font-size: 28px;
+	}
+
+	.edit {
+		width: 32px;
+		height: 32px;
+	}
+
+	.heroBody .who {
+		padding: 44px 0 0;
+	}
+
+	.name {
+		font-size: 21px;
+	}
+
+	.joined {
+		font-size: 12px;
+	}
+
+	.pills {
+		gap: 8px;
+	}
+
+	.pill {
+		font-size: 13px;
+		padding: 8px 10px;
+	}
+
+	.tabs {
+		align-self: stretch;
+	}
+
+	.tabs button {
+		flex: 1;
+		min-width: 0;
+		padding-inline: 2px;
+	}
+
+	.card {
+		padding: 16px;
+	}
+
+	.fields, .passwords {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.input {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.toggles > .toggle:first-child {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+	}
+
+	.minutes {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.password, .save, .logout {
+		flex-wrap: wrap;
+	}
+}

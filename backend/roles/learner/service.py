@@ -97,8 +97,6 @@ def status(mastery: float | None) -> str:
 
 
 def get_knowledge_graph(user_id: str | None = None) -> dict:
-    init_db()
-
     mastery_by_id = {}
     if user_id:
         with get_connection() as conn:
@@ -982,8 +980,6 @@ def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None
 
 
 def learning_path(user_id: str | None = None) -> list[dict]:
-    init_db()
-
     mastery_by_id = {}
     if user_id:
         with get_connection() as conn:
@@ -1085,8 +1081,6 @@ def questions_of(knowledge_ids: Sequence[str]) -> dict[str, list[str]]:
     if not knowledge_ids:
         return {}
 
-    init_db()
-
     placeholders = ", ".join("?" * len(knowledge_ids))
 
     with get_connection() as conn:
@@ -1111,8 +1105,6 @@ def questions_of(knowledge_ids: Sequence[str]) -> dict[str, list[str]]:
 def knowledge_of(question_ids: Sequence[str]) -> dict[str, list[str]]:
     if not question_ids:
         return {}
-
-    init_db()
 
     placeholders = ", ".join("?" * len(question_ids))
 
@@ -1385,8 +1377,6 @@ def run_learner(
 
 
 def delete_user_knowledge(user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         delete_knowledge_rows(conn, user_id)
 

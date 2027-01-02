@@ -18,7 +18,7 @@ TTS = "/api/voice/tts"
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(database_paths, monkeypatch):
     monkeypatch.setitem(router.app.dependency_overrides, router.clerk_guard, lambda: SimpleNamespace(decoded={"sub": "me"}))
     monkeypatch.setenv("VNPT_STT_ACCESS_TOKEN", "Bearer test")
     monkeypatch.setenv("VNPT_STT_TOKEN_ID", "id")

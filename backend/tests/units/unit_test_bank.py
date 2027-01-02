@@ -10,6 +10,7 @@ sys.path.insert(0, str(BACKEND))
 from common.schema import Document, Question, QuestionPart
 from knowledge.bank.main import Item, build_item_bank, document_to_items, unbalanced_math
 from main import tagger
+from roles.learner.db import init_db
 from roles.tagger.main import BATCH_SIZE, MAX_TAGS, node_names
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 
@@ -449,6 +450,7 @@ def test_statement_warning_names_the_line_and_label(fault, reason):
 
 
 if __name__ == "__main__":
+    init_db()
     refined_path = (
         Path(sys.argv[1])
         if len(sys.argv) > 1

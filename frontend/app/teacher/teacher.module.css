@@ -177,7 +177,10 @@
 .classMenu button { width: 100%; padding: 9px; gap: 5px; border-radius: 8px; flex-wrap: wrap; }
 .classMenu button:hover { background: var(--light); }
 .classMenu button[aria-pressed="true"] { color: #076fc3; background: #f0f7fe; }
-.classMenu span, .studentTable .rowname { overflow-wrap: anywhere; white-space: normal; }
+.classMenu span, .studentTable .rowname, .workStatus > :first-child, .studentPick, .groupNames li { overflow-wrap: anywhere; white-space: normal; }
+.studentTable .rowname:disabled { opacity: 1; cursor: default; }
+.loadError { padding-block: 12px; color: #af361c; }
+.loadError .btn { flex: none; color: var(--ink); }
 .classMenu small { white-space: nowrap; font-size: 11px; }
 .classMenu button:last-child { border-top: 1px solid var(--line); margin-top: 5px; }
 .classEmpty {
@@ -262,6 +265,11 @@
 	background: #fff;
 	box-shadow: 0 4px 18px #131c2c18;
 }
+.accountMenu label { display: block; margin: 6px 12px; font-weight: 600; }
+.accountMenu .select { display: grid; margin-bottom: 5px; }
+.accountMenu .select .ic { top: 10px; }
+.accountMenu [role="alert"] { color: var(--coral-2); padding: 5px; }
+.accountMenu select { text-overflow: ellipsis; }
 .accountMenu .btn { width: 100%; justify-content: flex-start; background: #fff; color: var(--ink); }
 .accountMenu button.btn { color: var(--coral-2); }
 .accountMenu button.btn:hover { background: #fff1ec; color: var(--coral-2); }
@@ -409,6 +417,8 @@
 	background: var(--light);
 }
 .summaryRow:hover::before { background: #e8f4ff; }
+.summaryRow > :first-child, .listRow > :first-child { overflow-wrap: anywhere; min-width: 0; }
+.summaryRow .num, .listRow .tag { flex: none; }
 .tableCard .panelhead { margin-bottom: 24px; }
 .tableCard h1 { font-size: 20px; }
 
@@ -682,10 +692,14 @@
 .studentPick .face { width: 25px; height: 25px; }
 .assignFoot { padding: 20px 0; gap: 18px; flex-wrap: wrap; }
 .assignFoot .btn { min-height: 39px; padding-inline: 20px; }
+.assignFoot .btn:only-child { margin-left: auto; }
 .assignFoot small { display: block; margin-top: 5px; }
 
 .assign .err { font-size: 13px; color: #af361c; }
 .assignmentList { padding-top: 8px; }
+.assignmentList .workItem { position: relative; }
+.workPreview::after { content: ''; position: absolute; inset: 0; }
+.workItem > .link { position: relative; grid-column: -3 / -1; justify-self: end; }
 
 .workItem {
 	display: grid;

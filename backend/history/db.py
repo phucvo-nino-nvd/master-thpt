@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from contextlib import closing
 from functools import cache
 from pathlib import Path
 from secrets import token_bytes
 from threading import Lock
+from py_vapid import Vapid
 
 import sqlite3
 
@@ -15,19 +17,17 @@ init_lock = Lock()
 
 
 def get_connection() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
 
     return conn
 
 
 def init_db() -> None:
-    # Concurrent first connections can race while switching an existing database to WAL.
-    with init_lock, get_connection() as conn:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with init_lock, closing(get_connection()) as conn, conn:
+        conn.execute("PRAGMA journal_mode=WAL")
         queue = {row["name"] for row in conn.execute("PRAGMA table_info(crawl_queue)")}
         if queue and "user_id" not in queue:
             conn.execute("DROP TABLE crawl_queue")
@@ -72,10 +72,29 @@ def init_db() -> None:
                 title TEXT NOT NULL,
                 duration INTEGER NOT NULL CHECK (duration > 0),
                 count INTEGER NOT NULL CHECK (count > 0),
-                items TEXT NOT NULL
+                items TEXT NOT NULL,
+                member_ids TEXT,
+                deadline TEXT
             );
 
             CREATE INDEX IF NOT EXISTS class_assignments_class ON class_assignments(class_id);
+
+            CREATE TABLE IF NOT EXISTS push_key (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                secret BLOB NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS push_subscription (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL REFERENCES account_profile(user_id) ON DELETE CASCADE,
+                endpoint TEXT NOT NULL UNIQUE
+            );
+
+            CREATE TABLE IF NOT EXISTS push_delivery (
+                subscription_id INTEGER NOT NULL REFERENCES push_subscription(id) ON DELETE CASCADE,
+                assignment_id TEXT NOT NULL REFERENCES class_assignments(id) ON DELETE CASCADE,
+                PRIMARY KEY (subscription_id, assignment_id)
+            );
 
             CREATE TABLE IF NOT EXISTS history (
                 id TEXT PRIMARY KEY,
@@ -105,6 +124,12 @@ def init_db() -> None:
 
                 PRIMARY KEY (history_id, question_id),
                 CHECK (correct IN (0, 1))
+            );
+
+            CREATE TABLE IF NOT EXISTS history_stock (
+                history_id TEXT NOT NULL REFERENCES history(id) ON DELETE CASCADE,
+                knowledge_id TEXT NOT NULL,
+                PRIMARY KEY (history_id, knowledge_id)
             );
 
             CREATE TABLE IF NOT EXISTS chat_feedback_key (
@@ -141,13 +166,22 @@ def init_db() -> None:
             """
         )
 
-        added = [("history_question", "max_score", "REAL"), ("history", "outcome", "TEXT")]
-        for table, column, kind in added:
-            if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
-                conn.execute("BEGIN IMMEDIATE")
-                if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
-                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
-                conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        if "max_score" not in {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}:
+            conn.execute("ALTER TABLE history_question ADD COLUMN max_score REAL")
+        if "outcome" not in {row["name"] for row in conn.execute("PRAGMA table_info(history)")}:
+            conn.execute("ALTER TABLE history ADD COLUMN outcome TEXT")
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(class_assignments)")}
+        if "member_ids" not in columns:
+            conn.execute("ALTER TABLE class_assignments ADD COLUMN member_ids TEXT")
+        if "deadline" not in columns:
+            conn.execute("ALTER TABLE class_assignments ADD COLUMN deadline TEXT")
+        conn.execute("""
+            CREATE VIEW IF NOT EXISTS assignment_members AS
+            SELECT a.id AS assignment_id, m.id, m.student_id, m.student_name, m.rowid AS position
+            FROM class_assignments a JOIN class_members m ON m.class_id = a.class_id
+            WHERE a.member_ids IS NULL OR m.id IN (SELECT value FROM json_each(a.member_ids))
+        """)
 
         # These inserts can be triggered by requests authenticated before deletion,
         # including profile reads and class joins. Check inside the write itself.
@@ -167,9 +201,19 @@ def user_deleted(user_id: str) -> bool:
         return conn.execute("SELECT 1 FROM deleted_user WHERE user_id = ?", (user_id,)).fetchone() is not None
 
 
+def push_key() -> Vapid:
+    with get_connection() as conn:
+        row = conn.execute("SELECT secret FROM push_key WHERE id = 1").fetchone()
+        if not row:
+            key = Vapid()
+            key.generate_keys()
+            conn.execute("INSERT OR IGNORE INTO push_key VALUES (1, ?)", (key.private_pem(),))
+            row = conn.execute("SELECT secret FROM push_key WHERE id = 1").fetchone()
+        return Vapid.from_pem(row["secret"])
+
+
 @cache
 def feedback_key() -> bytes:
-    init_db()
     with get_connection() as conn:
         conn.execute("INSERT OR IGNORE INTO chat_feedback_key VALUES (1, ?)", (token_bytes(32),))
         return conn.execute("SELECT secret FROM chat_feedback_key WHERE id = 1").fetchone()[0]

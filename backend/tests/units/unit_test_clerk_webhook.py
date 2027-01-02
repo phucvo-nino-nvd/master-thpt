@@ -40,13 +40,12 @@ def rows(path, table: str) -> list[str]:
         return sorted(row[0] for row in conn.execute(f"SELECT user_id FROM {table}"))
 
 
-def test_deleted_clerk_user_loses_all_their_data(tmp_path, monkeypatch):
-    monkeypatch.setattr(history_db, "DB_PATH", tmp_path / "history.db")
-    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
+def test_deleted_clerk_user_loses_all_their_data(database_paths, monkeypatch):
     monkeypatch.setattr(router, "CLERK_WEBHOOK_SECRET", SECRET)
     monkeypatch.setattr(main, "crawl_requests", lambda *args, **kwargs: [])
     monkeypatch.setattr(main, "source_urls", set)
     monkeypatch.setattr(router, "graded", {"gone": router.GradingStatus(), "kept": router.GradingStatus()})
+    history_db.init_db()
     learner_db.init_db()
 
     for user_id in ("gone", "kept"):
@@ -85,6 +84,8 @@ def test_deleting_class_owner_only_removes_private_tags_and_weekly_records_for_o
     monkeypatch.setattr(history_db, "DB_PATH", tmp_path / "history.db")
     monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
     monkeypatch.setattr(router, "CLERK_WEBHOOK_SECRET", SECRET)
+    history_db.init_db()
+    learner_db.init_db()
     rooms = {}
     for teacher in ("first", "second"):
         account.save_account(teacher, AccountUpdate(role="teacher"))

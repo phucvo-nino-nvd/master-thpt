@@ -32,6 +32,7 @@ def history_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, 'DB_PATH', tmp_path / 'history.db')
     monkeypatch.setattr(learner_db, 'DB_PATH', tmp_path / 'learner.db')
     db.init_db()
+    learner_db.init_db()
     monkeypatch.setattr(history, 'bank_rows', lambda: [])
 
 

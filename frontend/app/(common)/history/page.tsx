@@ -11,7 +11,7 @@ import { useProcessing } from '@/components/processing-provider';
 import { ProcessingCard } from '@/components/processing-widget';
 import { Rail } from '@/components/rail';
 import { useLoad, useMounted } from '@/lib/api';
-import { STREAK_MILESTONES, WEEKDAYS, dayKey, score, weekdayIndex } from '@/lib/format';
+import { STREAK_MILESTONES, VIETNAM_TIMEZONE, WEEKDAYS, calendarToday, dayKey, score, weekdayIndex } from '@/lib/format';
 import { historyTitle } from '@/lib/history';
 import { readPending, saveSession } from '@/lib/pending';
 import { HistoryMode, KnowledgeGraph, Quest, getClasses, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
@@ -40,16 +40,10 @@ const RANGES: [number, string][] = [
 	[7, '7 ngày gần nhất'],
 	[0, 'Tất cả'],
 ];
-const DAY_MS = 86400000;
 const HIGH_SCORE = 8;
 const LOW_SCORE = 7;
 
-const pad = (n: number) => String(n).padStart(2, '0');
 const toneOf = (value: number) => (value >= HIGH_SCORE ? s.hi : value < LOW_SCORE ? s.lo : '');
-const stamp = (iso: string) => {
-	const date = new Date(iso);
-	return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} · ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 function Month({ learned, today }: { learned: Set<string>; today: Date }) {
 	const year = today.getFullYear();
@@ -156,12 +150,19 @@ export default function HistoryPage() {
 	for (const room of classes) for (const work of room.assignments ?? []) titles.set(work.id, work.title);
 	const titleOf = (examId: string) => historyTitle(examId, titles, quest, examId.startsWith('assignment:') ? 'Bài tập trên lớp' : examId);
 
-	const cutoff = Date.now() - days * DAY_MS;
-	const recent = history.filter((attempt) => attempt.total_questions > 0 && (!days || new Date(attempt.created_at).getTime() >= cutoff));
+	const timeZone = account.settings.timezone ?? VIETNAM_TIMEZONE;
+	const today = calendarToday(timeZone);
+	const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone });
+	const firstDay = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days + 1));
+	const completed = history.filter(attempt => attempt.total_questions > 0);
+	const recent = days ? completed.filter(attempt => calendar.format(new Date(attempt.created_at)) >= firstDay) : completed;
 	const list = recent.filter((attempt) => kind === 'all' || KIND_OF[attempt.mode] === kind);
 	const scores = list.map((attempt) => attempt.total_score);
 	const groups = [...Map.groupBy(list, (attempt) => attempt.exam_id).values()];
-	const learned = new Set([...history.map((attempt) => dayKey(new Date(attempt.created_at))), ...account.activity.map((day) => day.date)]);
+	const clock = new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+	const stamp = (iso: string) => clock.format(new Date(iso)).replace(', ', ' · ');
+	const learned = new Set(completed.map(attempt => calendar.format(new Date(attempt.created_at))));
+	account.activity.forEach(day => learned.add(day.date));
 	const milestone = STREAK_MILESTONES.find((value) => value > account.streak) ?? account.streak;
 
 	if (loading) return <CamelLoading title="Đang tải lịch sử…" />;
@@ -258,7 +259,7 @@ export default function HistoryPage() {
 			</main>
 
 			<Rail>
-				{mounted && <Month learned={learned} today={new Date()} />}
+				{mounted && <Month learned={learned} today={today} />}
 				<div className={s.milestone}>
 					<span className={s.milestoneBadge}>{milestone}</span>
 					<div className={s.milestoneBody}>
