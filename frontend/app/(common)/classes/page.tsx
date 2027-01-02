@@ -7,6 +7,7 @@ import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
 import { ChecklistIcon, ChevronLeftIcon, SchoolIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
+import { useProcessing } from '@/components/processing-provider';
 import { useLoad } from '@/lib/api';
 import { deadlineText, examHref } from '@/lib/format';
 import { Classroom, getClasses, joinClass, leaveClass, previewClass } from '@/shared/api/client';
@@ -39,11 +40,13 @@ export default function ClassesPage() {
 	const router = useRouter();
 	const requested = useSearchParams().get('code');
 	const { account, name } = useAccount();
+	const { snapshot, result } = useProcessing();
+	const grading = snapshot?.grading.exam_id;
 	const [displayName, setDisplayName] = useState('');
 	const needsName = !name.trim() || name.trim() === 'bạn';
 	const student = (needsName ? displayName : name).trim().slice(0, 100);
 	const [revision, setRevision] = useState(0);
-	const { data: classes, setData, loading, error } = useLoad<Classroom[]>(getClasses, [], [revision]);
+	const { data: classes, setData, loading, error } = useLoad<Classroom[]>(getClasses, [], [revision, grading, result?.history_id]);
 	const [now, setNow] = useState(Date.now);
 	const [invite, setInvite] = useState('');
 	const [checking, setChecking] = useState('');
@@ -176,7 +179,15 @@ export default function ClassesPage() {
 									{work.deadline && <small>Hạn nộp {deadlineText(work.deadline, account.settings.timezone)}</small>}
 								</span>
 							</>;
-							return work.deadline && Date.parse(work.deadline) <= now
+							const expired = work.deadline && Date.parse(work.deadline) <= now;
+							if (work.id === grading) return <div key={work.id} className={page.assignment}>{details}Đang chấm</div>;
+							if (work.submitted) return (
+								<div key={work.id} className={page.assignment}>
+									{details}Đã nộp
+									{!expired && <Link href={examHref(work.id)} aria-label={`Làm lại ${work.title}`}>Làm lại →</Link>}
+								</div>
+							);
+							return expired
 								? <div key={work.id} className={page.assignment}>{details}Đã hết hạn</div>
 								: <Link key={work.id} className={page.assignment} href={examHref(work.id)}>{details}Làm bài →</Link>;
 						}) : <p className={page.assignment}><ChecklistIcon size={18} /> Chưa có bài tập được giao.</p>}

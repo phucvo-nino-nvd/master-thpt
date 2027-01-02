@@ -386,10 +386,13 @@ def test_topic_evidence_counts_students_once_per_week_and_only_complete_answers(
 def test_class_error_groups_use_grading_and_transcript_without_changing_scores(client, monkeypatch):
     from api import router
     from common.schema import Evaluation
+    from roles.learner import main as learner
     from roles.learner.schema import ErrorDiagnosis
 
     http, creds = client
     monkeypatch.setattr(router, "graded", {})
+    classify = Mock(return_value={"diagnosis": ErrorDiagnosis(error_type="wrong_setup", confidence=0.9)})
+    monkeypatch.setattr(learner, "classify", classify)
     account.save_account("user-a", AccountUpdate(role="teacher"))
     room = http.post("/api/classes", json={"name": "12A", "grade": 12, "teacher_name": "An"}).json()
     for name in ("Mai", "Nam"):
@@ -398,7 +401,8 @@ def test_class_error_groups_use_grading_and_transcript_without_changing_scores(c
     path = f"/api/classes/{room['id']}"
     sheet = http.post(path + "/assignments", json={
         "title": "Phiếu", "duration": 15, "tags": [["DAO_HAM"]],
-        "questions": [{"type": "short", "text": "Đạo hàm của x tại 1?", "answer": "1"}],
+        "questions": [{"type": "short", "text": "Đạo hàm của x tại 1? ![Hình](hinh-1)", "answer": "1",
+                       "figures": ["data:image/png;base64,iVBORw0KGgo="]}],
     }).json()
     qid = sheet["id"] + ":1"
     body = {"exam_id": sheet["id"], "answers": [{"question_id": qid, "student_answer": "0"}]}
@@ -412,7 +416,8 @@ def test_class_error_groups_use_grading_and_transcript_without_changing_scores(c
         creds.decoded = {"sub": "user-a"}
         return http.get(path + "/dashboard", params={"week": week}).json()
 
-    assert dashboard()["error_groups"][0]["groups"][0]["error_type"] == "unknown"
+    assert dashboard()["error_groups"][0]["groups"][0]["error_type"] == "wrong_setup"
+    assert "base64" not in classify.call_args.args[0]
     creds.decoded = {"sub": "nam"}
     with monkeypatch.context() as patch:
         patch.setattr(router, "key_evaluation", lambda *args: None)
@@ -441,8 +446,55 @@ def test_class_error_groups_use_grading_and_transcript_without_changing_scores(c
     creds.decoded = {"sub": "mai"}
     body["answers"][0]["student_answer"] = "1"
     assert http.post("/api/exams/submit", json=body).json()["result"]["total_score"] == 10
+    classify.assert_called_once()
     group, = dashboard()["error_groups"][0]["groups"]
     assert group["ids"] == [members["Nam"]]
+
+
+def test_keyed_assignment_diagnoses_run_after_scoring_and_preserve_transcripts(client, monkeypatch):
+    from fastapi import BackgroundTasks
+    from api import router
+    from api.schema import SubmitRequest
+    from roles.learner.schema import ErrorDiagnosis
+
+    http, creds = client
+    monkeypatch.setattr(router, "graded", {})
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A", "grade": 12, "teacher_name": "An"}).json()
+    account.invited_class("mai", room["invite_code"], "Mai")
+    questions = [{"type": "short", "text": f"{n} + 1?", "answer": str(n + 1)} for n in range(4)]
+    questions += [{"type": "binary", "text": "2 là số chẵn.", "answer": "Đúng"}] * 2
+    sheet = http.post(f"/api/classes/{room['id']}/assignments", json={
+        "title": "Phiếu", "duration": 15, "tags": [["DAO_HAM"]] * len(questions), "questions": questions,
+    }).json()
+    creds.decoded = {"sub": "mai"}
+    body = SubmitRequest(exam_id=sheet["id"], attempt_id=uuid4(), answers=[
+        {"question_id": f"{sheet['id']}:{i}", "student_answer": value}
+        for i, value in enumerate(["1", " ", "7", "8", [None], [False]], 1)
+    ])
+    diagnosis = ErrorDiagnosis(error_type="wrong_setup", confidence=0.9)
+    classify = Mock(side_effect=[TimeoutError(), diagnosis, diagnosis])
+    monkeypatch.setattr(router.main, "diagnose_answer", classify)
+    tasks = BackgroundTasks()
+    result = router.post_exam_submit(body, tasks, creds).result
+    classify.assert_not_called()
+    assert result.correct_count == 1 and "mai" not in router.main.grading
+    assert router.post_exam_submit(body, tasks, creds).result == result
+    task, = tasks.tasks
+    before = http.get(f"/api/history/{result.history_id}").json()
+    with db.get_connection() as conn:
+        router.save_diagnoses(conn, result.history_id, {
+            body.answers[3].question_id: ErrorDiagnosis(error_type="wrong_formula", confidence=0.95),
+        })
+    task.func(*task.args, **task.kwargs)
+    assert [call.args[1] for call in classify.call_args_list] == ["7", "8", [False]]
+    assert http.get(f"/api/history/{result.history_id}").json() == before
+    with db.get_connection() as conn:
+        assert dict(conn.execute("SELECT question_id, error_type FROM history_question WHERE error_type IS NOT NULL")) == {
+            body.answers[3].question_id: "wrong_formula", body.answers[5].question_id: "wrong_setup",
+        }
+    with learner_db.get_connection() as conn:
+        assert conn.execute("SELECT attempts FROM knowledge_state WHERE type = 'overall'").fetchone()[0] == 6
 
 
 def test_assignment_results_require_owner_and_matching_class(client):

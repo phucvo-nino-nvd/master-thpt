@@ -123,13 +123,15 @@ def start_history(
     return HistoryCreated(history_id=history_id)
 
 
-def save_diagnoses(conn: Connection, history_id: str, diagnoses: dict[str, ErrorDiagnosis]) -> None:
+def save_diagnoses(
+    conn: Connection, history_id: str, diagnoses: dict[str, ErrorDiagnosis], *, overwrite: bool = True,
+) -> None:
     conn.executemany(
         """
         UPDATE history_question SET error_type = ?, error_confidence = ?
-        WHERE history_id = ? AND question_id = ? AND correct = 0
+        WHERE history_id = ? AND question_id = ? AND correct = 0 AND (error_type IS NULL OR ?)
         """,
-        [(d.error_type, d.confidence, history_id, qid) for qid, d in diagnoses.items() if d],
+        [(d.error_type, d.confidence, history_id, qid, overwrite) for qid, d in diagnoses.items() if d],
     )
 
 

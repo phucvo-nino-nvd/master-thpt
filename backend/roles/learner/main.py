@@ -6,6 +6,7 @@ from typesafe_sdk import Choice, Noul, Score, TypeSafeClient
 
 import json
 import os
+import re
 
 from common.schema import Evaluation
 from history.schema import HistoryQuestion
@@ -55,7 +56,7 @@ def build_diagnosis_prompt(
             f"- {error_type}: {description}"
             for error_type, description in ERROR_TYPE_CRITERIA.items()
         ),
-        question_block(item),
+        re.sub(r"\(data:image/\w+;base64,[A-Za-z0-9+/=]+\)", "", question_block(item)),
         reference_solution(item),
         f"Student answer:\n{answer_text(item, student_answer) or '(empty)'}",
     ]

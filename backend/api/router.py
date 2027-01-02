@@ -401,6 +401,29 @@ def restock_after_grade(state: dict) -> None:
             logging.exception("Could not plan practice after grading")
 
 
+def diagnose_assignment(user_id: str, submissions: list[dict], result: SubmitResponse) -> None:
+    for entry in submissions:
+        if user_id in history_db.deleted_users:
+            return
+        item, answer = entry["item"], entry["student_answer"]
+        evaluation = result.per_question[item.id]
+        if evaluation.correct:
+            continue
+        if isinstance(answer, str):
+            if evaluation.part_correct or not answer.strip(" ,\t\r\n"):
+                continue
+        elif not answer or len(answer) != len(evaluation.part_correct) or None in answer:
+            continue
+
+        try:
+            diagnosis = main.diagnose_answer(item, answer, None, evaluation)
+            if diagnosis:
+                with history_db.get_connection() as conn:
+                    save_diagnoses(conn, result.history_id, {item.id: diagnosis}, overwrite=False)
+        except Exception as exc:
+            logging.warning("Assignment diagnosis failed (%s)", type(exc).__name__)
+
+
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
     if submitting.get(user_id) is not request:
         return
@@ -1376,10 +1399,14 @@ def post_exam_submit(
             keyed = [key_evaluation(s["item"], s["student_answer"]) for s in submissions]
             if all(keyed):
                 state = grade_by_key(submissions, keyed, user_id=user_id, defer_learning=True)
-                status = GradingStatus(result=recorded(request, submissions, state, user_id))
+                result = recorded(request, submissions, state, user_id)
+                status = GradingStatus(result=result)
                 if not cache_grading(user_id, request, status):
                     raise HTTPException(410, "Tài khoản đã bị xóa.")
-                background.add_task(restock, request.mode, user_id)
+                if not assignment:
+                    background.add_task(restock, request.mode, user_id)
+                elif "knowledge_states" in state and result.correct_count < len(submissions):
+                    background.add_task(diagnose_assignment, user_id, submissions, result)
                 release_submission(user_id, request)
                 return status
         background.add_task(finish_grading, request, submissions, user_id)
