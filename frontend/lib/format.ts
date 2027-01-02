@@ -42,6 +42,10 @@ export const hoursLeftToday = () => 24 - new Date().getHours();
 export const dayKey = (date: Date) =>
 	`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
+export const deadlineText = (value: string) => new Date(value).toLocaleString('vi-VN', {
+	timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric',
+});
+
 export const streakSeenKey = (streak: number) => `streak-milestone-${streak}`;
 
 export const streakHue = (streak: number) => `hue-rotate(${STREAK_HUES[Math.max(0, STREAK_MILESTONES.findLastIndex((value) => value <= streak))]}deg)`;

@@ -25,6 +25,7 @@ export type Worksheet = {
 
 type Props = {
 	sheet?: Worksheet;
+	initialTopic?: { id: string; name: string };
 	worksheets: Worksheet[];
 	catalog: { loading: boolean; error: string; retry: () => void };
 	mine: Question[];
@@ -195,13 +196,13 @@ export function WorksheetEditor(props: Props) {
 	);
 }
 
-function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, onClose, notify }: Props & { sheet: Worksheet }) {
+function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDirty, onSave, onClose, notify }: Props & { sheet: Worksheet }) {
 	const [title, setTitle] = useState(sheet.title);
 	const [duration, setDuration] = useState(String(sheet.duration));
 	const [questions, setQuestions] = useState(sheet.questions ?? []);
 	const [active, setActive] = useState(0);
 	const [draft, setDraft] = useState<{ original: Question; item: Question } | null>(null);
-	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : 'exam');
+	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : initialTopic ? 'topic' : 'exam');
 	const [showBank, setShowBank] = useState(false);
 	const [preview, setPreview] = useState(false);
 	const [showKeys, setShowKeys] = useState(false);
@@ -416,7 +417,7 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 						</div>
 					)}
 				</section>
-				<QuestionBank tab={tab} setTab={setTab} sheet={sheet} catalog={catalog} worksheets={worksheets} questions={questions} mine={mine}
+				<QuestionBank tab={tab} setTab={setTab} initialTopic={initialTopic} sheet={sheet} catalog={catalog} worksheets={worksheets} questions={questions} mine={mine}
 					onAdd={add} onOpen={i => canLeaveDraft() && select(i)} onCopy={q => canLeaveDraft() && select(active, q)} />
 			</div>
 			{preview && (
@@ -437,8 +438,9 @@ function Review({ sheet, worksheets, catalog, mine, onStore, onDirty, onSave, on
 	);
 }
 
-function QuestionBank({ tab, setTab, sheet, catalog, worksheets, mine, questions, onAdd, onOpen, onCopy }: {
+function QuestionBank({ tab, setTab, initialTopic, sheet, catalog, worksheets, mine, questions, onAdd, onOpen, onCopy }: {
 	tab: Tab;
+	initialTopic?: Props['initialTopic'];
 	setTab: (tab: Tab) => void;
 	sheet: Worksheet;
 	catalog: Props['catalog'];
@@ -451,10 +453,11 @@ function QuestionBank({ tab, setTab, sheet, catalog, worksheets, mine, questions
 }) {
 	const { file } = sheet;
 	const [exam, setExam] = useState('');
-	const [topic, setTopic] = useState('');
+	const [topic, setTopic] = useState(initialTopic?.id ?? '');
 	const [retry, setRetry] = useState(0);
 	const topicList = useLoad(async () => (await getTeacherQuestions()).topics, [], [retry]);
-	const topics = topicList.data;
+	const topics = initialTopic && !topicList.data.some(t => t.id === initialTopic.id)
+		? [{ ...initialTopic, count: 0 }, ...topicList.data] : topicList.data;
 	const [search, setSearch] = useState('');
 	const [revealed, setRevealed] = useState<Question | null>(null);
 	const [url, setUrl] = useState('');

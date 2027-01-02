@@ -8,6 +8,7 @@ import { useAccount } from '@/components/account-provider';
 import { useProcessing } from '@/components/processing-provider';
 import { CheckIcon, ChecklistIcon, ChevronLeftIcon, LogoutIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
+import { deadlineText } from '@/lib/format';
 import { ATTEMPT_KEY, readPending, saveSession, writePending } from '@/lib/pending';
 import { questResultHref } from '@/lib/quest';
 import {
@@ -111,6 +112,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const closed = useRef(false);
 	const sending = useRef(false);
 	const [now, setNow] = useState(Date.now());
+	const [late, setLate] = useState(false);
 
 	const question = questions[index];
 	const thread = threads[question.id] ?? { chats: [[]], active: 0, ratings: {} };
@@ -119,7 +121,9 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const evaluation = checked[question.id];
 	const elapsed = Math.floor(((submittedAt ?? now) - startedAt) / 1000);
 	const limit = exam.duration_minutes * 60;
-	const remaining = limit ? Math.max(0, limit - elapsed) : null;
+	const deadline = !readOnly && exam.deadline ? Date.parse(exam.deadline) : Infinity;
+	const pastDue = late || now >= deadline;
+	const remaining = limit ? Math.max(0, Math.min(limit - elapsed, Math.ceil((deadline - now) / 1000))) : null;
 	const expired = !readOnly && !practice && remaining === 0;
 	const frozen = submittedAt !== null || expired;
 	const busy = !!working || (frozen && submitting);
@@ -137,13 +141,13 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 	const shownPendingHint = pendingHint?.id === question.id ? pendingHint : null;
 
 	useEffect(() => {
-		if (readOnly || closed.current) return;
+		if (readOnly || pastDue || closed.current) return;
 		const current: ExamDraft = {
 			attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints,
 			questions: dynamic ? questions : undefined,
 		};
 		setStorageError(!saveSession(draftKey, current));
-	}, [readOnly, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, dynamic, questions]);
+	}, [readOnly, pastDue, draftKey, attemptId, startedAt, submittedAt, historyId, index, answers, checked, flags, hints, dynamic, questions]);
 
 	const clearDraft = () => {
 		closed.current = true;
@@ -192,6 +196,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 
 	const submit = () => {
 		if (sending.current || readOnly) return;
+		if (Date.now() >= deadline) return setLate(true);
 		const sentAt = submittedAt ?? (expired ? startedAt + limit * 1000 : Date.now());
 		const body = {
 			exam_id: exam.exam_id,
@@ -215,18 +220,34 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 			body,
 			link: quest ? response => questResultHref(exam.exam_id, response.correct_count, questions.length, retake) : undefined,
 			onSaved: clearDraft,
-		}, () => router.push(quest ? '/learning_path' : '/history')).catch(() => { sending.current = false; });
+		}, () => router.push(quest ? '/learning_path' : '/history')).catch(failure => {
+			sending.current = false;
+			if (exam.deadline && getApiErrorMessage(failure, '') === 'Đã hết hạn nộp bài.') setLate(true);
+		});
 	};
 
 	useEffect(() => {
-		if (readOnly || submittedAt !== null) return;
+		if (readOnly || pastDue || (submittedAt !== null && !exam.deadline)) return;
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
-	}, [readOnly, submittedAt]);
+	}, [readOnly, pastDue, submittedAt, exam.deadline]);
 
 	useEffect(() => {
-		if (expired && !busy && submittedAt === null) submit();
-	}, [expired, busy, submittedAt]);
+		if (expired && !pastDue && !busy && submittedAt === null) submit();
+	}, [expired, pastDue, busy, submittedAt]);
+
+	if (exam.deadline && pastDue && !(submittedAt !== null && submitting)) return (
+		<main className={page.main}>
+			<div className={page.inner}>
+				<h1 className={s.title}><MathInline text={exam.title} /></h1>
+				<p role="alert" className={page.error}>Đã hết hạn nộp bài lúc {deadlineText(exam.deadline)}.</p>
+				<div className={page.chips}>
+					<Link className={page.chip} href="/classes">Về lớp học</Link>
+					<Link className={page.chip} href="/history">Xem lịch sử</Link>
+				</div>
+			</div>
+		</main>
+	);
 
 	const setAnswer = (value: AnswerValue) => setAnswers((prev) => ({ ...prev, [question.id]: value }));
 
@@ -484,7 +505,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 								{review ? (review.duration_seconds === null ? '--:--' : clock(review.duration_seconds)) : clock(remaining ?? elapsed)}
 							</p>
 							<p className={s.timerNote}>
-								{review ? `Đúng ${review.correct_count}/${review.total_questions} câu` : 'Cố lên, em đang làm rất ổn!'}
+								{review ? `Đúng ${review.correct_count}/${review.total_questions} câu` : exam.deadline ? `Hạn nộp ${deadlineText(exam.deadline)}` : 'Cố lên, em đang làm rất ổn!'}
 							</p>
 						</div>
 

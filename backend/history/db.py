@@ -66,7 +66,9 @@ def init_db() -> None:
                 title TEXT NOT NULL,
                 duration INTEGER NOT NULL CHECK (duration > 0),
                 count INTEGER NOT NULL CHECK (count > 0),
-                items TEXT NOT NULL
+                items TEXT NOT NULL,
+                member_ids TEXT,
+                deadline TEXT
             );
 
             CREATE INDEX IF NOT EXISTS class_assignments_class ON class_assignments(class_id);
@@ -140,12 +142,20 @@ def init_db() -> None:
             """
         )
 
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}
-        if "max_score" not in columns:
-            conn.execute("BEGIN IMMEDIATE")
-            columns = {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}
-            if "max_score" not in columns:
-                conn.execute("ALTER TABLE history_question ADD COLUMN max_score REAL")
+        conn.execute("BEGIN IMMEDIATE")
+        if "max_score" not in {row["name"] for row in conn.execute("PRAGMA table_info(history_question)")}:
+            conn.execute("ALTER TABLE history_question ADD COLUMN max_score REAL")
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(class_assignments)")}
+        if "member_ids" not in columns:
+            conn.execute("ALTER TABLE class_assignments ADD COLUMN member_ids TEXT")
+        if "deadline" not in columns:
+            conn.execute("ALTER TABLE class_assignments ADD COLUMN deadline TEXT")
+        conn.execute("""
+            CREATE VIEW IF NOT EXISTS assignment_members AS
+            SELECT a.id AS assignment_id, m.id, m.student_id, m.student_name, m.rowid AS position
+            FROM class_assignments a JOIN class_members m ON m.class_id = a.class_id
+            WHERE a.member_ids IS NULL OR m.id IN (SELECT value FROM json_each(a.member_ids))
+        """)
 
 
 @cache

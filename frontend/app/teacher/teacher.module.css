@@ -177,7 +177,10 @@
 .classMenu button { width: 100%; padding: 9px; gap: 5px; border-radius: 8px; flex-wrap: wrap; }
 .classMenu button:hover { background: var(--light); }
 .classMenu button[aria-pressed="true"] { color: #076fc3; background: #f0f7fe; }
-.classMenu span, .studentTable .rowname { overflow-wrap: anywhere; white-space: normal; }
+.classMenu span, .studentTable .rowname, .workStatus > :first-child, .studentPick, .groupNames li { overflow-wrap: anywhere; white-space: normal; }
+.studentTable .rowname:disabled { opacity: 1; cursor: default; }
+.loadError { padding-block: 12px; color: #af361c; }
+.loadError .btn { flex: none; color: var(--ink); }
 .classMenu small { white-space: nowrap; font-size: 11px; }
 .classMenu button:last-child { border-top: 1px solid var(--line); margin-top: 5px; }
 .classEmpty {

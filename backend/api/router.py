@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from sqlite3 import IntegrityError
 from threading import Lock
@@ -596,7 +596,10 @@ def post_assignment(
     class_id: str, request: AssignmentRequest, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id, _ = class_user(creds, "teacher")
-    grade = class_grade(user_id, class_id)
+    try:
+        grade = class_grade(user_id, class_id, request.member_ids)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     if grade is None:
         raise HTTPException(404, "Không tìm thấy lớp của bạn.")
     exam_id = f"assignment:{uuid4()}"
@@ -613,9 +616,9 @@ def post_assignment(
         items = request.items_of(exam_id)
         title, duration = request.title, request.duration
     tags = tag_worksheet(items, request, exam_id, grade)
-    work = save_assignment(user_id, class_id, exam_id, title, duration, items, tags)
+    work = save_assignment(user_id, class_id, exam_id, title, duration, items, tags, request.member_ids, request.deadline)
     if not work:
-        raise HTTPException(404, "Không tìm thấy lớp của bạn.")
+        raise HTTPException(422, "Hãy kiểm tra lại lớp, danh sách học sinh và hạn nộp.")
     return work
 
 
@@ -655,6 +658,8 @@ def get_document(
     if document_id.startswith("assignment:"):
         work = class_work(user_id, document_id, review=bool(history_id))
         exam = exam_of(document_id, work["title"], work["grade"], work["duration"], work["items"])
+        if work["deadline"]:
+            exam["deadline"] = work["deadline"]
         if history_id:
             reviewed = get_history(history_id, user_id=user_id)
             if not reviewed or reviewed.exam_id != document_id or not reviewed.questions:
@@ -1158,6 +1163,8 @@ def post_exam_submit(
         assignment = request.exam_id.startswith("assignment:")
         if assignment:
             work = class_work(user_id, request.exam_id)
+            if work["deadline"] and datetime.fromisoformat(work["deadline"]) <= datetime.now(timezone.utc):
+                raise HTTPException(403, "Đã hết hạn nộp bài.")
             items = {item["id"]: item for item in work["items"]}
             if (request.mode != "exam" or request.guest or len(request.answers) != len(items)
                     or {a.question_id for a in request.answers} != items.keys()):

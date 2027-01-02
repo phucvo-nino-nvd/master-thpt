@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 import base64
 import re
@@ -151,10 +152,25 @@ class AssignmentRequest(BaseModel):
     duration: int | None = Field(default=None, ge=1)
     questions: list[AssignmentQuestion] | None = Field(default=None, min_length=1)
     tags: list[list[str]] | None = None
+    member_ids: list[str] | None = None
+    deadline: str | None = None
+
+    @field_validator("deadline")
+    @classmethod
+    def validate_deadline(cls, value):
+        try:
+            deadline = datetime.fromisoformat(value or "")
+            if deadline.tzinfo is None or deadline <= datetime.now(timezone.utc):
+                raise ValueError
+            return deadline.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        except (ValueError, OverflowError):
+            raise ValueError("Chọn hạn nộp có múi giờ và sau thời điểm hiện tại.") from None
 
     @model_validator(mode="after")
     def validate_source(self):
-        if self.document_id and self.model_fields_set - {"tags"} == {"document_id"}:
+        if "member_ids" in self.model_fields_set and not self.member_ids:
+            raise ValueError("Chọn ít nhất một học sinh.")
+        if self.document_id and self.model_fields_set - {"tags", "member_ids", "deadline"} == {"document_id"}:
             return self
         if "document_id" not in self.model_fields_set and self.title and self.duration and self.questions:
             return self

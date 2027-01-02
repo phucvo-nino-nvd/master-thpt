@@ -113,8 +113,8 @@ function topicSummary(topic: ClassDashboard['topics'][number]) {
 	return topic.answered ? `${Object.keys(topic.mistakes).length}/${topic.answered} em có câu sai` : 'Chưa có câu trả lời đầy đủ';
 }
 
-function SupportDetails({ target, room, dashboard, onClose }: {
-	target: Detail; room: TeacherClass; dashboard: ClassDashboard; onClose: () => void;
+function SupportDetails({ target, room, dashboard, onAssign, onClose }: {
+	target: Detail; room: TeacherClass; dashboard: ClassDashboard; onAssign: (selection: Selection) => void; onClose: () => void;
 }) {
 	const topic = 'topicId' in target && dashboard.topics.find(t => t.id === target.topicId);
 	const member = 'memberId' in target && room.students.find(m => m.id === target.memberId);
@@ -143,6 +143,11 @@ function SupportDetails({ target, room, dashboard, onClose }: {
 				))}
 			</div>}
 			{member && !mistakes.length && <p>Chưa ghi nhận câu sai theo chuyên đề trong tuần này.</p>}
+			{topic && !!mistakes.length && (
+				<button className={`${s.btn} ${s.primary}`} onClick={() => onAssign({ topic: topic.id, ids: mistakes.map(m => m.id) })}>
+					Giao bài cho nhóm {mistakes.length} học sinh <Icon name="arrow" />
+				</button>
+			)}
 		</div>
 	</Dialog>;
 }
@@ -266,6 +271,7 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 	const results = findStudents(query).filter(student => filter === 'all' || filter === student.flag || (filter === 'submitted' && student.score !== null));
 	if (view === 'score') results.sort((a, b) => (a.score ?? 11) - (b.score ?? 11));
 	const members = room && view === 'care' ? support : room?.students;
+	const waitingForSupport = room && view === 'care' && !dashboard;
 	const list = members ? members.filter(student => fold(student.name).includes(fold(query.trim()))) : results;
 	const size = 6;
 	const pages = Math.max(1, Math.ceil(list.length / size));
@@ -280,10 +286,10 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 				{children}
 				{dashboard && <small>Tuần từ {weekDate(dashboard.weekly.at(-1)!.date)}{view === 'care' && ' · Mức thành thạo dưới 60%'}</small>}
 				<div className={s.panelhead}>
-					<div className={s.flex}><h1>Học sinh lớp {room?.name ?? className}</h1><span className={s.tag}>{members?.length ?? list.length}</span></div>
+					<div className={s.flex}><h1>Học sinh lớp {room?.name ?? className}</h1>{!waitingForSupport && <span className={s.tag}>{members?.length ?? list.length}</span>}</div>
 					{room && !!room.students.length && <button className={`${s.btn} ${s.primary}`} onClick={() => onManage('invite')}><Icon name="invite" />Mời học sinh</button>}
 				</div>
-				{room && !room.students.length ? <ClassEmpty first={false} onClick={() => onManage('invite')} /> : <>
+				{room && !room.students.length ? <ClassEmpty first={false} onClick={() => onManage('invite')} /> : !waitingForSupport && <>
 					<div className={`${s.flex} ${s.inputs}`}>
 						<label className={s.search}>
 							<Icon name="search" />
@@ -314,14 +320,15 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 								</tr>
 							) : (
 								<tr key={student.id}>
-									<td><button className={s.rowname} onClick={() => dashboard ? onOpen(student) : onManage(student)}><Face name={student.name} />{student.name}</button></td>
+									<td><button className={s.rowname} disabled={!dashboard} onClick={() => onOpen(student)}><Face name={student.name} />{student.name}</button></td>
 									<td className={s.num}>{fmt(dashboard?.students[student.id]?.score ?? null)}</td>
 									<td>{percent(dashboard?.students[student.id]?.mastery)}</td><td className={s.optional}>—</td>
 									<td className={s.narrowHide}><span className={s.tag}>Đã tham gia</span></td>
 									<td><button className={s.fwd} onClick={() => onManage(student)} aria-label={`Quản lý ${student.name}`}><Icon name="more" /></button></td>
 								</tr>
 							))}
-							{!shown.length && !children && <tr><td className={s.empty} colSpan={6}>Không tìm thấy học sinh phù hợp.</td></tr>}
+							{!shown.length && <tr><td className={s.empty} colSpan={6}>{view === 'care' && !query.trim()
+								? 'Tuần này chưa ghi nhận học sinh cần hỗ trợ.' : 'Không tìm thấy học sinh phù hợp.'}</td></tr>}
 						</tbody>
 					</table>
 				</div>
@@ -345,7 +352,7 @@ export default function TeacherPage() {
 	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: latest ? 'home' : 'classes' });
 	const { view } = page;
 	const [version, setVersion] = useState(0);
-	const { data: classes, setData: setClasses, loading, error } = useLoad(getTeacherClasses, [], [version]);
+	const { data: classes, setData: setClasses, loading, refreshing, error } = useLoad(getTeacherClasses, [], [version]);
 	const [classId, setClassId] = useState('');
 	const room = classes.find(c => c.id === classId) ?? classes[0];
 	const [action, setAction] = useState<ClassAction | null>(null);
@@ -354,7 +361,8 @@ export default function TeacherPage() {
 	const [week, setWeek] = useState('');
 	const [mastery, setMastery] = useState(false);
 	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | Detail | 'topics' | 'report' | null>(null);
-	const roomId = !MOCK_ACCOUNT && view !== 'assign' && view !== 'classes' ? room?.id : undefined;
+	const emptyRoom = room && !room.students.length;
+	const roomId = !MOCK_ACCOUNT && !emptyRoom && view !== 'classes' ? room?.id : undefined;
 	const report = useLoad(async () => roomId ? { week, data: await getClassDashboard(roomId, week || undefined) } : null,
 		null, [roomId, week, version]);
 	const dashboard = !report.loading && !report.error && report.data?.week === week && report.data.data.class_id === roomId
@@ -368,9 +376,18 @@ export default function TeacherPage() {
 		const level = dashboard.students[student.id]?.mastery;
 		return level != null && level < 60;
 	}).sort((a, b) => (dashboard.students[a.id].score ?? 11) - (dashboard.students[b.id].score ?? 11)) : [];
-	const reportStatus = roomId && !dashboard && (report.error ?
-		<div className={s.stack}><p role="alert">{report.error}</p><button className={s.btn} onClick={() => setVersion(v => v + 1)}>Thử lại</button></div> :
+	const retry = (message: string) => <div className={`${s.between} ${s.loadError}`}>
+		<p role="alert">{message}</p><button type="button" className={s.btn} onClick={() => setVersion(v => v + 1)}>Thử lại</button>
+	</div>;
+	const classStatus = loading ? <p role="status">Đang tải danh sách lớp…</p> : error
+		? retry(room ? 'Chưa cập nhật được danh sách lớp. Đang hiển thị danh sách đã tải trước đó.' : 'Không tải được danh sách lớp.')
+		: null;
+	const reportStatus = roomId && !dashboard && (report.error ? retry(`Không tải được kết quả lớp ${room.name}.`) :
 		<p role="status">Đang tải kết quả lớp…</p>);
+
+	useEffect(() => {
+		if (room && !classId) setClassId(room.id);
+	}, [room, classId]);
 
 	useEffect(() => {
 		if (action || unsaved) return;
@@ -501,7 +518,7 @@ export default function TeacherPage() {
 			<div><h4>Lời kể của {roster[ids[0]].name}</h4><blockquote>“{quote}”</blockquote></div>
 			{students(ids.map(id => roster[id]), q.topic)}
 			<small>% thể hiện mức thành thạo chuyên đề của từng em.</small>
-			<button className={`${s.btn} ${s.primary}`} onClick={() => navigate('assign', { topic: q.topic, ids })}>
+			<button className={`${s.btn} ${s.primary}`} onClick={() => navigate('assign', { topic: topics[q.topic], ids: ids.map(String) })}>
 				Giao bài cho nhóm {ids.length} học sinh <Icon name="arrow" />
 			</button>
 		</div>);
@@ -598,9 +615,7 @@ export default function TeacherPage() {
 					</aside>
 					{view !== 'assign' && !latest && !room && (
 						<main className={s.page}>
-							{loading ? <p role="status">Đang tải lớp học…</p> : error ?
-								<div className={s.stack}><p role="alert">{error}</p><button className={s.btn} onClick={() => setVersion(v => v + 1)}>Thử lại</button></div> :
-								<ClassEmpty first onClick={() => setAction('create')} />}
+							{classStatus || <ClassEmpty first onClick={() => setAction('create')} />}
 						</main>
 					)}
 					{view === 'classes' && !!classes.length && (
@@ -609,7 +624,7 @@ export default function TeacherPage() {
 								<h1>Danh sách lớp</h1>
 								<button className={`${s.btn} ${s.primary}`} onClick={() => setAction('create')}><Icon name="plus" /> Tạo lớp mới</button>
 							</div>
-							{error && <p role="alert">{error}</p>}
+							{classStatus || (refreshing && <small role="status">Đang cập nhật danh sách lớp…</small>)}
 							<section className={s.classList} aria-label="Chọn lớp để xem học sinh">
 								{classes.map(c => (
 									<button key={c.id} className={s.workItem} onClick={() => selectClass(c.id)}>
@@ -638,10 +653,11 @@ export default function TeacherPage() {
 										</select>
 										<Icon name="down" />
 									</div>
-									{room && <button className={`${s.btn} ${s.primary}`} onClick={() => setAction('invite')}><Icon name="invite" />Mời học sinh</button>}
+									{room && !emptyRoom && <button className={`${s.btn} ${s.primary}`} onClick={() => setAction('invite')}><Icon name="invite" />Mời học sinh</button>}
 								</div>
 							</div>
-							{reportStatus}
+							{classStatus || reportStatus}
+							{emptyRoom && <ClassEmpty first={false} onClick={() => setAction('invite')} />}
 							{current && <>
 								<div className={s.tabline}>
 									<div className={s.group}>
@@ -693,8 +709,13 @@ export default function TeacherPage() {
 					{view !== 'home' && view !== 'assign' && view !== 'classes' && (room || latest) &&
 						<Students key={room ? room.id + view : undefined} view={view} onFilter={view => setPage({ view })} room={room}
 							onOpen={student => 'score' in student ? profile(student) : setDialog({ memberId: student.id })}
-							dashboard={dashboard} support={support} onManage={setAction} onBack={() => navigate('classes')}>{reportStatus}</Students>}
+							dashboard={dashboard} support={support} onManage={setAction} onBack={() => navigate('classes')}>{classStatus || reportStatus}</Students>}
 					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} classes={classes}
+						classStatus={classStatus} groupStatus={reportStatus} week={summary && weekDate(summary.date)}
+						groups={dashboard ? [
+							{ id: 'care', name: 'Cần hỗ trợ', ids: support.map(m => m.id) },
+							...reviewTopics.map(t => ({ id: t.id, name: t.name, ids: Object.keys(t.mistakes) })),
+						] : []}
 						room={room} onRoomChange={setClassId} onAssigned={(id, work) => setClasses(classes.map(c =>
 							c.id === id ? { ...c, assignments: [work, ...(c.assignments ?? [])] } : c))} />
 				</div>
@@ -725,7 +746,8 @@ export default function TeacherPage() {
 			</Dialog>}
 			{dialog && typeof dialog === 'object' && ('title' in dialog
 				? <Dialog key={dialog.title} title={dialog.title} onClose={() => setDialog(null)}>{dialog.body}</Dialog>
-				: dashboard && <SupportDetails target={dialog} room={room} dashboard={dashboard} onClose={() => setDialog(null)} />)}
+				: dashboard && <SupportDetails target={dialog} room={room} dashboard={dashboard}
+					onAssign={selection => navigate('assign', selection)} onClose={() => setDialog(null)} />)}
 		</div>
 	);
 }

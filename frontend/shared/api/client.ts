@@ -26,6 +26,7 @@ export type Exam = {
 	grade: number;
 	total_questions: number;
 	duration_minutes: number;
+	deadline?: string;
 	questions: ExamQuestion[];
 	focus?: ReviewFocus;
 };
@@ -187,7 +188,7 @@ const post = <T>(url: string, body?: object) => api.post<T>(url, body).then((res
 export const getAccount = () => get<Account>('/me');
 export const updateAccount = (body: AccountUpdate) => api.patch<Account>('/me', body).then((res) => res.data);
 
-export type ClassAssignment = { id: string; title: string; duration: number; count: number };
+export type ClassAssignment = { id: string; title: string; duration: number; count: number; member_ids?: string[]; deadline?: string };
 export type AssignmentResults = {
 	total: number; submitted: number; grading: number; graded: number; missing: number;
 	average: number | null;
@@ -213,7 +214,7 @@ export const getClassDashboard = (id: string, week?: string) =>
 	get<ClassDashboard>(`/classes/${encodeURIComponent(id)}/dashboard`, { week });
 export const getAssignmentResults = (classId: string, assignmentId: string) =>
 	get<AssignmentResults>(`/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}/results`);
-export const assignWorksheet = (id: string, sheet: ({ document_id: string } | { title: string; duration: number; questions: object[] }) & { tags?: string[][] }) =>
+export const assignWorksheet = (id: string, sheet: ({ document_id: string } | { title: string; duration: number; questions: object[] }) & { tags?: string[][]; member_ids?: string[]; deadline: string }) =>
 	post<ClassAssignment>(`/classes/${encodeURIComponent(id)}/assignments`, sheet);
 export const createClass = (name: string, grade: number, teacher_name: string) =>
 	post<TeacherClass>('/classes', { name, grade, teacher_name });

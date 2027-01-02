@@ -160,7 +160,8 @@ export function ProcessingProvider({ children }: { children: ReactNode }) {
 			return response;
 		} catch (failure) {
 			if (owner === generation.current && (accepted || !onAccepted)) {
-				failed.current = submission;
+				const forbidden = submission.body.exam_id.startsWith('assignment:') && isAxiosError(failure) && failure.response?.status === 403;
+				if (!forbidden) failed.current = submission;
 				setError(getApiErrorMessage(failure, 'Chưa nhận được kết quả chấm. Bấm Nộp lại để chấm tiếp.'));
 			}
 			throw failure;

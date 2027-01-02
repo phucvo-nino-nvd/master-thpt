@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
+from uuid import uuid4
 import json
 import socket
 import sqlite3
@@ -512,6 +513,57 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, m
     assert other.status_code in (403, 404) or not any(q.get("answer") for q in other.json()["questions"])
 
 
+def test_group_worksheet_is_visible_and_counted_only_for_selected_class_members(client):
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    first, second = [
+        http.post("/api/classes", json={"name": name, "grade": 12, "teacher_name": "An"}).json()
+        for name in ("12A", "12B")
+    ]
+    for name in ("Mai", "Minh", "Nam"):
+        account.invited_class(name, first["invite_code"], name)
+    account.invited_class("Mai", second["invite_code"], "Mai")
+    rooms = {room["id"]: room for room in http.get("/api/classes").json()}
+    members = {s["name"]: s["id"] for s in rooms[first["id"]]["students"]}
+    foreign = rooms[second["id"]]["students"][0]["id"]
+    path = f"/api/classes/{first['id']}/assignments"
+
+    def assignments():
+        return next(c["assignments"] for c in http.get("/api/classes").json() if c["id"] == first["id"])
+
+    sheet = {"title": "Phiếu bổ sung", "duration": 15, "tags": [["DAO_HAM"]],
+             "questions": [{"type": "short", "text": "Đạo hàm của x?", "answer": "1"}]}
+    mai = members["Mai"]
+    for invalid in (None, [], [""], [mai, mai], [mai, foreign], [mai, "Nam"]):
+        assert http.post(path, json={**sheet, "member_ids": invalid}).status_code == 422
+
+    whole = http.post(path, json=sheet).json()
+    selected = [mai, members["Minh"]]
+    work = http.post(path, json={**sheet, "member_ids": selected}).json()
+    assert set(work["member_ids"]) == set(selected)
+    assert assignments() == [work, whole]
+    account.invited_class("Lan", first["invite_code"], "Lan")
+    url = f"/api/documents/{work['id']}"
+    for name in ("Mai", "Minh"):
+        creds.decoded = {"sub": name}
+        assert assignments() == [{k: v for k, v in work.items() if k != "member_ids"}, whole]
+        question, = http.get(url).json()["questions"]
+    body = {"exam_id": work["id"], "answers": [{"question_id": question["id"], "student_answer": "1"}]}
+    result = http.post("/api/exams/submit", json=body).json()["result"]
+    for name in ("Nam", "Lan"):
+        creds.decoded = {"sub": name}
+        assert assignments() == [whole]
+        assert http.get(url).status_code == 404
+        assert http.get(url, params={"history_id": result["history_id"]}).status_code == 404
+        assert http.post("/api/exams/submit", json=body).status_code == 404
+
+    creds.decoded = {"sub": "user-a"}
+    results = http.get(f"{path}/{work['id']}/results").json()
+    assert {s["id"] for s in results["students"]} == set(selected)
+    assert (results["total"], results["missing"], results["graded"], results["average"]) == (2, 1, 1, 10)
+    assert http.get(f"{path}/{whole['id']}/results").json()["total"] == 4
+
+
 def test_teacher_can_assign_shared_document_without_sending_questions(client, tmp_path, monkeypatch):
     import main
     from knowledge.bank import main as bank
@@ -535,6 +587,11 @@ def test_teacher_can_assign_shared_document_without_sending_questions(client, tm
     assert response.status_code == 200
     assignment = response.json()
     assert assignment["title"] == item.source_title and assignment["count"] == 1
+    member = http.get("/api/classes").json()[0]["students"][0]["id"]
+    group = http.post(path, json={
+        "document_id": document["id"], "member_ids": [member], "deadline": "2099-10-03T14:00:00.000Z",
+    }).json()
+    assert group["member_ids"] == [member] and group["count"] == 1
     tag.assert_not_called()
     copied = {"type": "short", "text": item.content, "answer": "3"}
     edited = {**copied, "text": "Tính tích phân từ 0 đến 3 của hàm 1."}
@@ -549,6 +606,43 @@ def test_teacher_can_assign_shared_document_without_sending_questions(client, tm
     assert question["content"] == item.content and not question.get("answer")
 
 
+def test_class_worksheet_deadline_blocks_late_submissions_and_keeps_graded_history(client):
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A", "grade": 12, "teacher_name": "An"}).json()
+    account.invited_class("mai", room["invite_code"], "Mai")
+    path = f"/api/classes/{room['id']}/assignments"
+    sheet = {"title": "Phiếu", "duration": 15, "tags": [["DAO_HAM"]],
+             "questions": [{"type": "short", "text": "Đạo hàm của x?", "answer": "1"}]}
+    past = "2000-10-03T14:00:00.000Z"
+    future = "2099-10-03T14:00:00.000Z"
+    for invalid in (None, "invalid", past, future[:-1]):
+        assert http.post(path, json={**sheet, "deadline": invalid}).status_code == 422
+    work = http.post(path, json={**sheet, "deadline": future}).json()
+    assert datetime.fromisoformat(work["deadline"]) == datetime.fromisoformat(future)
+    assert http.get("/api/classes").json()[0]["assignments"] == [work]
+
+    creds.decoded = {"sub": "mai"}
+    assert http.get("/api/classes").json()[0]["assignments"] == [work]
+    url = f"/api/documents/{work['id']}"
+    exam = http.get(url).json()
+    assert exam["deadline"] == work["deadline"]
+    question, = exam["questions"]
+    body = {"exam_id": work["id"], "attempt_id": str(uuid4()), "answers": [{"question_id": question["id"], "student_answer": "1"}]}
+    result = http.post("/api/exams/submit", json=body).json()["result"]
+    history = http.get("/api/history").json()
+    with db.get_connection() as conn:
+        conn.execute("UPDATE class_assignments SET deadline = ? WHERE id = ?", (past, work["id"]))
+    assert http.post("/api/exams/submit", json=body).json()["result"]["history_id"] == result["history_id"]
+    body["attempt_id"] = str(uuid4())
+    body["answers"][0]["student_answer"] = "0"
+    assert http.post("/api/exams/submit", json=body).status_code == 403
+    assert http.get("/api/history").json() == history
+    assert http.get(url, params={"history_id": result["history_id"]}).status_code == 200
+    creds.decoded = {"sub": "user-a"}
+    assert http.get(f"{path}/{work['id']}/results").json()["average"] == 10
+
+
 def test_teacher_completes_missing_tags_before_publishing(client, monkeypatch):
     import main
 
@@ -558,7 +652,9 @@ def test_teacher_completes_missing_tags_before_publishing(client, monkeypatch):
     account.save_account("user-a", AccountUpdate(role="teacher"))
     room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
     path = f"/api/classes/{room['id']}/assignments"
-    sheet = {"title": "Phiếu", "duration": 15, "questions": [
+    account.invited_class("mai", room["invite_code"], "Mai")
+    member_id = http.get("/api/classes").json()[0]["students"][0]["id"]
+    sheet = {"title": "Phiếu", "duration": 15, "member_ids": [member_id], "deadline": "2099-10-03T21:00:00+07:00", "questions": [
         {"type": "short", "text": "Đạo hàm của hàm hằng?", "answer": "0"},
         {"type": "short", "text": "Tính log cơ số 2 của 8.", "answer": "3"},
     ]}
@@ -584,6 +680,7 @@ def test_teacher_completes_missing_tags_before_publishing(client, monkeypatch):
     tag.assert_called_once()
     assert response.status_code == 200
     work = response.json()
+    assert work["member_ids"] == [member_id] and work["deadline"] == "2099-10-03T14:00:00Z"
     assert http.get("/api/classes").json()[0]["assignments"] == [work]
     first, second = (f"{work['id']}:{i}" for i in (1, 2))
     assert knowledge_of([first, second]) == {first: ["DAO_HAM"], second: ["LOGARIT", "TICH_PHAN"]}

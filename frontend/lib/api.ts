@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '@clerk/clerk-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { setClerkToken } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 
@@ -27,28 +27,40 @@ export function useMounted() {
 
 export function useLoad<T>(load: () => Promise<T>, initial: T, deps: unknown[] = []) {
 	const { isLoaded, userId } = useAuth();
-	const [state, setState] = useState({ data: initial, loading: true, error: '' });
-	const owner = useRef(userId);
+	const key = useMemo(() => Symbol(), [isLoaded, userId, ...deps]);
+	const [state, setState] = useState({ data: initial, loading: true, error: '', key });
+	const active = useRef({ userId, key, live: false });
 
 	useEffect(() => {
 		if (!isLoaded) return;
 
-		let live = true;
-
-		if (owner.current !== userId) {
-			owner.current = userId;
-			setState({ data: initial, loading: true, error: '' });
+		if (active.current.userId !== userId) {
+			setState({ data: initial, loading: true, error: '', key });
 		}
 
+		const request = { userId, key, live: true };
+		active.current = request;
 		load().then(
-			(data) => live && setState({ data, loading: false, error: '' }),
-			(error) => live && setState((prev) => ({ ...prev, loading: false, error: getApiErrorMessage(error, 'Không tải được dữ liệu.') })),
+			(data) => request.live && setState({ data, loading: false, error: '', key }),
+			(error) => request.live && setState(prev => ({ ...prev, loading: false, error: getApiErrorMessage(error, 'Không tải được dữ liệu.'), key })),
 		);
 
 		return () => {
-			live = false;
+			request.live = false;
 		};
-	}, [isLoaded, userId, ...deps]);
+	}, [key]);
 
-	return { ...state, loading: state.loading || owner.current !== userId, setData: (data: T) => setState({ data, loading: false, error: '' }) };
+	const refreshing = state.key !== key;
+	const changedUser = active.current.userId !== userId;
+	return {
+		data: changedUser ? initial : state.data,
+		loading: state.loading || changedUser || (refreshing && !!state.error),
+		refreshing,
+		error: refreshing ? '' : state.error,
+		setData: (data: T) => {
+			if (active.current.userId !== userId) return;
+			active.current.live = false;
+			setState({ data, loading: false, error: '', key: active.current.key });
+		},
+	};
 }

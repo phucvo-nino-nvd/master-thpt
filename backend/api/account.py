@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from secrets import choice
-from sqlite3 import Connection
+from sqlite3 import Connection, Row
 from statistics import fmean
 from typing import Literal
 from uuid import uuid4
@@ -188,7 +188,7 @@ def classes_of(user_id: str, profile: AccountUpdate) -> list[dict]:
                 JOIN class_members m ON m.class_id = c.id
                 WHERE m.student_id = ? ORDER BY m.rowid DESC
             """, (user_id,))
-            return with_assignments(conn, {row["id"]: dict(row) for row in rows})
+            return with_assignments(conn, {row["id"]: dict(row) for row in rows}, user_id)
 
         rows = conn.execute(
             "SELECT id, name, grade, teacher_name, invite_code FROM classes WHERE teacher_id = ? ORDER BY rowid DESC",
@@ -210,23 +210,48 @@ def classes_of(user_id: str, profile: AccountUpdate) -> list[dict]:
         return with_assignments(conn, classes)
 
 
-def with_assignments(conn: Connection, classes: dict[str, dict]) -> list[dict]:
+def assignment_summary(row: Row, *, teacher: bool) -> dict:
+    summary = {key: row[key] for key in ("id", "title", "duration", "count")}
+    if row["deadline"] is not None:
+        summary["deadline"] = row["deadline"]
+    if teacher and row["member_ids"] is not None:
+        summary["member_ids"] = json.loads(row["member_ids"])
+    return summary
+
+
+def with_assignments(conn: Connection, classes: dict[str, dict], student_id: str | None = None) -> list[dict]:
     rows = conn.execute(
         """
-        SELECT class_id, id, title, duration, count FROM class_assignments
-        WHERE class_id IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC
+        SELECT class_id, id, title, duration, count, member_ids, deadline FROM class_assignments a
+        WHERE class_id IN (SELECT value FROM json_each(:classes))
+          AND (:student IS NULL OR EXISTS (
+              SELECT 1 FROM assignment_members WHERE assignment_id = a.id AND student_id = :student
+          ))
+        ORDER BY rowid DESC
         """,
-        (json.dumps(list(classes)),),
+        {"classes": json.dumps(list(classes)), "student": student_id},
     )
     for row in rows:
-        summary = dict(row)
-        classes[summary.pop("class_id")].setdefault("assignments", []).append(summary)
+        summary = assignment_summary(row, teacher=student_id is None)
+        classes[row["class_id"]].setdefault("assignments", []).append(summary)
     return list(classes.values())
 
 
-def class_grade(user_id: str, class_id: str) -> int | None:
+def valid_members(conn: Connection, class_id: str, member_ids: list[str] | None) -> bool:
+    if member_ids is None:
+        return True
+    count = conn.execute(
+        "SELECT COUNT(*) FROM class_members WHERE class_id = ? AND id IN (SELECT value FROM json_each(?))",
+        (class_id, json.dumps(member_ids)),
+    ).fetchone()[0]
+    return count == len(member_ids) > 0
+
+
+def class_grade(user_id: str, class_id: str, member_ids: list[str] | None = None) -> int | None:
     with get_connection() as conn:
         row = conn.execute("SELECT grade FROM classes WHERE id = ? AND teacher_id = ?", (class_id, user_id)).fetchone()
+        if row and not valid_members(conn, class_id, member_ids):
+            raise ValueError("Danh sách học sinh bị trùng hoặc có em không thuộc lớp.")
     return row["grade"] if row else None
 
 
@@ -237,7 +262,7 @@ def class_scores(conn: Connection, class_id: str, *, assignment_id: str | None =
                SUM(q.score) AS earned, SUM(q.max_score) AS maximum
         FROM class_assignments a
         JOIN history h ON h.exam_id = a.id AND h.mode = 'exam'
-        JOIN class_members m ON m.class_id = a.class_id AND m.student_id = h.user_id
+        JOIN assignment_members m ON m.assignment_id = a.id AND m.student_id = h.user_id
         JOIN history_question q ON q.history_id = h.id
         WHERE a.class_id = :class_id AND (:assignment IS NULL OR a.id = :assignment)
           AND (:first IS NULL OR (h.created_at >= datetime(:first, '-7 hours')
@@ -271,10 +296,10 @@ def assignment_results(user_id: str, class_id: str, assignment_id: str, grading:
         members = conn.execute(
             """
             SELECT m.id, m.student_id, COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), m.student_name) AS name
-            FROM class_members m JOIN account_profile p ON p.user_id = m.student_id
-            WHERE m.class_id = ? ORDER BY m.rowid DESC
+            FROM assignment_members m JOIN account_profile p ON p.user_id = m.student_id
+            WHERE m.assignment_id = ? ORDER BY m.position DESC
             """,
-            (class_id,),
+            (assignment_id,),
         )
         students = []
         for member in members:
@@ -402,30 +427,41 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None) -> dict | 
 
 def save_assignment(
     user_id: str, class_id: str, assignment_id: str, title: str, duration: int, items: list[dict],
-    tags: dict[str, list[str]],
+    tags: dict[str, list[str]], member_ids: list[str] | None = None, deadline: str | None = None,
 ) -> dict | None:
+    params = {
+        "assignment": assignment_id, "class_id": class_id, "teacher": user_id,
+        "title": title, "duration": duration, "count": len(items), "items": json.dumps(items, ensure_ascii=False),
+        "members": json.dumps(member_ids) if member_ids is not None else None, "deadline": deadline,
+    }
     with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if not valid_members(conn, class_id, member_ids):
+            return None
         inserted = conn.execute(
             """
-            INSERT INTO class_assignments (id, class_id, title, duration, count, items)
-            SELECT ?, id, ?, ?, ?, ? FROM classes WHERE id = ? AND teacher_id = ?
+            INSERT INTO class_assignments (id, class_id, title, duration, count, items, member_ids, deadline)
+            SELECT :assignment, id, :title, :duration, :count, :items, :members, :deadline FROM classes
+            WHERE id = :class_id AND teacher_id = :teacher
+              AND (:deadline IS NULL OR julianday(:deadline) > julianday('now'))
+            RETURNING id, title, duration, count, member_ids, deadline
             """,
-            (assignment_id, title, duration, len(items), json.dumps(items, ensure_ascii=False), class_id, user_id),
-        )
-        if not inserted.rowcount:
+            params,
+        ).fetchone()
+        if not inserted:
             return None
         save_tags(tags)
-        return {"id": assignment_id, "title": title, "duration": duration, "count": len(items)}
+        return assignment_summary(inserted, teacher=True)
 
 
 def assignment_of(user_id: str, assignment_id: str, *, review: bool = False) -> dict | None:
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT a.id, a.class_id, a.title, a.duration, c.grade, a.items
+            SELECT a.id, a.class_id, a.title, a.duration, c.grade, a.items, a.deadline
             FROM class_assignments a JOIN classes c ON c.id = a.class_id
             WHERE a.id = ? AND (
-                EXISTS (SELECT 1 FROM class_members WHERE class_id = a.class_id AND student_id = ?)
+                EXISTS (SELECT 1 FROM assignment_members WHERE assignment_id = a.id AND student_id = ?)
                 OR (? AND EXISTS (
                     SELECT 1 FROM history h
                     WHERE h.exam_id = a.id AND h.user_id = ? AND h.mode = 'exam'
