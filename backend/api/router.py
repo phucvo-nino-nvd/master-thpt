@@ -487,12 +487,29 @@ def class_user(creds: HTTPAuthorizationCredentials, role: str | None = None) -> 
 @app.get("/api/push/sw.js", include_in_schema=False)
 def notification_worker() -> Response:
     return Response("""
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('push', event => {
     event.waitUntil(self.registration.showNotification('MASTER THPT', {
         body: 'Có bài tập chưa nộp sắp hết hạn. Mở Lớp học để xem.',
         icon: '/favicon.svg', tag: 'assignment-due', renotify: true
     }));
+    event.waitUntil(recordReminder(Date.now()));
 });
+async function recordReminder(time) {
+    try {
+        const subscription = await self.registration.pushManager.getSubscription();
+        const device = subscription?.toJSON().keys?.p256dh;
+        if (!device) return;
+        const cache = await caches.open('deadline-reminders');
+        const path = '/api/push/sw.js?device=' + device;
+        const previous = await cache.match(path);
+        const times = previous ? await previous.json() : [];
+        await cache.put(path, Response.json([time, ...times].slice(0, 20)));
+    } finally {
+        const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const tab of tabs) tab.postMessage('assignment-due');
+    }
+}
 self.addEventListener('notificationclick', event => {
     event.notification.close();
     event.waitUntil(self.clients.openWindow('/classes'));

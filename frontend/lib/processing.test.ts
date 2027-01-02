@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isAnswered, isCorrect } from '../features/exams/lib/helpers.ts';
-import { dueAssignments, pendingSources, processingPhase, sourceHref } from './processing.ts';
+import { dueAssignments, pastReminders, pendingSources, processingPhase, sourceHref } from './processing.ts';
 
 test('the bell lists only unsubmitted assignments in the last hour, soonest first', () => {
 	const now = Date.parse('2027-01-02T09:00:00Z');
@@ -12,7 +12,10 @@ test('the bell lists only unsubmitted assignments in the last hour, soonest firs
 		work('boundary', 60), work('too early', 61), work('past', -1), work('grading', 12),
 		{ ...work('done', 2), submitted: true }, work('due now', 0), work('soon', 5),
 	] }];
-	assert.deepEqual(dueAssignments(rooms, now, 'grading').map(w => w.id), ['soon', 'boundary']);
+	const due = dueAssignments(rooms, now, 'grading');
+	assert.deepEqual(due.map(w => w.id), ['soon', 'boundary']);
+	assert.deepEqual(pastReminders([now, now - 3600000], due), [now - 3600000]);
+	assert.deepEqual(pastReminders([now], []), [now]);
 	assert.deepEqual(dueAssignments(rooms, now + 61 * 60000), []);
 });
 

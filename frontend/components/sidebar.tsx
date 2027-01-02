@@ -6,9 +6,10 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLoad } from '@/lib/api';
 import { deadlineText, examHref } from '@/lib/format';
-import { dueAssignments } from '@/lib/processing';
+import { readPending, writePending } from '@/lib/pending';
+import { dueAssignments, pastReminders } from '@/lib/processing';
 import { getClasses, MOCK_ACCOUNT } from '@/shared/api/client';
-import { avatarBg, initialsOf, useAccount, useStudentSignOut } from './account-provider';
+import { avatarBg, deviceReminders, initialsOf, useAccount, useStudentSignOut } from './account-provider';
 import { useProcessing } from './processing-provider';
 import { BellIcon, BookIcon, ChecklistIcon, ChevronUpIcon, GearIcon, HistoryIcon, LogoutIcon, RouteIcon, SunIcon, UserIcon, UsersIcon } from './icons';
 import s from './sidebar.module.css';
@@ -22,26 +23,41 @@ const NAV = [
 	{ href: '/history', label: 'Lịch sử', icon: <HistoryIcon /> },
 ];
 
-function DeadlineReminder() {
+function DeadlineReminder({ userId }: { userId: string }) {
 	const { account } = useAccount();
 	const { snapshot, result } = useProcessing();
 	const grading = snapshot?.grading.exam_id;
 	const [revision, setRevision] = useState(0);
 	const { data: classes, error, loading } = useLoad(getClasses, [], [revision, grading, result?.history_id]);
+	const { data: times, loading: checking } = useLoad(() => deviceReminders(userId), [], [revision]);
+	const seenKey = 'reminders-seen:' + userId;
+	const [seen, setSeen] = useState(() => readPending<number>(seenKey) ?? 0);
 
 	useEffect(() => {
 		const refresh = () => { if (!document.hidden) setRevision(v => v + 1); };
+		const onPush = (event: MessageEvent) => { if (event.data === 'assignment-due') refresh(); };
 		const timer = window.setInterval(refresh, 60000);
+		navigator.serviceWorker?.addEventListener('message', onPush);
 		document.addEventListener('visibilitychange', refresh);
 		return () => {
 			window.clearInterval(timer);
+			navigator.serviceWorker?.removeEventListener('message', onPush);
 			document.removeEventListener('visibilitychange', refresh);
 		};
 	}, []);
 
 	const due = dueAssignments(classes, Date.now(), grading).filter(work => work.id !== result?.exam_id);
+	const past = pastReminders(times, due);
+	const count = due.length + past.filter(time => time > seen).length;
 	return (
-		<details className={s.bell} onToggle={e => { if (e.currentTarget.open) setRevision(v => v + 1); }}
+		<details className={s.bell}
+			onToggle={e => {
+				if (e.currentTarget.open) setRevision(v => v + 1);
+				if (times[0] > seen) {
+					setSeen(times[0]);
+					try { writePending(seenKey, times[0]); } catch {}
+				}
+			}}
 			onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
 			onKeyDown={e => {
 				if (e.key === 'Escape') {
@@ -51,17 +67,21 @@ function DeadlineReminder() {
 			}}>
 			<summary aria-label="Thông báo">
 				<BellIcon />
-				{account.settings.remind && due.length > 0 && <span>{due.length}</span>}
+				{account.settings.remind && count > 0 && <span>{count}</span>}
 			</summary>
 			<div className={s.reminder}>
 				<strong>Thông báo</strong>
-				{loading ? <p>Đang tải…</p> : error ? <p role="alert">Chưa tải được hạn nộp.</p> :
-					!due.length ? <p>Chưa có thông báo.</p> :
+				{loading || checking ? <p>Đang tải…</p> : error ? <p role="alert">Chưa tải được hạn nộp.</p> :
+					!due.length && !past.length ? <p>Chưa có thông báo.</p> :
 					due.map(work => <Link key={work.id} href={examHref(work.id)}>
 						<small>Lớp {work.room} · Còn {Math.ceil(work.left / 60000)} phút</small>
 						<span>{work.title}</span>
 						<small>Hạn {deadlineText(work.deadline, account.settings.timezone)} →</small>
 					</Link>)}
+				{past.map(time => <Link key={time} href="/classes">
+					<span>Nhắc hạn nộp bài</span>
+					<small>{deadlineText(new Date(time).toISOString(), account.settings.timezone)}</small>
+				</Link>)}
 			</div>
 		</details>
 	);
@@ -79,7 +99,7 @@ export function Sidebar() {
 		<nav className={s.nav}>
 			<div className={s.brand}>
 				<span className={s.mark}>M</span>MASTER THPT
-				{(isSignedIn || MOCK_ACCOUNT) && <DeadlineReminder key={userId} />}
+				{(isSignedIn || MOCK_ACCOUNT) && <DeadlineReminder key={userId} userId={userId ?? ''} />}
 			</div>
 
 			{NAV.map((item) => {

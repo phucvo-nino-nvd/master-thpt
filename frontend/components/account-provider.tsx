@@ -71,6 +71,14 @@ export async function deviceSubscription() {
 	return registration?.pushManager.getSubscription() ?? null;
 }
 
+export async function deviceReminders(userId: string): Promise<number[]> {
+	if (!userId || readPending(PUSH_OWNER) !== userId || !('caches' in window)) return [];
+	const device = (await deviceSubscription())?.toJSON().keys?.p256dh;
+	if (!device) return [];
+	const response = await caches.match('/api/push/sw.js?device=' + device, { cacheName: 'deadline-reminders' });
+	return response ? response.json() : [];
+}
+
 export async function disablePush() {
 	const subscription = await deviceSubscription();
 	if (subscription) {
@@ -78,6 +86,7 @@ export async function disablePush() {
 		await unsubscribeDevice(subscription.endpoint).catch(() => {});
 	}
 	localStorage.removeItem(PUSH_OWNER);
+	if ('caches' in window) await caches.delete('deadline-reminders').catch(() => {});
 }
 
 export async function enablePush(userId: string) {
