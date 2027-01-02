@@ -513,7 +513,9 @@ def class_mastery(conn: Connection, class_id: str, start: datetime, end: datetim
     return snapshots
 
 
-def class_dashboard(user_id: str, class_id: str, monday: date | None, zone: ZoneInfo = VIETNAM) -> dict | None:
+def class_dashboard(
+    user_id: str, class_id: str, monday: date | None, zone: ZoneInfo = VIETNAM, *, grading: dict[str, str] | None = None,
+) -> dict | None:
     if monday is None:
         today = datetime.now(zone).date()
         monday = today - timedelta(days=today.weekday())
@@ -538,6 +540,24 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None, zone: Zone
             if week == weeks[-1]:
                 attempts[pair] = row["history_id"]
         evidence, errors = topic_evidence(conn, attempts)
+
+        missing = defaultdict(list)
+        for row in conn.execute(
+            """
+            SELECT m.id, m.student_id, a.id AS assignment_id
+            FROM class_assignments a JOIN assignment_members m ON m.assignment_id = a.id
+            WHERE a.class_id = :class_id AND (m.student_id, a.id) NOT IN (
+                SELECT h.user_id, h.exam_id
+                FROM history h JOIN class_assignments w ON w.id = h.exam_id
+                JOIN history_question q ON q.history_id = h.id
+                WHERE w.class_id = :class_id AND h.mode = 'exam'
+                GROUP BY h.id HAVING COUNT(*) = w.count
+            )
+            ORDER BY a.rowid DESC
+            """, {"class_id": class_id},
+        ):
+            if not grading or grading.get(row["student_id"]) != row["assignment_id"]:
+                missing[row["id"]].append(row["assignment_id"])
 
         for (week, member, topic), mastery in class_mastery(conn, class_id, start, end).items():
             levels[week][member].append(mastery)
@@ -572,6 +592,7 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None, zone: Zone
     summaries.sort(key=lambda t: (-len(t["mistakes"]), t["mastery"] is None, t["mastery"]))
     return {
         "class_id": class_id, "weekly": weekly, "topics": summaries, "error_groups": errors,
+        "missing_assignments": missing,
         "students": {
             member: {
                 "score": round(fmean(marks_by_student[member]), 2) if member in marks_by_student else None,

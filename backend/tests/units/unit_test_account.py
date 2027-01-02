@@ -230,6 +230,7 @@ def test_class_dashboard_uses_latest_grades_and_class_mastery_per_vietnam_week(c
         account.save_assignment("user-a", room["id"], sheet, "Phiếu", 15, [{"id": sheet + ":1"}], {})
     members = {room["id"]: room["students"][0]["id"] for room in http.get("/api/classes").json()}
     member = members[first["id"]]
+    assert http.get(path).json()["missing_assignments"] == {member: ["assignment:a"]}
     with db.get_connection() as conn:
         for run, sheet, mode, when, score in [
             ("past", "assignment:a", "exam", "2026-09-27 16:59:59", 0),
@@ -495,6 +496,8 @@ def test_assignment_results_count_each_student_once_through_regrading(client, mo
     submit("nam", 1)
     monkeypatch.setitem(main.grading, "nam", "assignment:b")
     monkeypatch.setitem(main.grading, "minh", exam_id)
+    dashboard = f"/api/classes/{room['id']}/dashboard"
+    assert http.get(dashboard).json()["missing_assignments"] == {members["Nam"]["id"]: [exam_id]}
     pending = results()
     assert pending == {
         "total": 3, "submitted": 2, "grading": 1, "graded": 1, "missing": 1, "average": 8,
@@ -517,6 +520,7 @@ def test_assignment_results_count_each_student_once_through_regrading(client, mo
     retry = results()
     assert (retry["submitted"], retry["graded"], retry["average"]) == (2, 2, 4)
     assert {**members["Minh"], "status": "graded", "score": 0} in retry["students"]
+    assert http.get(dashboard).json()["missing_assignments"] == {members["Nam"]["id"]: [exam_id]}
 
 
 def test_classes_follow_profile_deletion_without_touching_other_users(client):
@@ -678,7 +682,13 @@ def test_group_worksheet_is_visible_and_counted_only_for_selected_class_members(
     results = http.get(f"{path}/{work['id']}/results").json()
     assert {s["id"] for s in results["students"]} == set(selected)
     assert (results["total"], results["missing"], results["graded"], results["average"]) == (2, 1, 1, 10)
-    assert http.get(f"{path}/{whole['id']}/results").json()["total"] == 4
+    roster = http.get(f"{path}/{whole['id']}/results").json()
+    assert roster["total"] == 4
+    dashboard = http.get(f"/api/classes/{first['id']}/dashboard?week=2020-W01").json()
+    assert dashboard["missing_assignments"] == {
+        s["id"]: [work["id"], whole["id"]] if s["id"] == mai else [whole["id"]]
+        for s in roster["students"]
+    }
 
 
 def test_teacher_can_assign_shared_document_without_sending_questions(client, tmp_path, monkeypatch):
@@ -763,7 +773,11 @@ def test_class_worksheet_deadline_blocks_late_submissions_and_keeps_graded_histo
     assert http.get(url, params={"history_id": result["history_id"]}).status_code == 200
     creds.decoded = {"sub": "user-a"}
     assert http.get(url).json()["questions"][0]["answer"] == "1"
-    assert http.get(f"{path}/{work['id']}/results").json()["average"] == 10
+    account.invited_class("nam", room["invite_code"], "Nam")
+    results = http.get(f"{path}/{work['id']}/results").json()
+    assert results["average"] == 10
+    nam = next(s["id"] for s in results["students"] if s["name"] == "Nam")
+    assert http.get(f"/api/classes/{room['id']}/dashboard").json()["missing_assignments"] == {nam: [work["id"]]}
 
 
 def test_push_public_key_and_subscription_belong_to_authenticated_students(client):

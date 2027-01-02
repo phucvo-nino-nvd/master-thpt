@@ -548,7 +548,7 @@ def get_class_dashboard(
             raise ValueError
     except ValueError:
         raise HTTPException(422, "Tuần không hợp lệ.") from None
-    dashboard = class_dashboard(user_id, class_id, monday, ZoneInfo(profile.settings.timezone))
+    dashboard = class_dashboard(user_id, class_id, monday, ZoneInfo(profile.settings.timezone), grading=main.grading.copy())
     if dashboard is None:
         raise HTTPException(404, "Không tìm thấy lớp.")
     return dashboard

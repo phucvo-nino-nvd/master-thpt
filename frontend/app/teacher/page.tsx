@@ -6,7 +6,7 @@ import { Fragment, useEffect, useId, useState, type CSSProperties, type FormEven
 import { TimezoneSelect, useAccount } from '@/components/account-provider';
 import { ChevronUpIcon, LogoutIcon } from '@/components/icons';
 import { useLoad } from '@/lib/api';
-import { VIETNAM_TIMEZONE } from '@/lib/format';
+import { deadlineText, VIETNAM_TIMEZONE } from '@/lib/format';
 import { createClass, getClassDashboard, getTeacherClasses, MOCK_ACCOUNT, removeMember, renewInvite, type ClassDashboard, type ClassMember, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { Assignments, type Selection } from './assignments';
@@ -297,18 +297,21 @@ function ClassEmpty({ first, onClick }: { first: boolean; onClick: () => void })
 	</section>;
 }
 
-function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, onBack, children }: {
+function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, onBack, timeZone, children }: {
 	view: Exclude<View, 'home' | 'classes' | 'assign'>; onOpen: (student: Student | ClassMember) => void; onFilter: (filter: keyof typeof filters) => void;
 	room?: TeacherClass; dashboard?: ClassDashboard; onManage: (action: ClassAction) => void;
-	support: ClassMember[]; onBack: () => void; children: ReactNode;
+	support: ClassMember[]; onBack: () => void; timeZone: string; children: ReactNode;
 }) {
 	const filter = view === 'score' ? 'all' : view;
 	const [query, setQuery] = useState('');
 	const [index, setPage] = useState(0);
 	const results = findStudents(query).filter(student => filter === 'all' || filter === student.flag || (filter === 'submitted' && student.score !== null));
 	if (view === 'score') results.sort((a, b) => (a.score ?? 11) - (b.score ?? 11));
-	const members = room && view === 'care' ? support : room?.students;
-	const waitingForSupport = room && view === 'care' && !dashboard;
+	const missing = room && view === 'absent' ? dashboard?.missing_assignments ?? {} : null;
+	const members = missing ? room?.students.filter(m => missing[m.id]?.length)
+		: room && view === 'care' ? support : room?.students;
+	const tracking = room && (view === 'care' || view === 'absent');
+	const waiting = tracking && !dashboard;
 	const list = members ? members.filter(student => fold(student.name).includes(fold(query.trim()))) : results;
 	const size = 6;
 	const pages = Math.max(1, Math.ceil(list.length / size));
@@ -321,12 +324,15 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 			<section className={s.tableCard}>
 				{room && <button className={`${s.link} ${s.classBack}`} onClick={onBack}><Icon name="left" /> Danh sách lớp</button>}
 				{children}
-				{dashboard && <small>Tuần từ {weekDate(dashboard.weekly.at(-1)!.date)}{view === 'care' && ' · Mức thành thạo dưới 60%'}</small>}
+				{dashboard && !missing && <small>Tuần từ {weekDate(dashboard.weekly.at(-1)!.date)}{view === 'care' && ' · Mức thành thạo dưới 60%'}</small>}
 				<div className={s.panelhead}>
-					<div className={s.flex}><h1>Học sinh lớp {room?.name ?? className}</h1>{!waitingForSupport && <span className={s.tag}>{members?.length ?? list.length}</span>}</div>
+					<div className={s.flex}>
+						<h1>{tracking ? `${filters[view]} · Lớp` : 'Học sinh lớp'} {room?.name ?? className}</h1>
+						{!waiting && <span className={s.tag}>{members?.length ?? list.length}</span>}
+					</div>
 					{room && !!room.students.length && <button className={`${s.btn} ${s.primary}`} onClick={() => onManage('invite')}><Icon name="invite" />Mời học sinh</button>}
 				</div>
-				{room && !room.students.length ? <ClassEmpty first={false} onClick={() => onManage('invite')} /> : !waitingForSupport && <>
+				{room && !room.students.length ? <ClassEmpty first={false} onClick={() => onManage('invite')} /> : !waiting && <>
 					<div className={`${s.flex} ${s.inputs}`}>
 						<label className={s.search}>
 							<Icon name="search" />
@@ -339,7 +345,24 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 							<Icon name="down" />
 						</div>}
 					</div>
-				<div className={`${s.scroll} ${s.studentTable}`}>
+				{missing && room ? <div className={s.classList}>
+					{shown.map(student => (
+						<details key={student.id}>
+							<summary className={s.listRow}>
+								<span className={s.rowname}><Face name={student.name} />{student.name}</span>
+								<span className={s.tag}>{missing[student.id].length} phiếu</span><Icon name="down" />
+							</summary>
+							{room.assignments?.filter(work => missing[student.id].includes(work.id)).map(work => (
+								<div className={s.listRow} key={work.id}>
+									<strong>{work.title}</strong>
+									<small>{work.deadline ? `${Date.parse(work.deadline) <= Date.now() ? 'Quá hạn' : 'Hạn nộp'} ${deadlineText(work.deadline, timeZone)}` : 'Không có hạn nộp'}</small>
+								</div>
+							))}
+						</details>
+					))}
+					{!shown.length && <p className={s.empty}>{query.trim() ? 'Không tìm thấy học sinh phù hợp.'
+						: room.assignments?.length ? 'Không có học sinh nào còn thiếu bài.' : 'Lớp chưa được giao bài.'}</p>}
+				</div> : <div className={`${s.scroll} ${s.studentTable}`}>
 					<table aria-label="Kết quả từng học sinh">
 						<thead><tr>
 							<th>Họ và tên</th><th>Điểm<span className={s.miniLabel}>{room ? ' TB tuần' : ' gần nhất'}</span></th><th>Thành thạo</th>
@@ -368,7 +391,7 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 								? 'Tuần này chưa ghi nhận học sinh cần hỗ trợ.' : 'Không tìm thấy học sinh phù hợp.'}</td></tr>}
 						</tbody>
 					</table>
-				</div>
+				</div>}
 				<div className={`${s.pag} ${s.between}`}>
 					<span>{shown.length ? start + 1 : 0}–{start + shown.length} trong {list.length} học sinh</span>
 					<div className={s.flex}>
@@ -387,8 +410,10 @@ export default function TeacherPage() {
 	const { signOut } = useClerk();
 	const { name: teacher, account } = useAccount();
 	const timeZone = account.settings.timezone ?? VIETNAM_TIMEZONE;
-	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: latest ? 'home' : 'classes' });
+	const [page, setPage] = useState<{ view: View; selection?: Selection; chooseClass?: boolean }>({ view: latest ? 'home' : 'classes' });
 	const { view } = page;
+	const tracking = view === 'care' || view === 'absent';
+	const showClasses = view === 'classes' || page.chooseClass;
 	const [version, setVersion] = useState(0);
 	const { data: classes, setData: setClasses, loading, refreshing, error } = useLoad(getTeacherClasses, [], [version]);
 	const [classId, setClassId] = useState('');
@@ -437,7 +462,8 @@ export default function TeacherPage() {
 
 	function selectClass(id: string) {
 		setClassId(id);
-		setPage({ view: view === 'home' && !action ? 'home' : 'all' });
+		setPage({ view: (view === 'home' || tracking) && !action ? view : 'all' });
+		if (tracking) setVersion(v => v + 1);
 		setDialog(null);
 	}
 
@@ -563,7 +589,7 @@ export default function TeacherPage() {
 		</div>);
 	}
 
-	function navigate(action: Action, selection?: Selection) {
+	function navigate(action: Action, selection?: Selection, chooseClass = false) {
 		if (dashboard && (action === 'topics' || action === 'errors' || action === 'report')) return setDialog(action);
 		if (action === 'topics') return open('Mức thành thạo theo chuyên đề', topicBars(avgs, weakOrder));
 		if (action === 'errors') {
@@ -598,9 +624,9 @@ export default function TeacherPage() {
 			</div>);
 		}
 		if (unsaved && !window.confirm('Rời trình soạn đề và bỏ thay đổi chưa lưu?')) return;
-		if (action === 'classes' || action === 'all' || action === 'home' || action === 'assign') setVersion(v => v + 1);
+		if (chooseClass || action === 'classes' || action === 'all' || action === 'home' || action === 'assign') setVersion(v => v + 1);
 		setDialog(null);
-		setPage({ view: action === 'classes' && latest && !room ? 'all' : action, selection });
+		setPage({ view: action === 'classes' && latest && !room ? 'all' : action, selection, chooseClass });
 		window.scrollTo(0, 0);
 	}
 
@@ -611,8 +637,8 @@ export default function TeacherPage() {
 				{items.map(([icon, label, action]) => {
 					const active = view === action || (action === 'classes' && ['all', 'score', 'submitted', 'good'].includes(view));
 					return <button key={action} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
-						disabled={!latest && (action === 'absent' || ((action === 'topics' || action === 'errors') && !dashboard) || (action === 'care' && !support.length))}
-						className={`${s.navbtn} ${active ? s.active : ''}`} onClick={() => navigate(action)}>
+						disabled={!latest && (action === 'topics' || action === 'errors') && !dashboard}
+						className={`${s.navbtn} ${active ? s.active : ''}`} onClick={() => navigate(action, undefined, items === watch && !latest)}>
 						<Icon name={icon} /><span>{label}</span>
 					</button>;
 				})}
@@ -662,10 +688,10 @@ export default function TeacherPage() {
 							{classStatus || <ClassEmpty first onClick={() => setAction('create')} />}
 						</main>
 					)}
-					{view === 'classes' && !!classes.length && (
+					{showClasses && !!classes.length && (
 						<main className={s.page}>
 							<div className={s.heading}>
-								<h1>Danh sách lớp</h1>
+								<h1>{tracking ? filters[view] : 'Danh sách lớp'}</h1>
 								<button className={`${s.btn} ${s.primary}`} onClick={() => setAction('create')}><Icon name="plus" /> Tạo lớp mới</button>
 							</div>
 							{classStatus || (refreshing && <small role="status">Đang cập nhật danh sách lớp…</small>)}
@@ -674,7 +700,7 @@ export default function TeacherPage() {
 									<button key={c.id} className={s.workItem} onClick={() => selectClass(c.id)}>
 										<strong className={s.flex}><Icon name="school" />Lớp {c.name}</strong>
 										<span>Khối {c.grade}</span>
-										<span>{c.students.length} học sinh</span>
+										<span>{tracking && 'Sĩ số '}{c.students.length} học sinh</span>
 										<Icon name="right" />
 									</button>
 								))}
@@ -750,10 +776,11 @@ export default function TeacherPage() {
 							{room && <button className={s.link} onClick={() => navigate('all')}>Danh sách học sinh <Icon name="arrow" /></button>}
 						</main>
 					)}
-					{view !== 'home' && view !== 'assign' && view !== 'classes' && (room || latest) &&
+					{!showClasses && view !== 'home' && view !== 'assign' && (room || latest) &&
 						<Students key={room ? room.id + view : undefined} view={view} onFilter={view => setPage({ view })} room={room}
 							onOpen={student => 'score' in student ? profile(student) : setDialog({ memberId: student.id })}
-							dashboard={dashboard} support={support} onManage={setAction} onBack={() => navigate('classes')}>{classStatus || reportStatus}</Students>}
+							dashboard={dashboard} support={support} onManage={setAction} timeZone={timeZone}
+							onBack={() => navigate(tracking ? view : 'classes', undefined, tracking)}>{classStatus || reportStatus}</Students>}
 					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} classes={classes} timeZone={timeZone}
 						classStatus={classStatus} groupStatus={reportStatus} week={summary && weekDate(summary.date)} errorGroups={dashboard?.error_groups ?? []}
 						groups={dashboard ? [

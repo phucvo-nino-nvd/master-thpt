@@ -205,6 +205,7 @@ type ClassResult = { score: number | null; mastery: number | null };
 export type ClassDashboard = {
 	class_id: string;
 	weekly: (ClassResult & { week: string; date: string; graded: number })[];
+	missing_assignments: Record<string, string[]>;
 	topics: {
 		id: string; name: string; mastery: number | null; count: number; answered: number;
 		mistakes: Record<string, { wrong: number; total: number; assignments: string[] }>;
