@@ -51,12 +51,25 @@ jobs:
                 backend/ "$HOST:master-thpt/backend/"
               cmd='up -d --build --timeout 310'
               ;;
-            stop) cmd='stop' ;;
+            stop) cmd='stop --timeout 310' ;;
             *) exit 1 ;;
           esac
 
-          ssh "${ssh_opts[@]}" "$HOST" \
-            "cd ~/master-thpt/backend && sudo DOMAIN=$DOMAIN docker compose $cmd && sudo DOMAIN=$DOMAIN docker compose ps"
+          ssh "${ssh_opts[@]}" "$HOST" "DOMAIN=$DOMAIN bash -se -- $cmd" <<'REMOTE'
+          cd ~/master-thpt/backend
+          sudo DOMAIN="$DOMAIN" docker compose "$@"
+          if [[ "$1" == stop ]]; then
+            sudo docker compose rm -f backend
+            images=$(sudo docker image ls -aq --no-trunc --filter label=com.docker.compose.project=master-thpt)
+            for image in $images; do
+              service=$(sudo docker image inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$image")
+              if [[ "$service" == backend ]]; then
+                sudo docker image rm --no-prune "$image"
+              fi
+            done
+          fi
+          sudo DOMAIN="$DOMAIN" docker compose ps
+          REMOTE
 
       - name: health check
         if: inputs.action == 'start'
