@@ -1,0 +1,95 @@
+{
+  "papers": {
+    "5201fd67-1fbc-5da7-a9c0-9add89ae2e2f": {
+      "missing": 17,
+      "missing_short": 6,
+      "numeric_key": 0,
+      "total": 22,
+      "verify": 17
+    },
+    "783512ea-eef5-5a30-93f5-739c57b628b4": {
+      "missing": 13,
+      "missing_short": 6,
+      "numeric_key": 0,
+      "total": 22,
+      "verify": 7
+    },
+    "8175088b-51c5-5ebe-b6bf-a000a1844d0a": {
+      "missing": 18,
+      "missing_short": 6,
+      "numeric_key": 0,
+      "total": 22,
+      "verify": 18
+    },
+    "a50e04e4-0fa4-5518-a7be-c48dfa01c3ae": {
+      "missing": 18,
+      "missing_short": 6,
+      "numeric_key": 0,
+      "total": 22,
+      "verify": 18
+    },
+    "a98e8fdb-a518-57a5-9fd1-5a915e3a32d7": {
+      "missing": 16,
+      "missing_short": 4,
+      "numeric_key": 2,
+      "total": 22,
+      "verify": 16
+    },
+    "d2a8e56a-9522-5d62-afa7-89c40c07339a": {
+      "missing": 0,
+      "missing_short": 0,
+      "numeric_key": 6,
+      "total": 22,
+      "verify": 0
+    }
+  },
+  "practice": {
+    "missing": 129,
+    "missing_short": 30,
+    "numeric_key": 16,
+    "total": 260,
+    "verify": 123
+  },
+  "prompts": {
+    "author": {
+      "samples": 1,
+      "tokens": 896
+    },
+    "chat": {
+      "samples": 276,
+      "tokens": 421
+    },
+    "diagnosis": {
+      "samples": 276,
+      "tokens": 780
+    },
+    "grade": {
+      "samples": 259,
+      "tokens": 773
+    },
+    "hint": {
+      "samples": 276,
+      "tokens": 323
+    },
+    "recheck": {
+      "samples": 276,
+      "tokens": 908
+    },
+    "review": {
+      "samples": 276,
+      "tokens": 922
+    },
+    "solution": {
+      "samples": 276,
+      "tokens": 520
+    },
+    "tag": {
+      "samples": 18,
+      "tokens": 15012
+    },
+    "verify": {
+      "samples": 129,
+      "tokens": 950
+    }
+  }
+}
