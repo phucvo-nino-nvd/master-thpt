@@ -709,11 +709,13 @@ def test_push_public_key_and_subscription_belong_to_authenticated_students(clien
         "http://fcm.googleapis.com/fcm/send/abc", "https://fcm.googleapis.com.example.org/fcm/send/abc",
         "https://fcm.googleapis.com/wp/../other", "https://updates.push.services.mozilla.com/wpush/%2e%2e/other",
         "https://fcm.googleapis.com@localhost/wp/abc", "https://localhost/wp/abc",
+        "https://jmt17.google.com/other/abc", "https://jmt17.google.com.example.org/fcm/send/abc",
     ):
         assert http.put(path, json={"endpoint": url}).status_code == 422
     for url in (
         "https://updates.push.services.mozilla.com/wpush/v3/a.bc/123%3D",
         "https://fcm.googleapis.com/wp/id:test.foo-bar?x=1",
+        "https://jmt17.google.com/fcm/send/id:test-device",
         "https://wns2-test.notify.windows.com/w/?token=abc%3D",
     ):
         assert http.put(path, json={"endpoint": url}).status_code == 204

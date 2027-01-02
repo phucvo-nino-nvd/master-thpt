@@ -206,7 +206,8 @@ class PushSubscription(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     endpoint: str = Field(max_length=2048, pattern=(
-        r"^https://(fcm\.googleapis\.com/(fcm/send|wp)|updates\.push\.services\.mozilla\.com/wpush"
+        r"^https://((fcm\.googleapis\.com|jmt17\.google\.com)/fcm/send|fcm\.googleapis\.com/wp"
+        r"|updates\.push\.services\.mozilla\.com/wpush"
         r"|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com/w)/[a-zA-Z0-9_~:%?=&.+/-]+$"
     ))
 
