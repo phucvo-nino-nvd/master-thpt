@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, Mock
 
 import base64
 import json
+import os
 import pytest
 import sys
 
@@ -10,7 +11,7 @@ from common.schema import Document
 from knowledge.bank.main import document_to_items, make_item_id
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
 from roles.parser import main as parser
-from roles.parser.main import client, question_options
+from roles.parser.main import question_options
 from roles.parser.refine import refine
 from roles.teacher.rubric import answer_of
 
@@ -74,10 +75,11 @@ def test_two_exams_with_repeated_numbers_keep_separate_solutions(tmp_path, monke
         ]
         pages.append({"block_type": "Page", "page": i, "children": [{"html": text} for text in lines]})
     ocr = {"children": pages}
-    monkeypatch.setattr(client, "convert", Mock(return_value=MagicMock(json=ocr, images={})))
+    convert = Mock(return_value=Mock(json=ocr, images={}))
+    monkeypatch.setattr(parser, "DatalabClient", Mock(return_value=Mock(convert=convert)))
     doc = CrawledDoc(url="https://toanmath.com/exams.pdf", title="Đạo hàm")
     crawled = CrawlerResponse(request=CrawlerRequest(grade=12, concept="Đạo hàm"), query="", docs=[doc], missing=0)
-    paths = parser.parse_question(crawled)
+    paths = parser.parse_question(crawled, provider="datalab")
     assert len(paths) == 2
     items = [document_to_items(Document.model_validate_json(path.read_text()))[0] for path in paths]
     assert items[0].id == make_item_id(doc.url, "I", "6")
@@ -105,10 +107,11 @@ def test_recovered_parts_use_the_answer_table_and_ignore_graph_labels():
 
 def test_smartreader_is_opt_in_and_does_not_replace_datalab_output(tmp_path, monkeypatch):
     monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
+    monkeypatch.setitem(parser.CONFIG["providers"], "ocr", "datalab")
     doc = CrawledDoc(url="https://toanmath.com/exam.pdf", title="exam")
     crawled = CrawlerResponse(request=CrawlerRequest(grade=12, concept="Hàm số"), query="", docs=[doc], missing=0)
     convert = Mock(return_value=Mock(json={"children": []}, images={"fig.jpg": "YWJj"}))
-    monkeypatch.setattr(client, "convert", convert)
+    monkeypatch.setattr(parser, "DatalabClient", Mock(return_value=Mock(convert=convert)))
     get, post = MagicMock(), Mock()
     monkeypatch.setattr(parser.requests, "get", get)
     monkeypatch.setattr(parser.requests, "post", post)
@@ -144,6 +147,26 @@ def test_smartreader_is_opt_in_and_does_not_replace_datalab_output(tmp_path, mon
     assert question["options"] == [{"label": label, "content": "$x < " + str(i) + "$"} for i, label in enumerate("ABCD")]
 
 
+def test_smartreader_default_allows_images_word_and_datalab_override(monkeypatch, tmp_path):
+    monkeypatch.setattr(parser, "__file__", str(tmp_path / "backend/roles/parser/main.py"))
+    monkeypatch.setitem(parser.CONFIG["providers"], "ocr", "smartreader")
+    reader = Mock(return_value={"paragraphs": []})
+    datalab = Mock()
+    datalab.return_value.convert.return_value = Mock(json={"children": []}, images={})
+    monkeypatch.setattr(parser, "scan_smartreader", reader)
+    monkeypatch.setattr(parser, "DatalabClient", datalab)
+
+    parser.parse_question(b"%PDF-test")
+    datalab.assert_not_called()
+    parser.parse_question(b"\x89PNG\r\n\x1a\n")
+    parser.parse_question(b"%PDF-test", provider="datalab")
+    doc = CrawledDoc(url="https://toanmath.com/exam.docx?v=1", title="exam")
+    parser.parse_question(CrawlerResponse(request=CrawlerRequest(grade=12, concept="Hàm số"), query="", docs=[doc], missing=0))
+    assert datalab.return_value.convert.call_count == 3
+    assert datalab.return_value.convert.call_args.kwargs["file_url"] == doc.url
+    reader.assert_called_once_with(b"%PDF-test")
+
+
 def test_smartreader_requires_credentials_before_downloading(monkeypatch):
     monkeypatch.delenv("VNPT_SMARTREADER_TOKEN_KEY", raising=False)
     monkeypatch.setattr(parser.requests, "get", lambda *a, **kw: pytest.fail("Unexpected download"))
@@ -155,6 +178,7 @@ if __name__ == "__main__":
     pdf_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "sample.pdf"
     grade = int(sys.argv[2]) if len(sys.argv) > 2 else None
 
+    client = parser.DatalabClient(api_key=os.getenv("DATALAB_API_KEY"))
     result = client.convert(file_path=pdf_path, options=question_options)
 
     document_dir = ROOT / "artifacts" / "data" / pdf_path.stem

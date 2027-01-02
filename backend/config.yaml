@@ -1,0 +1,80 @@
+providers:
+  chat: openrouter      # smartbot
+  ocr: datalab          # smartreader
+
+models:
+  teacher: openai/gpt-oss-120b
+  verifier: deepseek/deepseek-v4.1-flash
+  learner: typesafe/jev-1.13
+  author: openai/gpt-oss-120b
+  tagger: deepseek/deepseek-v3.2
+  extract: mistralai/mistral-small-3.2-24b-instruct
+  canonical: deepseek/deepseek-v3.2
+  link: null
+  embedding: openai/text-embedding-3-small
+
+openrouter:
+  base_url: https://openrouter.ai/api/v1
+  learner_base_url: https://openrouter.ai/api
+  ignore_providers: [SiliconFlow, CoreWeave]
+
+langsmith:
+  tracing: true
+  endpoint: https://api.smith.langchain.com
+  project: master
+
+crawler:
+  timeout: 15
+  max_pages: 15
+  top_k: 1
+  nodes: 2
+  grades: [10, 11, 12]
+
+grading:
+  max_workers: 8
+  verifier_tool_turns: 2
+  verifier_max_tokens: 4096
+  verifier_ignore_providers: [river]
+  sympy_max_length: 200
+  sympy_digits: 6
+
+tagger:
+  batch_size: 8
+  min_alias_length: 6
+  max_tags: 3
+
+mastery:
+  initial: 0.5
+  correct_rate: 0.20
+  incorrect_rate: 0.25
+  weak_threshold: 0.50
+  mastered_threshold: 0.80
+  error_confidence_threshold: 0.65
+  recent_error_days: 14
+  type_gap_threshold: 0.15
+
+practice:
+  card_limit: 10
+  duration: 0
+  min_questions: 6
+  review_interval_days: 7
+  review_daily_limit: 20
+  review_retention: 0.9
+
+quest:
+  station_questions: 6
+  stage_questions: 10
+  placement_questions: 30
+  station_pass_rate: 0.8
+  obstacle_questions: 6
+  skip_questions: 15
+
+graph:
+  offline: false
+  semantic_top_k: 8
+  semantic_min_similarity: 0.82
+  semantic_embedding_batch_size: 64
+  semantic_judge_batch_size: 20
+  link_top_k: 10
+  link_min_similarity: 0.72
+  link_embedding_batch_size: 64

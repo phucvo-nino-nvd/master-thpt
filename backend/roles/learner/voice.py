@@ -4,10 +4,11 @@ from io import BytesIO
 from uuid import uuid4
 from fastapi import HTTPException, UploadFile
 
-import os
 import requests
 import struct
 import wave
+
+from common.utils import vnpt_headers
 
 
 STT_URL = "https://api.idg.vnpt.vn/stt-service/v1/grpc/standard"
@@ -40,16 +41,14 @@ def transcribe(audio: UploadFile) -> str:
     except (wave.Error, EOFError, struct.error, RuntimeError):
         raise HTTPException(415, "Cần file WAV mono PCM 16-bit.") from None
 
-    token_id = os.getenv("VNPT_STT_TOKEN_ID", "").strip()
-    token_key = os.getenv("VNPT_STT_TOKEN_KEY", "").strip()
-    token = os.getenv("VNPT_STT_ACCESS_TOKEN", "").strip().removeprefix("Bearer ").strip()
-    if not (token_id and token_key and token):
+    headers = vnpt_headers("STT")
+    if not headers:
         raise HTTPException(503, "Chưa cấu hình VNPT STT.")
 
     try:
         response = requests.post(
             STT_URL,
-            headers={"Token-id": token_id, "Token-key": token_key, "Authorization": f"Bearer {token}"},
+            headers=headers,
             files={"audioFile": ("audio.wav", data, "audio/wav")},
             data={"clientSession": str(uuid4())},
             timeout=(5, 105),

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import tool
 from sympy import N
@@ -11,13 +10,11 @@ from sympy.parsing.sympy_parser import (
     standard_transformations,
 )
 
-import os
+from common.utils import CONFIG
 
 
-load_dotenv()
-
-SYMPY_MAX_LENGTH = int(os.getenv("SYMPY_MAX_LENGTH", "200"))
-SYMPY_DIGITS = int(os.getenv("SYMPY_DIGITS", "6"))
+SYMPY_MAX_LENGTH = CONFIG["grading"]["sympy_max_length"]
+SYMPY_DIGITS = CONFIG["grading"]["sympy_digits"]
 
 TRANSFORMATIONS = standard_transformations + (
     convert_xor,

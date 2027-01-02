@@ -3,13 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from contextlib import closing, nullcontext
 from datetime import date, datetime, timedelta, timezone
-from dotenv import load_dotenv
 from sqlite3 import Connection, Row
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import json
-import os
 import re
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
@@ -17,6 +15,7 @@ from roles.learner.schema import ErrorDiagnosis
 from roles.learner.db import attach_to as attach_learner_db
 from roles.learner.service import delete_user_knowledge
 from common.schema import Evaluation
+from common.utils import CONFIG
 from knowledge.bank.main import Item, bank_rows
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
 from roles.teacher.schema import ChatFeedback
@@ -24,9 +23,7 @@ from .db import begin_write, deleted_users, get_connection
 from .schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, Mode
 
 
-load_dotenv()
-
-REVIEW_DAYS = int(os.getenv("REVIEW_INTERVAL_DAYS", "7"))
+REVIEW_DAYS = CONFIG["practice"]["review_interval_days"]
 MISTAKE_RE = re.compile(r"nhầm|quên|bỏ sót|chưa xét|thiếu", re.IGNORECASE)
 STUDENT_RE = re.compile(r"^(?:bạn|em)\s+(?:đã\s+)?", re.IGNORECASE)
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")

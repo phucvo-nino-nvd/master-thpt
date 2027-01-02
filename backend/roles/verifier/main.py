@@ -4,21 +4,23 @@ from functools import lru_cache
 from langchain_core.messages import BaseMessage, HumanMessage
 from langsmith import traceable
 
-import os
 import re
 
 from roles.teacher.main import answer_text, question_block, reference_solution
 from roles.teacher.rubric import apply_rubric
 from common.schema import Evaluation
-from common.utils import chat_model
+from common.utils import CONFIG, chat_model
 from knowledge.bank.main import Item
 from .context import VERIFY_CONTEXT
 from .tools import SYMPY_MAX_LENGTH, TOOLS, calculate, tool_messages
 
 
-VERIFIER_MODEL = os.getenv("OPENROUTER_VERIFIER_MODEL")
-VERIFIER_OPTIONS = {"max_tokens": 4096, "ignore_providers": ("river",)}
-TOOL_TURNS = int(os.getenv("VERIFIER_TOOL_TURNS", "2"))
+VERIFIER_MODEL = CONFIG["models"]["verifier"]
+VERIFIER_OPTIONS = {
+    "max_tokens": CONFIG["grading"]["verifier_max_tokens"],
+    "ignore_providers": tuple(CONFIG["grading"]["verifier_ignore_providers"]),
+}
+TOOL_TURNS = CONFIG["grading"]["verifier_tool_turns"]
 
 
 @lru_cache(maxsize=1)

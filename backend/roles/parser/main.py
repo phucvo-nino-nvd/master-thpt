@@ -6,7 +6,6 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 from datalab_sdk import DatalabClient, ConvertOptions
-from dotenv import load_dotenv
 
 import base64
 import json
@@ -16,15 +15,11 @@ import requests
 import zlib
 
 from common.schema import Document
-from common.utils import write_json
+from common.utils import CONFIG, vnpt_headers, write_json
 from ..crawler.refine import page_count
 from ..crawler.schema import CrawledDoc, CrawlerResponse
 from .refine import append_content, image_markers, parse_html, refine, refine_exams, smartreader_blocks
 
-
-load_dotenv(override=True)
-
-client = DatalabClient(api_key=os.environ.get("DATALAB_API_KEY"))
 
 READER_SOURCES = {"toanmath.com", "www.toanmath.com", "drive.google.com", "drive.usercontent.google.com"}
 MAX_PDF_BYTES = 32 * 1024 * 1024
@@ -53,13 +48,9 @@ class WorksheetPreview(Document):
 
 
 def scan_smartreader(url: str | bytes) -> dict:
-    token_id = os.getenv("VNPT_SMARTREADER_TOKEN_ID", "").strip()
-    token_key = os.getenv("VNPT_SMARTREADER_TOKEN_KEY", "").strip()
-    token = os.getenv("VNPT_SMARTREADER_ACCESS_TOKEN", "").strip().removeprefix("Bearer ").strip()
-    if not (token_id and token_key and token):
+    headers = vnpt_headers("SMARTREADER")
+    if not headers:
         raise SmartReaderNotConfigured("Chưa cấu hình VNPT SmartReader.")
-
-    headers = {"Token-id": token_id, "Token-key": token_key, "Authorization": f"Bearer {token}"}
 
     def post(path: str, **kwargs) -> dict:
         response = requests.post(
@@ -145,10 +136,11 @@ def upload_page_count(data: bytes) -> tuple[int, bool]:
 
 
 def parse_question(
-    crawled: CrawlerResponse | bytes, *, provider: Literal["datalab", "smartreader"] = "datalab",
+    crawled: CrawlerResponse | bytes, *, provider: Literal["datalab", "smartreader"] | None = None,
     title: str = "Đề tải lên", grade: int | None = None,
 ) -> list[Path] | WorksheetPreview:
-    if provider not in {"datalab", "smartreader"}:
+    fmt = file_format(crawled) if isinstance(crawled, bytes) else None
+    if provider is not None and provider not in {"datalab", "smartreader"}:
         raise ValueError(f"Unknown OCR provider: {provider}")
 
     artifacts_dir = Path(__file__).resolve().parents[3] / "artifacts"
@@ -163,18 +155,21 @@ def parse_question(
         grade = crawled.request.grade
 
     for doc in docs:
-        if provider == "smartreader":
+        selected = provider or CONFIG["providers"]["ocr"]
+        if provider is None and (fmt in {"jpeg", "png", "webp"} or urlsplit(doc.url).path.lower().endswith((".doc", ".docx"))):
+            selected = "datalab"
+        if selected == "smartreader":
             if Path(doc.title).name != doc.title or doc.title == "..":
                 raise ValueError("Tên đề SmartReader không hợp lệ.")
             ocr = scan_smartreader(upload if upload is not None else doc.url)
             images = {}
         else:
+            client = DatalabClient(api_key=os.getenv("DATALAB_API_KEY"))
             if upload is not None:
-                with NamedTemporaryFile(suffix=f".{file_format(upload)}", delete_on_close=False) as temp:
+                with NamedTemporaryFile(suffix=f".{fmt}", delete_on_close=False) as temp:
                     temp.write(upload)
                     temp.close()
-                    reader = DatalabClient(api_key=os.getenv("DATALAB_API_KEY"))
-                    result = reader.convert(file_path=temp.name, options=question_options)
+                    result = client.convert(file_path=temp.name, options=question_options)
             else:
                 result = client.convert(file_url=doc.url, options=question_options)
             ocr = result.json
@@ -182,7 +177,7 @@ def parse_question(
 
         if upload is not None:
             notices = []
-            if provider == "smartreader":
+            if selected == "smartreader":
                 ocr = smartreader_blocks(ocr, notices)
             elif isinstance(ocr, str):
                 ocr = json.loads(ocr)
@@ -215,10 +210,10 @@ def parse_question(
                 question.images.clear()
             return WorksheetPreview(**dict(refined), pages_read=len(pages), warnings=list(dict.fromkeys(notices)))
 
-        directory = artifacts_dir / ("smartreader" if provider == "smartreader" else "data")
+        directory = artifacts_dir / ("smartreader" if selected == "smartreader" else "data")
         write_json(directory / doc.title / "raw.json", {"ocr": ocr})
         exams = refine_exams(ocr, doc.url, doc.title, "images", grade)
-        if provider == "smartreader" and not any(exam.questions for exam in exams):
+        if selected == "smartreader" and not any(exam.questions for exam in exams):
             raise ValueError("Không tìm thấy câu hỏi trong kết quả SmartReader.")
 
         for exam in exams:
@@ -244,6 +239,7 @@ def parse_textbook(paths: list[str | Path]) -> list[Path]:
 
     saved: list[Path] = []
 
+    client = DatalabClient(api_key=os.getenv("DATALAB_API_KEY"))
     for path in paths:
         path = Path(path)
 

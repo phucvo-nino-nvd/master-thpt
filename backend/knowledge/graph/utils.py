@@ -16,7 +16,7 @@ class OfflineCacheMiss(RuntimeError):
 def require_online(item: str) -> None:
     """Fail before any API call when running offline."""
     if KG_OFFLINE:
-        raise OfflineCacheMiss(f"KG_OFFLINE=true and this cache item is missing: {item}")
+        raise OfflineCacheMiss(f"graph.offline is enabled and this cache item is missing: {item}")
 
 
 def embedding_text(node: dict) -> str:
@@ -54,7 +54,7 @@ def load_embedding_cache(path: Path) -> dict:
 def request_embeddings(texts: list[str]) -> list[list[float]]:
     """Request one embedding batch from OpenRouter."""
     if not OPENROUTER_API_KEY or not OPENROUTER_BASE_URL:
-        raise RuntimeError("OPENROUTER_API_KEY and OPENROUTER_BASE_URL are required")
+        raise RuntimeError("OPENROUTER_API_KEY and openrouter.base_url are required")
 
     response = requests.post(
         f"{OPENROUTER_BASE_URL}/embeddings",

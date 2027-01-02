@@ -3,16 +3,14 @@ from __future__ import annotations
 from functools import lru_cache
 from langsmith import traceable
 
-import os
-
 from common.schema import Question
-from common.utils import chat_model
+from common.utils import CONFIG, chat_model
 from ..parser.refine import rescued
 from .context import AUTHOR_CONTEXT
 from .schema import AuthoredQuestions
 
 
-AUTHOR_MODEL = os.getenv("OPENROUTER_AUTHOR_MODEL")
+AUTHOR_MODEL = CONFIG["models"]["author"]
 
 @lru_cache(maxsize=1)
 def writer():

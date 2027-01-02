@@ -299,7 +299,8 @@ export const setIngestMode = (manual: boolean, signal?: AbortSignal) =>
 	api.post<IngestState>('/ingest/mode', null, { params: { manual }, signal }).then((response) => response.data);
 export const approveIngestSource = (url: string, signal?: AbortSignal) =>
 	api.post<IngestState>('/ingest/approve', null, { params: { url }, signal }).then((response) => response.data);
-export async function readWorksheet(file: File, provider: 'datalab' | 'smartreader', signal: AbortSignal) {
+export type OcrProvider = 'datalab' | 'smartreader';
+export async function readWorksheet(file: File, provider: OcrProvider | undefined, signal: AbortSignal) {
 	if (MOCK_ACCOUNT) throw new Error('Cần kết nối backend để đọc đề tự động.');
 	const body = new FormData();
 	body.append('file', file);

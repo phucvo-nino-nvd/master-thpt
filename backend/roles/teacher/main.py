@@ -3,21 +3,24 @@ from __future__ import annotations
 from collections.abc import Iterator
 from decimal import Decimal
 from functools import lru_cache
+from uuid import uuid4
 from langsmith import traceable
 
+import json
 import os
 import re
+import requests
 import unicodedata
 
 from common.schema import Evaluation
-from common.utils import chat_model, normalized
+from common.utils import CONFIG, chat_model, normalized, vnpt_headers
 from knowledge.bank.main import Item
 from .context import CHAT_CONTEXT, EVALUATE_CONTEXT, HINT_CONTEXT, HINT_LEVELS, SOLUTION_CONTEXT
 from .rubric import answer_of, apply_rubric, matches_key, normalize_answer, settled
 from .schema import ChatMessage
 
 
-TEACHER_MODEL = os.getenv("OPENROUTER_TEACHER_MODEL")
+TEACHER_MODEL = CONFIG["models"]["teacher"]
 MAX_HINT_LEVEL = len(HINT_LEVELS)
 HINT_QUESTIONS = (
     "Dữ kiện nào trong đề giúp em nhận ra quy tắc cần dùng?",
@@ -331,6 +334,44 @@ def give_hint(item: Item, level: int = 1, student_answer: str | list[bool | None
     yield {"type": "content", "content": hint}
 
 
+def chat_model_name() -> str:
+    return "vnpt/smartbot" if CONFIG["providers"]["chat"] == "smartbot" else TEACHER_MODEL
+
+
+def smartbot(messages: list[tuple[str, str]]) -> str:
+    headers = vnpt_headers("SMARTBOT")
+    bot_id = os.getenv("VNPT_SMARTBOT_BOT_ID", "").strip()
+    if not headers or not bot_id:
+        raise RuntimeError("Chưa cấu hình VNPT SmartBot.")
+
+    session = uuid4().hex
+    payload = {
+        "bot_id": bot_id,
+        "sender_id": session,
+        "session_id": session,
+        "input_channel": "livechat",
+        "metadata": {"button_variables": []},
+        "text": "\n\n".join(f"{role}: {text}" for role, text in messages),
+    }
+    with requests.post(
+        "https://assistant-stream.vnpt.vn/v1/conversation",
+        headers=headers, json=payload, stream=True, timeout=(5, 60), allow_redirects=False,
+    ) as response:
+        if response.status_code != 200:
+            raise RuntimeError(f"SmartBot HTTP {response.status_code}")
+        for line in response.iter_lines():
+            if not line.startswith(b"data:"):
+                continue
+            event = json.loads(line[5:])
+            if event["message"] != "IDG-00000000":
+                raise RuntimeError("SmartBot không xử lý được câu hỏi.")
+            cards = event["object"]["sb"]["card_data"]
+            reply = "\n".join(card["text"] for card in cards if card["type"] == "text" and card["status"] == 2)
+            if reply.strip():
+                return reply
+    raise RuntimeError("SmartBot chưa trả lời xong.")
+
+
 @traceable(name="[TEACHER]: Chat")
 def chat(
     message: str,
@@ -344,9 +385,11 @@ def chat(
         ("user", message),
     ]
 
-    yield {"type": "model", "content": TEACHER_MODEL}
-
-    yield from streamed(messages)
+    yield {"type": "model", "content": chat_model_name()}
+    if CONFIG["providers"]["chat"] == "smartbot":
+        yield {"type": "content", "content": smartbot(messages)}
+    else:
+        yield from streamed(messages)
 
 
 @traceable(name="[TEACHER]: Explain solution")

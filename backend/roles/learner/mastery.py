@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-from dotenv import load_dotenv
-
-import os
+from common.utils import CONFIG
 
 
-load_dotenv()
-
-INITIAL_MASTERY = float(os.getenv("MASTERY_INITIAL", "0.5"))
-CORRECT_RATE = float(os.getenv("MASTERY_CORRECT_RATE", "0.20"))
-INCORRECT_RATE = float(os.getenv("MASTERY_INCORRECT_RATE", "0.25"))
+INITIAL_MASTERY = CONFIG["mastery"]["initial"]
+CORRECT_RATE = CONFIG["mastery"]["correct_rate"]
+INCORRECT_RATE = CONFIG["mastery"]["incorrect_rate"]
 
 
 def update_mastery(

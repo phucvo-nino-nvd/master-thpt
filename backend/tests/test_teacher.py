@@ -3,12 +3,8 @@
 from pathlib import Path
 import sys
 
-from dotenv import load_dotenv
-
-
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
-load_dotenv(root / ".env", override=True)
 
 from common.schema import Option
 from knowledge.bank.main import Item

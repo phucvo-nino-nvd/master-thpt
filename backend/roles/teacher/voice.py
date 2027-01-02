@@ -3,8 +3,9 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 from fastapi import HTTPException
 
-import os
 import requests
+
+from common.utils import vnpt_headers
 
 
 TTS_URL = "https://api.idg.vnpt.vn/tts-service/v2/grpc"
@@ -12,16 +13,14 @@ AUDIO_HOSTS = {"ic-smartvoice.vnpt.vn", "idg-obs.vnpt.vn"}
 
 
 def synthesize(text: str) -> str:
-    token_id = os.getenv("VNPT_TTS_TOKEN_ID", "").strip()
-    token_key = os.getenv("VNPT_TTS_TOKEN_KEY", "").strip()
-    token = os.getenv("VNPT_TTS_ACCESS_TOKEN", "").strip().removeprefix("Bearer ").strip()
-    if not (token_id and token_key and token):
+    headers = vnpt_headers("TTS")
+    if not headers:
         raise HTTPException(503, "Chưa cấu hình VNPT TTS.")
 
     try:
         response = requests.post(
             TTS_URL,
-            headers={"Token-id": token_id, "Token-key": token_key, "Authorization": f"Bearer {token}"},
+            headers=headers,
             json={"text": text.strip(), "text_split": False, "audio_format": "mp3"},
             timeout=(5, 60),
             allow_redirects=False,

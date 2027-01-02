@@ -1,5 +1,4 @@
 from tavily import TavilyClient
-from dotenv import load_dotenv
 from urllib.parse import urlparse, urljoin, parse_qs
 from bs4 import BeautifulSoup
 
@@ -7,19 +6,18 @@ import os
 import re
 import requests
 
+from common.utils import CONFIG
 from .prompt import build_query
 from .refine import is_single_exam, page_count
 from .schema import CrawledDoc, CrawlerRequest, CrawlerResponse
-
-load_dotenv(override=True)
 
 
 client = TavilyClient(api_key=os.environ.get("TAVILY_API_KEY"))
 
 PARSABLE = (".pdf", ".doc", ".docx")
 DOMAINS = ["toanmath.com"]
-TIMEOUT = int(os.getenv("CRAWLER_TIMEOUT", "15"))
-MAX_PAGES = int(os.getenv("CRAWLER_MAX_PAGES", "15"))
+TIMEOUT = CONFIG["crawler"]["timeout"]
+MAX_PAGES = CONFIG["crawler"]["max_pages"]
 
 
 def crawl(request: CrawlerRequest) -> CrawlerResponse:

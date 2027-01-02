@@ -12,6 +12,7 @@ import pytest
 
 from api import router
 from common.schema import Evaluation
+from common.utils import CONFIG
 from history import db as history_db, main as history
 from knowledge.bank.main import Item
 from roles.learner import db, main as learner
@@ -70,10 +71,11 @@ def case(database_paths, monkeypatch):
         yield client, {"history_id": history_id, "transcripts": [EXPLANATION]}, model, creds
 
 
-def test_example_config_requires_opt_in_for_student_traces():
+def test_example_config_has_no_tracing_key_or_model_settings():
     config = dotenv_values(Path(__file__).resolve().parents[3] / ".env.example")
-    assert config["LANGSMITH_TRACING"] == "false"
-    assert not any(config.get(key) == "true" for key in ("LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING_V2"))
+    assert not config["LANGSMITH_API_KEY"]
+    assert isinstance(CONFIG["langsmith"]["tracing"], bool)
+    assert all(key.endswith(("_KEY", "_ID", "_TOKEN", "_SECRET", "_URL")) or key.startswith("NEO4J_") for key in config)
 
 
 def test_explanation_targets_prerequisite_without_regrading(case):

@@ -4,18 +4,16 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
-from dotenv import load_dotenv
 from fsrs import Card, Rating, Scheduler
 from itertools import groupby
 from sqlite3 import Connection
 from typing import Any
 
-import os
 import random
 import re
 
 from roles.crawler.schema import CrawlerRequest
-from common.utils import normalized
+from common.utils import CONFIG, normalized
 from knowledge.bank.main import SECTIONS, Item, load_items
 from knowledge.graph.chunk import load_chunks
 from knowledge.graph.convert import load_graph, node_map
@@ -28,31 +26,29 @@ from .db import get_connection
 from .mastery import INITIAL_MASTERY, update_mastery
 
 
-load_dotenv()
-
-WEAK_THRESHOLD = float(os.getenv("WEAK_THRESHOLD", "0.50"))
-MASTERED_THRESHOLD = float(os.getenv("MASTERED_THRESHOLD", "0.80"))
-MIN_QUESTIONS = int(os.getenv("PRACTICE_MIN_QUESTIONS", "6"))
-CRAWL_TOP_K = int(os.getenv("CRAWL_TOP_K", "3"))
-CRAWL_NODES = int(os.getenv("CRAWL_NODES", "2"))
-CRAWL_GRADES = [int(grade) for grade in os.getenv("CRAWL_GRADES", "10,11,12").split(",")]
-ERROR_CONFIDENCE_THRESHOLD = float(os.getenv("ERROR_CONFIDENCE_THRESHOLD", "0.65"))
-RECENT_ERROR_DAYS = int(os.getenv("RECENT_ERROR_DAYS", "14"))
-TYPE_GAP_THRESHOLD = float(os.getenv("TYPE_GAP_THRESHOLD", "0.15"))
+WEAK_THRESHOLD = CONFIG["mastery"]["weak_threshold"]
+MASTERED_THRESHOLD = CONFIG["mastery"]["mastered_threshold"]
+MIN_QUESTIONS = CONFIG["practice"]["min_questions"]
+CRAWL_TOP_K = CONFIG["crawler"]["top_k"]
+CRAWL_NODES = CONFIG["crawler"]["nodes"]
+CRAWL_GRADES = CONFIG["crawler"]["grades"]
+ERROR_CONFIDENCE_THRESHOLD = CONFIG["mastery"]["error_confidence_threshold"]
+RECENT_ERROR_DAYS = CONFIG["mastery"]["recent_error_days"]
+TYPE_GAP_THRESHOLD = CONFIG["mastery"]["type_gap_threshold"]
 CHAPTER_RE = re.compile(r"^CHƯƠNG\s+([IVXL]+)")
 YEAR_RE = re.compile(r"20\d{2}")
 ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50}
-REVIEW_DAILY_LIMIT = int(os.getenv("REVIEW_DAILY_LIMIT", "20"))
-STATION_QUESTIONS = int(os.getenv("STATION_QUESTIONS", "6"))
-STAGE_QUESTIONS = int(os.getenv("STAGE_QUESTIONS", "10"))
-PLACEMENT_QUESTIONS = int(os.getenv("PLACEMENT_QUESTIONS", "30"))
-STATION_PASS_RATE = float(os.getenv("STATION_PASS_RATE", "0.8"))
-OBSTACLE_QUESTIONS = int(os.getenv("OBSTACLE_QUESTIONS", "6"))
-SKIP_QUESTIONS = int(os.getenv("SKIP_QUESTIONS", "15"))
+REVIEW_DAILY_LIMIT = CONFIG["practice"]["review_daily_limit"]
+STATION_QUESTIONS = CONFIG["quest"]["station_questions"]
+STAGE_QUESTIONS = CONFIG["quest"]["stage_questions"]
+PLACEMENT_QUESTIONS = CONFIG["quest"]["placement_questions"]
+STATION_PASS_RATE = CONFIG["quest"]["station_pass_rate"]
+OBSTACLE_QUESTIONS = CONFIG["quest"]["obstacle_questions"]
+SKIP_QUESTIONS = CONFIG["quest"]["skip_questions"]
 GRADE = 12
 VIETNAM = timezone(timedelta(hours=7))
 SCHEDULER = Scheduler(
-    desired_retention=float(os.getenv("REVIEW_RETENTION", "0.9")),
+    desired_retention=CONFIG["practice"]["review_retention"],
     learning_steps=(),
     relearning_steps=(),
     enable_fuzzing=False,

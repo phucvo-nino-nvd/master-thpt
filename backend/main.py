@@ -8,11 +8,8 @@ from pathlib import Path
 from sqlite3 import Connection
 from threading import Lock, Thread
 from typing import Any
-from dotenv import load_dotenv
 from langsmith import traceable
 from tqdm import tqdm
-
-import os
 
 from roles.crawler.main import crawl
 from roles.crawler.schema import CrawlerRequest
@@ -27,7 +24,7 @@ from roles.learner.schema import ErrorDiagnosis
 from roles.learner.service import MIN_QUESTIONS, apply_attempts, crawl_requests, knowledge_of, run_learner, stocked_count
 from roles.tagger.main import BATCH_SIZE, node_names, save_tags, tag_with_llm
 from common.schema import Document, Evaluation
-from common.utils import normalized, write_json
+from common.utils import CONFIG, normalized, write_json
 from api.account import settings_of
 from history.db import deleted_users, get_connection
 from history.main import queue_docs, solved_question_ids, take_doc
@@ -38,9 +35,7 @@ State = dict[str, Any]
 Node = Callable[[State], State]
 
 
-load_dotenv(override=True)
-
-MAX_GRADING_WORKERS = int(os.getenv("MAX_GRADING_WORKERS", "8"))
+MAX_GRADING_WORKERS = CONFIG["grading"]["max_workers"]
 ARTIFACTS = Path(__file__).resolve().parents[1] / "artifacts"
 
 def run(
@@ -82,7 +77,6 @@ def crawler_agent(state: State) -> State:
 
 @traceable(name="Parser", run_type="chain")
 def parser_agent(state: State) -> State:
-    # PDF/Word URL -> Datalab OCR -> refined.json per document
     return {"refined_paths": parse_question(state["crawled"])}
 
 

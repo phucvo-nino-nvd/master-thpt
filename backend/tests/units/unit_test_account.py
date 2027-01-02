@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 import json
 import re
@@ -1232,6 +1232,7 @@ def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch
 
     http, creds = client
     creds.decoded["pla"] = "u:pro"
+    monkeypatch.setitem(teacher.CONFIG["providers"], "chat", "openrouter")
     monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid, type="short_answer", content="Tính tổng.", options=[], parts=[], solution=""))
     monkeypatch.setattr(teacher, "streamed", lambda _: iter([{"type": "content", "content": text} for text in ("Cộng ", "lại.")]))
     path = "/api/teacher/feedback"
@@ -1272,6 +1273,48 @@ def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch
     assert rows() == [edited]
     router.delete_user_history("user-a")
     assert not rows()
+
+
+def test_smartbot_chat_uses_final_text_and_records_provider(client, monkeypatch):
+    from api import router
+    from roles.teacher import main as teacher
+
+    http, creds = client
+    creds.decoded["pla"] = "u:pro"
+    monkeypatch.setitem(teacher.CONFIG["providers"], "chat", "smartbot")
+    for key in ("BOT_ID", "TOKEN_ID", "TOKEN_KEY", "ACCESS_TOKEN"):
+        monkeypatch.setenv("VNPT_SMARTBOT_" + key, "test-" + key)
+    monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid, type="short_answer", content="Tính tổng.", options=[], parts=[], solution=""))
+    post = MagicMock()
+    monkeypatch.setattr(teacher.requests, "post", post)
+    response = post.return_value.__enter__.return_value
+    response.status_code = 200
+
+    def event(status, text):
+        card = {"type": "text", "status": status, "text": text}
+        return b"data: " + json.dumps({"message": "IDG-00000000", "object": {"sb": {"card_data": [card]}}}).encode()
+
+    response.iter_lines.return_value = [event(1, "Cộng"), b"", event(1, "Cộng lại..."), event(2, "Cộng lại.")]
+    body = {"question_id": "q1", "message": "Làm sao?", "history": [{"role": "assistant", "content": "Đọc đề."}]}
+    reply = http.post("/api/teacher/chat", json=body)
+    model, text, done = [json.loads(line[6:]) for line in reply.text.splitlines() if line]
+    assert model == {"type": "model", "content": "vnpt/smartbot"}
+    assert text == {"type": "content", "content": "Cộng lại."}
+    payload = post.call_args.kwargs["json"]
+    assert payload["bot_id"] == "test-BOT_ID" and payload["sender_id"] != creds.decoded["sub"]
+    assert all(part in payload["text"] for part in ("Tính tổng.", "Đọc đề.", "Làm sao?"))
+    feedback = {"reply_id": done["reply_id"], "question_id": "q1", "prompt": "Làm sao?", "response": "Cộng lại.", "rating": "up"}
+    assert http.post("/api/teacher/feedback", json=feedback).status_code == 200
+    with db.get_connection() as conn:
+        assert conn.execute("SELECT model FROM chat_feedback").fetchone()[0] == "vnpt/smartbot"
+
+    response.iter_lines.return_value = [event(1, "unfinished")]
+    failed = http.post("/api/teacher/chat", json=body)
+    assert '"type": "error"' in failed.text and "unfinished" not in failed.text and "reply_id" not in failed.text
+    assert post.call_args.kwargs["json"]["session_id"] != payload["session_id"]
+    monkeypatch.delenv("VNPT_SMARTBOT_BOT_ID")
+    assert '"type": "error"' in http.post("/api/teacher/chat", json=body).text
+    assert post.call_count == 2
 
 
 def test_chat_feedback_rejects_invalid_or_anonymous_input(client):
@@ -1336,9 +1379,17 @@ def test_missing_smartreader_configuration_suggests_datalab(client, monkeypatch)
     assert "Datalab" in response.json()["detail"]
 
 
-def test_teacher_upload_previews_both_ocr_providers_without_publishing(client, tmp_path, monkeypatch):
+@pytest.fixture
+def parser(monkeypatch):
+    from roles.parser import main
+
+    monkeypatch.setitem(main.CONFIG["providers"], "ocr", "datalab")
+    monkeypatch.setenv("DATALAB_API_KEY", "test")
+    return main
+
+
+def test_teacher_upload_previews_both_ocr_providers_without_publishing(client, tmp_path, monkeypatch, parser):
     from knowledge.bank import main as bank
-    from roles.parser import main as parser
 
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
@@ -1356,22 +1407,23 @@ def test_teacher_upload_previews_both_ocr_providers_without_publishing(client, t
     reader = Mock(return_value={"paragraphs": [{"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]}]})
     monkeypatch.setattr(parser.DatalabClient, "convert", convert)
     monkeypatch.setattr(parser, "scan_smartreader", reader)
-    for params in ({}, {"provider": "smartreader"}):
+    for default, params in (("datalab", {}), ("datalab", {"provider": "smartreader"}), ("smartreader", {}), ("smartreader", {"provider": "datalab"})):
+        monkeypatch.setitem(parser.CONFIG["providers"], "ocr", default)
+        reader.reset_mock()
         response = http.post("/api/ingest/approve", params=params, files={"file": ("test.pdf", data, "application/pdf")})
         assert response.status_code == 200
         question, = response.json()["questions"]
         assert (question["type"], question["content"], question["answer"]) == ("short_answer", "Tính tổng.", "")
-        if not params:
+        if params.get("provider", default) == "smartreader":
+            reader.assert_called_once_with(data)
+        else:
             reader.assert_not_called()
-    reader.assert_called_once_with(data)
     assert not bank.ITEM_BANK_PATH.exists()
     assert not (tmp_path / "artifacts").exists()
 
 
 @pytest.mark.parametrize("provider", ["datalab", "smartreader"])
-def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypatch, provider):
-    from roles.parser import main as parser
-
+def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypatch, provider, parser):
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     files = {"file": ("test.pdf", b"%PDF-1.7\n/Type/Page\n/Type/Page\n")}
@@ -1407,9 +1459,7 @@ def test_ocr_preview_reports_partial_pages_and_misread_numbers(client, monkeypat
     (["Câu 1. Tính tổng.", "Câu 2. Làm tương tự Câu 1. Tính hiệu."], None),
     (["PHẦN I", "Câu 1. Chọn đáp án.", "PHẦN III", "Câu 1. Tính tổng."], None),
 ])
-def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, provider, lines, warning):
-    from roles.parser import main as parser
-
+def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, provider, lines, warning, parser):
     page = {"cells": [{"type": "Paragraph", "text": "\n".join(lines)}]}
     monkeypatch.setattr(parser, "scan_smartreader", Mock(return_value={"paragraphs": [page]}))
     ocr = {"children": [{"block_type": "Page", "children": [{"html": line} for line in lines]}]}
@@ -1421,9 +1471,7 @@ def test_upload_checks_the_first_and_last_numbers_in_each_section(monkeypatch, p
         assert len(preview.questions) == 2 and not preview.warnings
 
 
-def test_upload_checks_empty_page_content_and_unknown_pdf_page_counts(monkeypatch):
-    from roles.parser import main as parser
-
+def test_upload_checks_empty_page_content_and_unknown_pdf_page_counts(monkeypatch, parser):
     pages = [{"block_type": "Page", "children": [{"html": "Câu 1. Tính tổng."}]}]
     ocr = SimpleNamespace(json={"children": pages}, images={})
     monkeypatch.setattr(parser.DatalabClient, "convert", Mock(return_value=ocr))
@@ -1497,9 +1545,7 @@ def test_smartreader_figure_reminder_stays_out_of_the_last_answer(monkeypatch, l
     assert question.content.endswith("[Xem hình ở trang 1 trong bản gốc]")
 
 
-def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypatch):
-    from roles.parser import main as parser
-
+def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypatch, parser):
     html = 'Câu 1. Đếm số cạnh.<img src="a.png"><img src="b.png">'
     ocr = {"children": [{"block_type": "Page", "children": [{"html": html}]}]}
     result = SimpleNamespace(json=ocr, images={"a.png": "iVBORw0KGgoAAAAN"})
@@ -1511,9 +1557,7 @@ def test_datalab_preview_keeps_available_images_and_marks_missing_ones(monkeypat
 
 @pytest.mark.parametrize("heading", ["ĐẠO HÀM", "PHẦN I"])
 @pytest.mark.parametrize("leading", [True, False])
-def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading, heading):
-    from roles.parser import main as parser
-
+def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch, leading, heading, parser):
     blocks = [
         {"block_type": "Picture", "html": '<img src="logo.png">'},
         {"block_type": "SectionHeader", "html": heading},
@@ -1534,9 +1578,7 @@ def test_datalab_preview_keeps_standalone_figures_with_the_question(monkeypatch,
 
 
 @pytest.mark.parametrize("fail", [False, True])
-def test_datalab_closes_temp_file_before_conversion_and_cleans_up(client, monkeypatch, fail):
-    from roles.parser import main as parser
-
+def test_datalab_closes_temp_file_before_conversion_and_cleans_up(client, monkeypatch, fail, parser):
     http, _ = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     make_file = parser.NamedTemporaryFile

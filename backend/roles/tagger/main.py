@@ -4,26 +4,24 @@ from collections.abc import Sequence
 from functools import lru_cache
 from langsmith import traceable
 
-import os
-
-from common.utils import chat_model, load_json
+from common.utils import CONFIG, chat_model, load_json
 from roles.learner.db import get_connection
 from knowledge.graph.canonicalize import normalize_name
-from knowledge.graph.config import CANONICAL_MODEL, KNOWLEDGE_GRAPH_PATH
+from knowledge.graph.config import KNOWLEDGE_GRAPH_PATH
 from knowledge.graph.utils import require_online
 from knowledge.bank.main import Item
 from .context import TAGGING_CONTEXT
 from .schema import TaggingDecision
 
 
-MIN_ALIAS_LENGTH = int(os.getenv("TAGGER_MIN_ALIAS_LENGTH", "6"))
-BATCH_SIZE = int(os.getenv("TAGGER_BATCH_SIZE", "8"))
-MAX_TAGS = int(os.getenv("TAGGER_MAX_TAGS", "3"))
+MIN_ALIAS_LENGTH = CONFIG["tagger"]["min_alias_length"]
+BATCH_SIZE = CONFIG["tagger"]["batch_size"]
+MAX_TAGS = CONFIG["tagger"]["max_tags"]
 
 
 @lru_cache(maxsize=1)
 def tagger():
-    return chat_model(CANONICAL_MODEL).with_structured_output(
+    return chat_model(CONFIG["models"]["tagger"]).with_structured_output(
         TaggingDecision,
         method="json_schema",
         strict=True,

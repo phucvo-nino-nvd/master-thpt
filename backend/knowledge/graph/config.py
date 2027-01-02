@@ -1,12 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from dotenv import load_dotenv
 
-import os
+from common.utils import CONFIG
 
-
-load_dotenv()
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -20,10 +17,10 @@ KNOWLEDGE_GRAPH_PATH = KG_DIR / "knowledge_graph.json"
 
 
 EXTRACTED_DIR = KG_DIR / "extracted"
-EXTRACTION_MODEL = os.getenv("OPENROUTER_EXTRACT_MODEL", "")
-CANONICAL_MODEL = os.getenv("OPENROUTER_CANONICAL_MODEL", "")
-EMBEDDING_MODEL = os.getenv("OPENROUTER_EMBEDDING_MODEL", "openai/text-embedding-3-small")
-KG_OFFLINE = os.getenv("KG_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
+EXTRACTION_MODEL = CONFIG["models"]["extract"]
+CANONICAL_MODEL = CONFIG["models"]["canonical"]
+EMBEDDING_MODEL = CONFIG["models"]["embedding"]
+KG_OFFLINE = CONFIG["graph"]["offline"]
 
 
 CANONICAL_DIR = KG_DIR / "canonical"
@@ -37,10 +34,10 @@ CANONICAL_SUMMARY_PATH = CANONICAL_DIR / "canonicalization_summary.json"
 SEMANTIC_DIR = KG_DIR / "semantic"
 SEMANTIC_PAIR_DIR = SEMANTIC_DIR / "pairs"
 SEMANTIC_EMBEDDING_CACHE_PATH = SEMANTIC_DIR / "embeddings.json"
-SEMANTIC_TOP_K = int(os.getenv("SEMANTIC_TOP_K", "8"))
-SEMANTIC_MIN_SIMILARITY = float(os.getenv("SEMANTIC_MIN_SIMILARITY", "0.82"))
-SEMANTIC_EMBEDDING_BATCH_SIZE = int(os.getenv("SEMANTIC_EMBEDDING_BATCH_SIZE", "64"))
-SEMANTIC_JUDGE_BATCH_SIZE = int(os.getenv("SEMANTIC_JUDGE_BATCH_SIZE", "20"))
+SEMANTIC_TOP_K = CONFIG["graph"]["semantic_top_k"]
+SEMANTIC_MIN_SIMILARITY = CONFIG["graph"]["semantic_min_similarity"]
+SEMANTIC_EMBEDDING_BATCH_SIZE = CONFIG["graph"]["semantic_embedding_batch_size"]
+SEMANTIC_JUDGE_BATCH_SIZE = CONFIG["graph"]["semantic_judge_batch_size"]
 
 
 LINK_DIR = KG_DIR / "link"
@@ -48,10 +45,10 @@ LINK_PAIR_DIR = LINK_DIR / "pairs"
 LINK_CYCLE_DIR = LINK_DIR / "cycles"
 LINK_SUMMARY_PATH = KG_DIR / "link_summary.json"
 LINK_EMBEDDING_CACHE_PATH = LINK_DIR / "embeddings.json"
-LINK_TOP_K = int(os.getenv("LINK_TOP_K", "10"))
-LINK_MIN_SIMILARITY = float(os.getenv("LINK_MIN_SIMILARITY", "0.72"))
-LINK_EMBEDDING_BATCH_SIZE = int(os.getenv("LINK_EMBEDDING_BATCH_SIZE", "64"))
-LINK_MODEL = os.getenv("OPENROUTER_LINK_MODEL") or CANONICAL_MODEL
+LINK_TOP_K = CONFIG["graph"]["link_top_k"]
+LINK_MIN_SIMILARITY = CONFIG["graph"]["link_min_similarity"]
+LINK_EMBEDDING_BATCH_SIZE = CONFIG["graph"]["link_embedding_batch_size"]
+LINK_MODEL = CONFIG["models"].get("link") or CANONICAL_MODEL
 
 
 NEO4J_DIR = KG_DIR / "neo4j"

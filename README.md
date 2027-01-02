@@ -47,8 +47,8 @@ in parallel and checks practice stock in the background after saving the results
   the daily review as the reason a question was picked.
 - **Placement test and learning path.** A short placement test (playable as a guest, before
   signing up) places the learner on a grade 12 stage map built from the textbook chapters. Each
-  station is cleared at `STATION_PASS_RATE`; obstacles and skip tests guard the jumps.
-- **Spaced repetition.** Daily reviews are scheduled with FSRS and capped by `REVIEW_DAILY_LIMIT`.
+  station uses `quest.station_pass_rate` as its pass threshold. Obstacles and skip tests guard the jumps.
+- **Spaced repetition.** Daily reviews are scheduled with FSRS and capped by `practice.review_daily_limit`.
   Cards are not stored: they are replayed from the answer history on every request.
 - **Practice that restocks itself.** The system checks how many questions the student still has
   available for the selected concept. It searches for more papers only when the bank falls short.
@@ -117,9 +117,8 @@ filters duplicates by fingerprint and the Tagger maps only new questions to the 
 | **Crawler** | `backend/roles/crawler` | Web search | Finds exam papers by topic and skips known URLs. |
 | **Parser** | `backend/roles/parser` | OCR | Extracts questions from exam papers and teacher uploads. |
 
-Teacher, Verifier, Learner and Author read their models from `OPENROUTER_<ROLE>_MODEL`.
-Tagger uses `OPENROUTER_CANONICAL_MODEL`. Grading runs across questions in a thread pool
-(`MAX_GRADING_WORKERS`), with tracing through LangSmith.
+Choose each role's model under `models` in [`backend/config.yaml`](backend/config.yaml).
+`grading.max_workers` limits the number of questions graded in parallel.
 
 ## Data stores
 
@@ -159,61 +158,131 @@ learning path.
 
 ## API
 
-See the [FastAPI routes](backend/api/router.py) or open `/docs` on the backend for request and
-response schemas. The OpenAPI specification is available at `/openapi.json`.
+Expand a group to see its routes. For request and response schemas, open `/docs` or
+`/openapi.json` on the backend. See the [FastAPI router](backend/api/router.py) for the implementation.
 
-Use a Clerk bearer token for the routes below, except for the signed Clerk webhook.
-**Pro** routes return `402` on the free plan. **Teacher** actions require the teacher role.
+Send a Clerk bearer token unless the route is public or uses a webhook signature.
+**Pro** routes return `402` on the free plan. **Teacher** and **Student** labels indicate the required role.
+
+<details>
+<summary><strong>Account and notifications</strong></summary>
 
 | Route | Purpose |
 | --- | --- |
 | `GET /api/me` | Read the profile, role, settings, plan, XP and streak. |
 | `PATCH /api/me` | Update profile fields, settings or saved exams. Choose a role during onboarding. |
+| `GET /api/push/key` | **Student** · Get the public key for browser push notifications. |
+| `PUT /api/push/subscription` | **Student** · Register a browser’s `endpoint` for assignment reminders. |
+| `DELETE /api/push/subscription` | **Student** · Send the same `endpoint` in the request body to stop reminders on that browser. |
+| `GET /api/push/sw.js` | **Public** · Load the service worker that displays reminders. |
+| `POST /api/clerk/webhook` | **Signed webhook** · Verify the Svix signature and clear local user data on `user.deleted`. |
+
+</details>
+
+<details>
+<summary><strong>Classes and membership</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
 | `GET /api/classes` | List classes you teach or have joined, with their assigned worksheets. Only the teacher receives the roster and invite code. |
 | `POST /api/classes` | **Teacher** · Create a class with `name`, `grade` and `teacher_name`. Each class gets its own six-character code. |
-| `POST /api/classes/{class_id}/assignments` | **Teacher** · Assign a shared `document_id` or a worksheet with `title`, `duration` and `questions`. Pass a nonempty list of class `member_ids` to limit recipients or omit it for the whole class. An optional ISO 8601 `deadline` with time zone closes submissions at that instant. |
 | `POST /api/classes/preview` | **Student** · Check a `code` and see the class and teacher before joining. |
 | `POST /api/classes/join` | **Student** · Confirm membership with `code` and `student_name`. |
 | `POST /api/classes/{class_id}/invite` | **Teacher** · Replace this class's code and invalidate its previous link. Members stay enrolled. |
-| `DELETE /api/classes/{class_id}/members/{member_id}` | **Teacher** · Remove one membership. Students use `me` as the member ID to leave. |
+| `DELETE /api/classes/{class_id}/members/{member_id}` | **Teacher** · Remove a member by ID. **Student** · Use `me` to leave the class. |
+
+</details>
+
+<details>
+<summary><strong>Assignments and class dashboard</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/classes/{class_id}/assignments` | **Teacher** · Assign a shared paper by `document_id` or send a worksheet with `title`, `duration` and `questions`. |
+| `GET /api/classes/{class_id}/assignments/{assignment_id}/results` | **Teacher** · Check each recipient’s submission status and score, along with the class average. |
+| `GET /api/classes/{class_id}/dashboard` | **Teacher** · Review six weeks of scores and mastery, topic breakdowns, error groups and missing work. Set `week=YYYY-Www` to select the final week. |
+
+Omit `member_ids` to assign to the whole class, or pass a nonempty list for a group.
+An optional `deadline` must be a future ISO 8601 timestamp with a time zone. Submissions close at that time.
+If the API returns `422` with `missing_tags`, fill in the missing topics and retry with one list of `tags` per question.
+
+</details>
+
+<details>
+<summary><strong>Exam bank and OCR uploads</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
 | `GET /api/documents` | List exam papers and the student's completion status. |
-| `GET /api/documents/{document_id}` | Load an exam or practice set. Pass `history_id` to revisit a previous set. |
+| `GET /api/documents/{document_id}` | Load an exam, assignment or practice set. Pass `history_id` to revisit an attempt. |
 | `GET /api/teacher/questions` | **Teacher** · List topics and question counts, or pass `knowledge_id` to browse shared questions for a topic. |
 | `GET /api/ingest` | Read the approval mode and queued papers. |
 | `POST /api/ingest/mode` | Set the `manual` query parameter to `true` or `false`. |
+| `POST /api/ingest/approve` | Approve a queued `url` for background ingestion or upload a `file` to the editor (**Teacher** only). |
 | `DELETE /api/ingest` | Remove a queued paper by `url`. |
-| `POST /api/ingest/approve` | Approve a queued `url` for background ingestion or upload a `file` to the editor (**Teacher** only). See upload options below. |
+
+**Teacher uploads.** Send a multipart `file` of up to 32 MiB and omit `url`. PDFs use `providers.ocr`
+by default. Set `provider=datalab` or `provider=smartreader` for a single upload. JPEG, PNG and WebP
+uploads use Datalab. Both providers return an editable draft without adding questions to the shared bank.
+
+**Public images.** When `artifacts/data/` exists, `GET` and `HEAD` requests to
+`/api/images/{document}/images/{filename}` serve JPEG, PNG and WebP images.
+
+</details>
+
+<details>
+<summary><strong>Learning path and daily review</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
 | `GET /api/quest` | Read placement status and learning path progress. |
 | `POST /api/quest/start` | Start the learning path. |
-| `POST /api/quest/reset` | Reset placement and return the updated path. |
 | `GET /api/quest/{item_id}` | Load an available placement, station, stage, obstacle or skip test. |
-| `GET /api/review` | Get today's FSRS review questions and focus concept. |
+| `POST /api/quest/reset` | Reset placement and return the updated path. |
 | `GET /api/knowledge_graph` | Read the knowledge graph with mastery and streak. |
+| `GET /api/review` | Get today's FSRS review questions and focus concept. |
+
+</details>
+
+<details>
+<summary><strong>Practice sets</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
 | `GET /api/practice/sets` | Find practice sets by topic using the `query` parameter. |
-| `GET /api/practice/status` | Check background progress while the system prepares practice questions. |
 | `POST /api/practice/update` | **Pro** · Request a topic and generate missing questions if needed. |
+| `GET /api/practice/status` | Check background progress while the system prepares practice questions. |
 | `POST /api/practice/check-question` | Grade one question and save the result to the attempt. |
-| `POST /api/exams/submit` | Submit an attempt for grading. |
-| `GET /api/exams/grading-status` | Poll for the active exam, grading result or error. |
-| `POST /api/history` | Start an attempt and receive a `history_id`. |
+
+</details>
+
+<details>
+<summary><strong>Submissions, grading and history</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/exams/submit` | Submit an exam or class assignment for grading. |
+| `GET /api/exams/grading-status` | Poll for grading progress, the result or an error. Pass `attempt_id` to check a specific submission. |
+| `POST /api/history` | Start an attempt and receive a `history_id`. For class assignments, use `POST /api/exams/submit`. |
 | `GET /api/history` | List the signed-in user's attempts. |
 | `GET /api/history/{history_id}` | Read one attempt with answers and per-question evaluations. |
+
+</details>
+
+<details>
+<summary><strong>AI tutor, voice and error diagnosis</strong></summary>
+
+| Route | Purpose |
+| --- | --- |
 | `POST /api/hints` | Stream a hint for the requested level via server-sent events (SSE). |
 | `POST /api/solutions` | Stream a worked solution for a graded question (SSE). |
 | `POST /api/teacher/chat` | **Pro** · Stream a tutor reply (SSE). For a question-specific reply, the final event includes a `reply_id` for feedback. |
-| `POST /api/teacher/feedback` | Rate a reply with `up` or `down`, update the feedback or set `rating` to `null` to remove it. |
+| `POST /api/teacher/feedback` | Rate a reply with `up` or `down`. Include `reasons` or `details` for `down`. Set `rating` to `null` to remove feedback. |
 | `POST /api/voice/stt` | Transcribe multipart `audio` and return `transcript`. Accepts mono 16-bit PCM WAV up to 5 minutes and 10 MiB. |
 | `POST /api/voice/tts` | Convert `text` of up to 5,000 characters into speech and return `audio_url`. |
 | `POST /api/learner/diagnose` | Submit `history_id` and up to three confirmed transcripts for different missed questions. Returns diagnoses and the selected concept. |
-| `POST /api/clerk/webhook` | Verify the Svix signature and handle Clerk's `user.deleted` event to clear the user's local data. |
 
-**Teacher uploads.** Send a multipart `file` of up to 32 MiB to `/api/ingest/approve` and omit
-the `url` query parameter. The default `provider=datalab` accepts PDF, JPEG, PNG and WebP.
-Use `provider=smartreader` for VNPT SmartReader on PDFs. Both return an editable draft without
-adding questions to the shared bank.
-
-**Static files.** When `artifacts/data/` exists, FastAPI also mounts it at `/api/images/{path}`
-for `GET` and `HEAD` requests without a bearer token.
+</details>
 
 ## Local development
 
@@ -225,12 +294,18 @@ Two processes: FastAPI on port 8000 and Next.js on port 3000. The browser only e
 cp .env.example .env
 cp frontend/.env.example frontend/.env.local
 ```
-Fill `.env` with your Tavily, Datalab, OpenRouter, LangSmith and Clerk settings. For VNPT
-SmartVoice (`VNPT_STT_*`, `VNPT_TTS_*`) and SmartReader (`VNPT_SMARTREADER_*`), set the
-token ID, token key and access token for each service.
+Keep credentials and private connection details in the root `.env`. For each VNPT service
+you use, set its token ID, token key and access token. SmartBot also needs `VNPT_SMARTBOT_BOT_ID`.
+SmartVoice uses `VNPT_STT_*` and `VNPT_TTS_*`.
 
-The optional `VNPT_SMARTBOT_*` fields in [`.env.example`](.env.example) cover the token ID,
-token key, access token and bot ID. Teacher chat still uses OpenRouter even when these fields are set.
+Edit [`backend/config.yaml`](backend/config.yaml) and restart the backend to change settings.
+For Docker, rebuild with the deployment command below.
+
+| Setting | Default | Alternative |
+| --- | --- | --- |
+| `providers.chat` | `openrouter` | `smartbot` uses VNPT for Teacher chat only. Grading, hints and solutions keep using `models.teacher`. |
+| `providers.ocr` | `datalab` | `smartreader` uses VNPT for PDF exam papers. Image uploads, Word links and textbooks still use Datalab. |
+| `langsmith.tracing` | `true` | Set to `false` to disable tracing. With a LangSmith key, traces can include student messages and answers. |
 
 Set the Clerk keys and Pro plan ID in `frontend/.env.local`. Use `MOCK_ACCOUNT=True` to run
 the UI without signing in.
@@ -250,16 +325,19 @@ npm install
 npm run dev
 ```
 
-4. **Tests:**
+4. **Tests**
+
+Run both commands from the repository root with `pytest` installed in `backend/.venv`.
+
 ```bash
-(cd backend && .venv/bin/python -m pytest -q)
-(cd frontend && npm run typecheck)
+backend/.venv/bin/python -m pytest -q backend/tests/units
+npm --prefix frontend run typecheck
 ```
 
 ## Deployment
 
-`backend/docker-compose.yml` runs the API behind Caddy, which serves HTTPS for `DOMAIN` from
-`.env`. `artifacts/` is mounted as a volume so the databases and item bank survive rebuilds.
+`backend/docker-compose.yml` runs the API behind Caddy. Set `DOMAIN` in the deployment environment
+for HTTPS on a custom host. It defaults to `localhost`. The `artifacts/` volume persists across rebuilds.
 
 ```bash
 cd backend
@@ -303,6 +381,7 @@ npm run deploy:pages
 ```
 .
 ├── backend/                                # FastAPI service, port 8000
+│   ├── config.yaml                         # models, providers and tuning
 │   ├── main.py                             # grade(), ingest(), stock_practice(), approve()
 │   ├── api/                                # every /api route, schemas, account
 │   ├── roles/
@@ -312,7 +391,7 @@ npm run deploy:pages
 │   │   ├── author/                         # writes items when the crawler finds nothing
 │   │   ├── tagger/                         # item -> knowledge nodes
 │   │   ├── crawler/                        # Tavily search, skips known URLs
-│   │   └── parser/                         # Datalab OCR, then split into items
+│   │   └── parser/                         # OCR, then split into items
 │   ├── knowledge/
 │   │   ├── bank/                           # dedupe, append, item lookup
 │   │   └── graph/                          # offline graph build and prerequisite queries
@@ -342,7 +421,7 @@ npm run deploy:pages
 │   ├── learner/                            # learner.db
 │   └── item_bank.jsonl                     # the practice pool
 ├── assets/                                 # workflow.png and workflow.html
-├── .env.example                            # keys and tuning knobs
+├── .env.example                            # credentials and private connections
 └── README.md
 ```
 

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
-import { getDocument, getTeacherQuestions, readWorksheet } from '@/shared/api/client';
+import { getDocument, getTeacherQuestions, readWorksheet, type OcrProvider } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { fold, imageNote, imageNotes, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
 import { Dialog, Icon } from './ui';
@@ -123,8 +123,8 @@ export function WorksheetEditor(props: Props) {
 	const remote = useQuestions('exam', source?.documentId);
 	const [dragging, setDragging] = useState(false);
 	const [error, setError] = useState('');
-	const [smartReader, setSmartReader] = useState(false);
-	const provider = smartReader ? 'smartreader' : 'datalab';
+	const [provider, setProvider] = useState<OcrProvider | ''>('');
+	const smartReader = provider === 'smartreader';
 	const [upload, setUpload] = useState<AbortController>();
 	const [failed, setFailed] = useState<File>();
 
@@ -149,7 +149,7 @@ export function WorksheetEditor(props: Props) {
 		setUpload(controller);
 		setError('');
 		try {
-			const exam = await readWorksheet(file, provider, controller.signal);
+			const exam = await readWorksheet(file, provider || undefined, controller.signal);
 			setSource({
 				file, title: exam.title, duration: exam.duration_minutes, count: exam.total_questions,
 				questions: exam.questions.map(toQuestion), warnings: exam.warnings, pagesRead: exam.pages_read,
@@ -184,7 +184,8 @@ export function WorksheetEditor(props: Props) {
 						<label className={`${s.flex} ${s.sampleLine}`}>
 							<small>Đọc đề bằng</small>
 							<span className={s.select}>
-								<select value={provider} onChange={e => { setSmartReader(e.target.value === 'smartreader'); setError(''); }}>
+								<select value={provider} onChange={e => { setProvider(e.target.value as typeof provider); setError(''); }}>
+									<option value="">Mặc định hệ thống</option>
 									<option value="datalab">Datalab</option>
 									<option value="smartreader">VNPT SmartReader (PDF)</option>
 								</select>

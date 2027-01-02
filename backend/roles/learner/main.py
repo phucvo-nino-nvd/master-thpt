@@ -9,6 +9,7 @@ import os
 import re
 
 from common.schema import Evaluation
+from common.utils import CONFIG
 from history.schema import HistoryQuestion
 from knowledge.bank.main import Item
 from knowledge.graph.query import get_prerequisites, requires
@@ -22,7 +23,7 @@ from .schema import ErrorDiagnosis
 from .service import ERROR_CONFIDENCE_THRESHOLD, get_mastery, knowledge_of
 
 
-LEARNER_MODEL = os.getenv("OPENROUTER_LEARNER_MODEL")
+LEARNER_MODEL = CONFIG["models"]["learner"]
 DIAGNOSIS_CLARITY = (
     "There is not enough evidence to identify a primary error.",
     "There is some evidence, but more than one primary error is plausible.",
@@ -117,7 +118,7 @@ def diagnose_answer(
 def classify(prompt: str, candidate_concepts: dict[str, str] | None, *, ask_verifier: bool = False) -> dict:
     learner = TypeSafeClient(
         api_key=os.environ["OPENROUTER_API_KEY"],
-        base_url="https://openrouter.ai/api",
+        base_url=CONFIG["openrouter"]["learner_base_url"],
         model=LEARNER_MODEL,
     )
 

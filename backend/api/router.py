@@ -41,13 +41,13 @@ from roles.learner.schema import DiagnosisRequest
 from roles.learner.service import GRADE, MIN_QUESTIONS, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
 from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
-from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
+from roles.teacher.main import chat, chat_model_name, explain, give_hint
 from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score_on_ten
 from roles.teacher.schema import CHAT_RESPONSE_LIMIT, ChatFeedback, ChatRequest, HintRequest, SolutionRequest, TTSRequest
 from roles.teacher.voice import synthesize
 from roles.tagger.main import node_names
 from common.schema import Evaluation
-from common.utils import normalized
+from common.utils import CONFIG, normalized
 from history import db as history_db
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, save_diagnoses, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, HistoryRequest
@@ -61,8 +61,8 @@ from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, Cla
 ROOT_DIR = Path(__file__).resolve().parents[2]
 IMAGES_DIR = ROOT_DIR / "artifacts" / "data"
 SECTION_ORDER = {"multiple_choice": 0, "true_false": 1, "short_answer": 2}
-PRACTICE_CARD_LIMIT = int(os.getenv("PRACTICE_CARD_LIMIT", "6"))
-PRACTICE_DURATION = int(os.getenv("PRACTICE_DURATION", "0"))
+PRACTICE_CARD_LIMIT = CONFIG["practice"]["card_limit"]
+PRACTICE_DURATION = CONFIG["practice"]["duration"]
 CLERK_WEBHOOK_SECRET = os.getenv("CLERK_WEBHOOK_SECRET", "")
 SECONDS_PER_QUESTION = (30, 90, 300)
 graded: dict[str, GradingStatus] = {}
@@ -919,7 +919,7 @@ def post_ingest_approve(
     background: BackgroundTasks,
     url: str | None = None,
     file: UploadFile | None = None,
-    provider: Literal["datalab", "smartreader"] = "datalab",
+    provider: Literal["datalab", "smartreader"] | None = None,
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id = credential_user_id(creds)
@@ -1137,7 +1137,7 @@ def get_teacher_questions(
 
 
 def reply_id_of(user_id: str, question_id: str, prompt: str, response: str, nonce: str) -> str:
-    payload = json.dumps([nonce, user_id, question_id, prompt, response, TEACHER_MODEL]).encode()
+    payload = json.dumps([nonce, user_id, question_id, prompt, response, chat_model_name()]).encode()
     return nonce + hmac.digest(history_db.feedback_key(), payload, "sha256").hex()
 
 
@@ -1182,7 +1182,7 @@ def post_teacher_feedback(
         expected = reply_id_of(user_id, request.question_id, request.prompt, request.response, request.reply_id[:32])
         if not hmac.compare_digest(request.reply_id, expected):
             raise HTTPException(403, "Không xác nhận được câu trả lời. Em thử hỏi lại nhé.")
-    save_chat_feedback(user_id, request, TEACHER_MODEL)
+    save_chat_feedback(user_id, request, chat_model_name())
     return {"ok": True}
 
 
