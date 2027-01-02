@@ -7,6 +7,7 @@ from history import db as history_db, main as history
 from knowledge.bank import main as bank
 from roles.learner import db, feedback
 from roles.learner.context import ERROR_TYPE_CRITERIA
+from roles.learner.evidence import verified_result_agrees
 from roles.learner.schema import ErrorDiagnosis
 
 
@@ -92,7 +93,7 @@ def test_error_guides_the_practice_format_without_revealing_the_key(setup_bank, 
     {"transcript": ""}, {"transcript": "???"}, {"transcript": "Em không biết ạ."},
     {"transcript": "Em đoán bừa."}, {"transcript": "Em chọn A."}, {"transcript": "-3,5"},
     {"transcript": "Em chưa hiểu chỗ này."}, {"transcript": "Em không biết cách làm câu này ạ."},
-    {"transcript": "Em khoanh đại đáp án B."},
+    {"transcript": "Em khoanh đại đáp án B."}, {"transcript": "Em tính được kết quả bằng 3."},
 ])
 def test_insufficient_evidence_never_uses_a_fallback_topic(setup_bank, monkeypatch, kwargs):
     monkeypatch.setattr(feedback, "attempted_question_ids", lambda **kw: pytest.fail("No practice lookup expected"))
@@ -102,21 +103,21 @@ def test_insufficient_evidence_never_uses_a_fallback_topic(setup_bank, monkeypat
     assert result["prerequisite_for"] is result["practice_reason"] is None
 
 
-@pytest.mark.parametrize("checks, action", [
-    (["1/3 = 1/3 = 0.333333"], "số bị chia"),
-    (["2+3*4 = 14"], "tính lại"),
-    ([], feedback.GUIDANCE["calculation_error"][1]),
+@pytest.mark.parametrize("transcript, checks, action", [
+    ("Em lấy 1 chia 3 được 3.", ["1/3 = 1/3 = 0.333333"], "số bị chia"),
+    ("Em tính 2+3*4 = 20.", ["2+3*4 = 14"], "tính lại"),
+    ("Em tính 2+3*4 = 20.", [], feedback.GUIDANCE["calculation_error"][1]),
 ])
-def test_specific_action_only_for_verified_arithmetic(setup_bank, checks, action):
+def test_specific_action_only_for_verified_arithmetic(setup_bank, transcript, checks, action):
     setup_bank((item("fresh", "short_answer"), "tangent"))
     diagnosis = ErrorDiagnosis(
         error_type="calculation_error", confidence=.9, knowledge_id="tangent", arithmetic_checks=checks,
     )
     result = feedback.feedback_for(
         diagnoses={"source": diagnosis}, items={"source": item("source")},
-        transcripts={"source": "Em tính được kết quả bằng 3."}, user_id="me",
+        transcripts={"source": transcript}, user_id="me",
     )["source"]
-    assert action in result["action"]
+    assert result["status"] == "guided" and action in result["action"]
 
 
 def test_direct_prerequisite_only_and_no_promise_if_stock_is_empty(setup_bank):
@@ -217,6 +218,110 @@ def test_more_answer_only_replies_clarify_instead_of_diagnosing(text):
 ])
 def test_a_step_is_preserved_even_if_the_student_says_they_are_unsure(text):
     assert feedback.has_explanation(text)
+
+
+@pytest.mark.parametrize("transcript, focus", [
+    ("Em tính được kết quả bằng 3.", "trước khi chốt"),
+    ("Đáp án em chọn là D ạ.", "trước khi chốt"),
+    ("Kết quả: 5.", "trước khi chốt"),
+    ("Em bấm Casio ra 5.", "trước khi chốt"),
+    ("Em ghi Đ S Đ S.", "trước khi chốt"),
+    ("x = −3,25", "trước khi chốt"),
+    ("Mình đoán 3/4 thôi.", "dữ kiện"),
+    ("Em đoán x = 5.", "dữ kiện"),
+    ("Em nhìn thấy 12 trong phương án nên khoanh.", "dữ kiện"),
+    ("Em chép đề 4x + 8 = 0 rồi dừng.", "sau khi chép"),
+    ("Em ghi lại dữ kiện x³, chưa biết làm thêm.", "sau khi chép"),
+    ("Em lấy 2 chia 3, nhưng là câu trước. Câu này em quên.", "khi nộp"),
+    ("Em có chia hai vế rồi. Thật ra em chưa từng chia ở bài này.", "khi nộp"),
+    ("Em tính diện tích rồi, mà em không hề tính gì cả.", "khi nộp"),
+    ("Em không biết tính thế nào, kết quả 6 cũng là đoán.", "dữ kiện"),
+    ("Em chọn D vì thấy D đúng.", "dữ kiện"),
+    ("Em thấy quen nên chọn A.", "dữ kiện"),
+    ("Em không nhớ cách làm bài này nữa.", "dữ kiện"),
+    ("Em dùng công thức.", "công thức"),
+    ("Em nhầm dấu trừ.", "trước và sau"),
+    ("Em tính 11 - 4 = 6, nhưng em cũng nói 11 trừ 4 bằng 7.", "khi nộp"),
+    ("Em chọn A nhưng em lại chọn B.", "khi nộp"),
+    ("Em vừa đổi dấu vừa không đổi dấu khi chuyển vế.", "khi nộp"),
+])
+def test_ask_for_one_missing_step_even_if_model_is_confident(setup_bank, transcript, focus):
+    assert not feedback.has_explanation(transcript)
+    entry = hint(transcript=transcript, confidence=1.0)
+    assert entry["status"] == "clarify"
+    assert focus in entry["action"].lower() and entry["action"].count("?") == 1
+    assert entry["knowledge_id"] is entry["practice_question_id"] is entry["practice_reason"] is None
+
+
+@pytest.mark.parametrize("text", [
+    "Em đoán B, nhưng em đã thay x bằng 0 để thử.",
+    "Em chưa rõ, em nhân 6 với x rồi trừ 4.",
+    "Em chép đề x² = 4, sau đó em thay x bằng 2.",
+    "Em nhớ nhầm câu trước. Câu này em chia cả hai vế cho 5.",
+    "Em không hề chia, em nhân với 2 để khử mẫu.",
+    "Em chỉ xét hai đầu mút của đoạn.",
+    "Em không chắc, em lấy 15 chia cho 5 được 4.",
+    "Em tính 11-4=6, em sửa lại thành 11-4=7 rồi nhân với 2.",
+    "Em chọn B, sau đó em tính lại 9-4=5 rồi chọn C.",
+    "Em ghi 2/3 = 0,67 rồi ghi chi tiết 2/3 = 0,667.",
+    "Em tính 6+3=9 rồi lấy 6-3=3.",
+    "Em không chắc nhưng em xét đạo hàm thấy nó âm trên khoảng này.",
+    "Em dùng công thức diện tích hình tròn vì đề cho bán kính.",
+    "Lúc đầu em chọn A, sau đó em thay x = 1 rồi chọn B.",
+    "Em tính 7-3=5, à không, 7-3=4.",
+    "Em tính 1+2=3, kết quả là 3 nên em chọn B.",
+    "Em tìm được hai nghiệm x = 1 và x = 4.",
+    "Em đổi dấu từ âm sang dương vì đạo hàm qua điểm cực tiểu.",
+])
+def test_preserve_reasoning_around_doubt_corrections_and_distinct_steps(text):
+    assert feedback.has_explanation(text)
+
+
+def test_sign_hint_uses_the_actual_step_and_respects_corrections(setup_bank):
+    step = "Em chuyển vế mà quên đổi dấu."
+    assert "chuyển hạng tử" in hint("algebra_error", transcript=step)["action"]
+    corrected = hint("algebra_error", transcript=step + " Em đã tự sửa rồi rút gọn tiếp.")
+    assert corrected["status"] == "guided" and "chuyển hạng tử" not in corrected["action"]
+    inequality = hint("wrong_condition", transcript="Em chia hai vế cho số âm mà không đổi chiều.")
+    assert "bất đẳng thức" in inequality["action"]
+    uncertain = hint(None, transcript=step)
+    assert uncertain["status"] == "clarify" and "trước và sau" in uncertain["action"]
+
+
+@pytest.mark.parametrize("transcript", [
+    "Em đếm mọi chỗ đạo hàm bằng không, không xét xem có đổi dấu không.",
+    "Em cho đạo hàm bằng 0 rồi lấy tất cả các nghiệm, em quên xét dấu.",
+    "Em chỉ xét dấu khi qua nghiệm của đạo hàm.",
+])
+def test_derivative_sign_analysis_is_not_an_unexplained_sign_slip(setup_bank, transcript):
+    assert feedback.has_explanation(transcript)
+    entry = hint("wrong_condition", target="derivative", transcript=transcript)
+    assert entry["status"] == "guided" and "hai phía" in entry["action"]
+    assert "chuyển hạng tử" not in entry["action"]
+
+
+def test_mentioning_a_derivative_sign_without_an_actual_step_still_needs_context(setup_bank):
+    text = "Em chưa biết xét dấu của đạo hàm."
+    assert not feedback.has_explanation(text)
+    entry = hint("wrong_condition", target="derivative", transcript=text)
+    assert entry["status"] == "clarify" and "khoảng nào" in entry["action"]
+    assert entry["practice_question_id"] is None
+
+
+@pytest.mark.parametrize("transcript, checks, agrees", [
+    ("Em lấy 15 chia cho 5 được 3.", ["15/5 = 3"], True),
+    ("Em tính 1/3 = 0,33.", ["1/3 = 1/3 = 0.333333"], True),
+    ("Em tính 1/3 = 0,32.", ["1/3 = 1/3 = 0.333333"], False),
+    ("Em tính 7 × 6 = 41.", ["7*6 = 42"], False),
+    ("Em tính 7 × 6 = 42.", ["7*6 = 42"], True),
+    ("Em tính 7 × 6 = 42 rồi lấy 42-9 = 35.", ["7*6 = 42"], False),
+    ("Em tính 2+2=4.", ["2*2 = 4"], False),
+    ("Em tính 2+2=4+1.", ["2+2 = 4"], False),
+    ("Em tính 3² · 5/3 = 15.", ["5/3 = 5/3 = 1.66667"], False),
+    ("Em tính 7/8 = 0,875.", ["7/8 = 7/0"], False),
+])
+def test_verifier_agreement_requires_the_same_complete_numeric_claim(transcript, checks, agrees):
+    assert verified_result_agrees(transcript, checks) is agrees
 
 
 def write_pairs(*rows):

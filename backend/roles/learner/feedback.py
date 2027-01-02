@@ -14,6 +14,8 @@ from knowledge.bank.dedup import make_fingerprint
 from knowledge.bank.main import Item, items_of, question_issue
 from knowledge.graph.query import requires
 from roles.teacher.rubric import answer_of
+from .evidence import follow_up, missing_step, sign_action, verified_result_agrees
+from .practice import focus_reason
 from .schema import ErrorDiagnosis
 from .service import ERROR_CONFIDENCE_THRESHOLD, knowledge_of, pending_of
 
@@ -88,18 +90,7 @@ FIGURE_REFERENCE = re.compile(
 
 
 def has_explanation(transcript: str) -> bool:
-    # An answer or an admission of guessing alone is not a worked step.
-    text = " ".join(normalized(transcript).split()).strip(" .!?…")
-    if re.fullmatch(r"(?:dung|sai|d|s)(?:[ ,;./-]+(?:dung|sai|d|s)){1,3}", text):
-        return False
-    return bool(re.search(r"\w", text)) and not re.fullmatch(
-        r"(?:em |minh )?(?:da )?(?:(?:khong|chua) (?:biet|hieu|nho|ro|chac)(?: cach)?(?: lam)?(?: (?:cau|bai|cho|y) nay)?|"
-        r"(?:(?:chon|khoanh|doan|tra loi|nghi|tinh ra) )?(?:bua |dai )?(?:(?:dap an|phuong an|ket qua) )?"
-        r"(?:la )?(?:[a-d]|dung|sai|[+-]?\d+(?:[.,]\d+)?(?:/[+-]?\d+)?)|"
-        r"(?:chon|khoanh|doan)(?: bua| dai)?|lam sai|quen roi)"
-        r"(?: thoi| nua)?(?: a)?",
-        text,
-    )
+    return missing_step(transcript) is None
 
 
 def _reviewed_pairs() -> set[tuple[str, str, str, str]]:
@@ -155,6 +146,11 @@ def feedback_for(
     preferred = {}
     for qid, transcript in transcripts.items():
         diagnosis = diagnoses.get(qid)
+        question = missing_step(transcript)
+        if diagnosis and diagnosis.error_type == "calculation_error" and verified_result_agrees(
+            transcript, diagnosis.arithmetic_checks
+        ):
+            question = question or follow_up(transcript, "")
         target = diagnosis.knowledge_id if diagnosis else None
         tagged = tags.get(qid, [])
         # Match the candidate boundary of diagnose_transcripts, per question.
@@ -165,13 +161,13 @@ def feedback_for(
         if (
             not diagnosis or not target or target not in nodes or (target not in tagged and not prerequisite_for)
             or diagnosis.confidence < ERROR_CONFIDENCE_THRESHOLD
-            or diagnosis.error_type not in GUIDANCE or not has_explanation(transcript)
+            or diagnosis.error_type not in GUIDANCE or question
             or qid not in items
         ):
             feedback[qid] = {
                 "status": "clarify",
                 "title": "Chưa đủ thông tin để xác định chỗ vướng",
-                "action": "Em đã dùng dữ kiện nào và làm bước gì để đi đến đáp án đó?",
+                "action": question or follow_up(transcript, items[qid].type if qid in items else ""),
                 "concept": None,
                 "prerequisite_for": None,
                 "knowledge_id": None,
@@ -180,6 +176,8 @@ def feedback_for(
             }
             continue
         title, action, kind = GUIDANCE[diagnosis.error_type]
+        if diagnosis.error_type in {"algebra_error", "wrong_condition", "calculation_error"}:
+            action = sign_action(transcript) or action
         if diagnosis.error_type == "calculation_error" and diagnosis.arithmetic_checks:
             expression = diagnosis.arithmetic_checks[0].partition(" = ")[0]
             if len(diagnosis.arithmetic_checks) == 1 and re.fullmatch(r"-?\d+(?:\.\d+)?/-?\d+(?:\.\d+)?", expression):
@@ -221,18 +219,14 @@ def feedback_for(
         diagnosis = diagnoses[qid]
         assert diagnosis is not None and target is not None
 
-        def approved(candidate: str) -> bool:
-            return (qid, target, diagnosis.error_type, candidate) in reviewed
-
-        def priority(candidate: str) -> tuple[bool, bool, bool, str]:
-            question_type = bank.get(candidate, {}).get("type")
-            return not approved(candidate), question_type != kind, question_type != items[qid].type, candidate
-
-        for candidate in sorted(pending.get(target, []), key=priority):
+        explanation = " ".join(normalized(transcripts[qid]).split())
+        best = None
+        for candidate in pending.get(target, []):
             if candidate not in bank or candidate in seen:
                 continue
             # A question also tagged with a dependent would skip ahead again.
-            if any((other, target) in prerequisites for other in candidate_tags.get(candidate, [])):
+            topics = candidate_tags.get(candidate, [])
+            if target not in topics or any((other, target) in prerequisites for other in topics):
                 continue
             try:
                 item = Item.model_validate(bank[candidate])
@@ -241,11 +235,23 @@ def feedback_for(
             fingerprint = make_fingerprint(item)
             if fingerprint in used or not _usable(item):
                 continue
+            approved = (qid, target, diagnosis.error_type, candidate) in reviewed
+            focus = focus_reason(target, diagnosis.error_type, explanation, item)
+            # A reviewed link outranks heuristics. For a prerequisite prefer a
+            # question focused on that foundation over another composite task.
+            extras = len(set(topics) - {target}) if hint["prerequisite_for"] else 0
+            priority = (not approved, focus is None, extras, item.type != kind, item.type != items[qid].type, candidate)
+            if best is None or priority < best[0]:
+                reason = focus or PRACTICE_REASON[item.type]
+                if approved:
+                    reason = "Giáo viên đã đối chiếu câu này với bước cần luyện. " + reason
+                elif not focus and hint["prerequisite_for"] and not extras:
+                    reason = "Câu này tập trung vào kiến thức nền cần ôn trước. " + reason
+                best = (priority, candidate, fingerprint, reason)
+        if best is not None:
+            _, candidate, fingerprint, reason = best
             hint["practice_question_id"] = candidate
-            hint["practice_reason"] = (
-                "Giáo viên đã đối chiếu câu này với bước cần luyện. " if approved(candidate) else ""
-            ) + PRACTICE_REASON[item.type]
+            hint["practice_reason"] = reason
             seen.add(candidate)
             used.add(fingerprint)
-            break
     return feedback

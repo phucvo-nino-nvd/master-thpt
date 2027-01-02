@@ -177,6 +177,53 @@ def test_review_skips_provider_for_guesses_but_keeps_other_worked_steps(case):
     model.system_one.assert_called_once()
 
 
+@pytest.mark.parametrize("text", [
+    "Em tính được kết quả bằng 3.",
+    "Em chọn A vì em đoán bừa.",
+    "Em tính 7+4=13 nhưng em cũng tính 7+4=11.",
+    "Em quên đổi dấu.",
+])
+def test_review_requests_one_detail_without_using_a_model_or_stocking(case, text):
+    client, payload, model, _ = case
+    model.system_one = Mock(side_effect=AssertionError("No model call expected"))
+    payload.update(include_feedback=True, transcripts=[{"question_id": "q1", "transcript": text}])
+    reply = client.post(URL, json=payload).json()
+    assert reply["diagnoses"] == {"q1": None}
+    assert reply["knowledge_id"] is reply["concept"] is None
+    entry = reply["feedback"]["q1"]
+    assert entry["status"] == "clarify" and entry["action"].count("?") == 1
+    assert entry["arithmetic_checks"] == [] and entry["practice_question_id"] is None
+    model.system_one.assert_not_called()
+    router.main.crawl_requests.assert_not_called()
+
+
+@pytest.mark.parametrize("transcript, expected", [
+    ("Em tính 7 cộng 4 bằng 12.", "guided"),
+    ("Em tính 7 cộng 4 bằng 11.", "clarify"),
+    ("Em tính 7+4=12, rồi em sửa lại 7+4=11.", "clarify"),
+    ("Em tính 7+4=12, rồi em sửa lại thành 11.", "clarify"),
+])
+def test_verified_calculation_requires_an_actual_discrepancy(case, transcript, expected):
+    client, payload, model, _ = case
+    payload.update(include_feedback=True, transcripts=[{"question_id": "q1", "transcript": transcript}])
+    final = result("DAO_HAM")
+    final.choices["error_type"].choice = "calculation_error"
+    model.system_one = Mock(side_effect=[result(TANGENT, needs_verification=True), final])
+    reply = client.post(URL, json=payload).json()
+    entry = reply["feedback"]["q1"]
+    assert model.system_one.call_count == 2
+    assert entry["arithmetic_checks"] == ["7+4 = 11"] and entry["status"] == expected
+    assert "11" not in entry["action"] and "12" not in entry["action"]
+    if expected == "clarify":
+        assert reply["diagnoses"]["q1"]["error_type"] == "other"
+        assert reply["knowledge_id"] is entry["knowledge_id"] is entry["practice_question_id"] is None
+        assert ("trước hay sau" if "sửa" in transcript else "tiếp theo") in entry["action"]
+        router.main.crawl_requests.assert_not_called()
+    else:
+        assert reply["diagnoses"]["q1"]["error_type"] == "calculation_error"
+        assert entry["knowledge_id"] == "DAO_HAM" and "tính lại" in entry["action"]
+
+
 def test_only_numeric_arithmetic_goes_to_verifier(monkeypatch):
     calculate = Mock(wraps=verifier.calculate)
     monkeypatch.setattr(verifier, "calculate", calculate)

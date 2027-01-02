@@ -34,6 +34,12 @@
 	margin-top: 9px;
 	padding-top: 11px;
 	font-size: 13px;
+	max-width: 68ch;
+}
+.reason strong {
+	display: block;
+	margin-bottom: 2px;
+	font-weight: 800;
 }
 
 .calculations {
@@ -111,6 +117,18 @@
 	line-height: 1.6;
 	white-space: normal;
 }
+.stepProgress {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin-bottom: 6px;
+	color: var(--muted);
+	font: 700 12px/1.4 var(--sans);
+}
+.stepProgress span { display: flex; gap: 3px; }
+.stepProgress i { width: 17px; height: 4px; border-radius: 2px; background: #dcdff0; }
+.stepProgress i.current { background: var(--indigo); }
+.stepProgress i.done { background: var(--green-2); }
 .answerRow {
 	display: flex;
 	flex-wrap: wrap;
@@ -118,12 +136,14 @@
 	gap: 9px;
 	margin-top: 10px;
 }
-.answerRow label {
-	flex: 1 1 98px;
-	max-width: 155px;
+.numberField {
+	position: relative;
+	flex: 1 1 112px;
+	max-width: 172px;
 	min-width: 0;
 	font: 700 13px/1.4 var(--sans);
 }
+.numberField label { display: block; }
 .answerRow input {
 	box-sizing: border-box;
 	width: 100%;
@@ -132,7 +152,7 @@
 	border: 1px solid #8890be;
 	border-radius: 8px;
 	background: #fff;
-	padding-inline: 10px;
+	padding-inline: 9px 42px;
 	font: 600 16px/1.4 var(--mono);
 	color: var(--nav);
 }
@@ -151,6 +171,18 @@
 	cursor: pointer;
 }
 .answerRow button:hover { background: #e3e4ff; }
+.numberField button.sign {
+	position: absolute;
+	right: 1px;
+	bottom: 1px;
+	padding: 0;
+	min-height: 42px;
+	width: 37px;
+	border: none;
+	border-left: 1px solid #d4d6ee;
+	border-radius: 0 7px 7px 0;
+	font: 500 20px/1 var(--mono);
+}
 .stepRight p, .stepHint p { margin-top: 10px; }
 .stepRight { color: #086653; }
 .stepHint { color: #81381a; }
@@ -178,8 +210,8 @@
 @media (max-width: 540px) {
 	.coach { padding: 14px; }
 	.buttons > * { width: 100%; }
-	.answerRow button { width: 100%; }
-	.answerRow label { max-width: none; }
+	.answerRow > button { width: 100%; }
+	.numberField { max-width: none; }
 	.heading h2 { font-size: 16px; }
 }
 

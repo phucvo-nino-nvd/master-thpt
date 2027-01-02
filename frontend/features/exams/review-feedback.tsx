@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AgentIcon, PencilIcon } from '@/components/icons';
 import { examHref } from '@/lib/format';
 import { diagnose, transcribe } from '@/shared/api/client';
@@ -24,27 +24,48 @@ function StepCheck({ guidance }: { guidance: NonNullable<Awaited<ReturnType<type
 	return (
 		<details className={s.tryStep}>
 			<summary>{step.title}</summary>
-			<StepInputs step={step} key={index} focus={index > 0} onNext={index + 1 < stepCount ? () => setIndex(index + 1) : undefined} />
+			<StepInputs step={step} key={index} index={index} onNext={index + 1 < stepCount ? () => setIndex(index + 1) : undefined} />
 		</details>
 	);
 }
 
-function StepInputs({ step, focus, onNext }: { step: Step; focus: boolean; onNext?: () => void }) {
+function StepInputs({ step, index, onNext }: { step: Step; index: number; onNext?: () => void }) {
 	const [answers, setAnswers] = useState(() => step.fields.map(() => ''));
 	const [feedback, setFeedback] = useState<ReturnType<typeof checkStep>>();
+	const fields = useRef<(HTMLInputElement | null)[]>([]);
+	const prefix = useId();
+	const update = (n: number, value: string) => {
+		setAnswers(current => current.map((answer, i) => i === n ? value : answer));
+		setFeedback(undefined);
+	};
+	const toggleSign = (n: number) => {
+		// Decimal keyboards on some phones have no minus key.
+		const raw = answers[n].trim();
+		update(n, /^[-−]/.test(raw) ? raw.slice(1) : '-' + raw.replace(/^\+/, ''));
+		fields.current[n]?.focus();
+	};
 	const check = () => setFeedback(checkStep(step, answers));
+	const completed = !!feedback?.correct && !onNext;
 	return (
 		<fieldset className={s.stepFields}>
-			<legend>{step.prompt}</legend>
+			<legend>
+				<span className={s.stepProgress}>
+					Tự kiểm {index + 1}/{stepCount}
+					<span aria-hidden="true">
+						{Array.from({ length: stepCount }, (_, i) => (
+							<i key={i} className={i < index || (i === index && feedback?.correct) ? s.done : i === index ? s.current : ''} />
+						))}
+					</span>
+				</span>
+				{step.prompt}
+			</legend>
 			<div className={s.answerRow}>
 				{step.fields.map(([label], n) => (
-					<label key={label}>
-						{label}
-						<input type="text" inputMode="decimal" autoComplete="off" maxLength={16} value={answers[n]} autoFocus={focus && n === 0}
-							onChange={event => {
-								setAnswers(answers.map((value, i) => i === n ? event.target.value : value));
-								setFeedback(undefined);
-							}}
+					<div className={s.numberField} key={label}>
+						<label htmlFor={prefix + n}>{label}</label>
+						<input id={prefix + n} ref={el => { fields.current[n] = el; }} type="text" inputMode="decimal"
+							autoComplete="off" maxLength={16} value={answers[n]} autoFocus={index > 0 && n === 0}
+							onChange={event => update(n, event.target.value)}
 							onKeyDown={event => {
 								if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
 									event.preventDefault();
@@ -52,24 +73,29 @@ function StepInputs({ step, focus, onNext }: { step: Step; focus: boolean; onNex
 									check();
 								}
 							}} />
-					</label>
+						<button type="button" className={s.sign} aria-label={'Đổi dấu ô ' + label}
+							title="Đổi dấu" onClick={() => toggleSign(n)}>±</button>
+					</div>
 				))}
-				{feedback?.correct && onNext
+				{!completed && (feedback?.correct && onNext
 					? <button type="button" onClick={onNext}>Thử số khác</button>
-					: <button type="button" onClick={check}>Kiểm tra bước này</button>}
+					: <button type="button" onClick={check}>Kiểm tra bước này</button>)}
 			</div>
 			<div role="status" className={feedback?.correct ? s.stepRight : s.stepHint}>
 				{feedback && <p><strong>{feedback.correct ? 'Đúng rồi.' : 'Thử lại nhé.'}</strong> {feedback.message}</p>}
+				{completed && <p>Em đã làm đúng cả {stepCount} lượt. Hãy thử lại bước này trong bài gốc.</p>}
 			</div>
-			<p className={s.hint}>Bài tự kiểm trên máy này. Điểm và tiến độ không thay đổi.</p>
+			<p className={s.hint}>Tự kiểm không thay đổi điểm và tiến độ.</p>
 		</fieldset>
 	);
 }
 
+type Guidance = Awaited<ReturnType<typeof diagnose>>;
 export type VoiceNote = 'unclear' | (VoiceMeter & {
 	transcript: string;
 	typed?: boolean;
-	result?: Awaited<ReturnType<typeof diagnose>>;
+	result?: Guidance;
+	revising?: { transcript: string; result: Guidance };
 	pending?: Blob | Blob[];
 	sending?: boolean;
 	error?: string;
@@ -178,14 +204,24 @@ export function ReviewFeedback({ historyId, questionId, answer, missedParts, not
 		onNote();
 	};
 
+	const restore = () => {
+		if (!draft?.revising || draft.sending) return;
+		follow.current = true;
+		onNote({ ...draft, ...draft.revising, revising: undefined, error: undefined });
+	};
+
 	const edit = () => {
 		setError('');
 		follow.current = true;
-		onNote(draft ? { ...draft, result: undefined } : { typed: true, transcript: '', levels: [], seconds: 0 });
+		onNote(draft && result !== undefined
+			? { ...draft, result: undefined, revising: { transcript: draft.transcript, result } }
+			: { typed: true, transcript: '', levels: [], seconds: 0 });
 	};
 
 	const transcript = draft?.transcript.trim() ?? '';
-	const canSend = draft && editing && !draft.sending && transcript.length > 0 && transcript.length <= 12000;
+	const followUp = draft?.revising?.result?.status === 'clarify' ? draft.revising.result.action : null;
+	const unchanged = !!followUp && transcript === draft?.revising?.transcript;
+	const canSend = draft && editing && !draft.sending && !unchanged && transcript.length > 0 && transcript.length <= 12000;
 	const send = async () => {
 		if (!canSend || inFlight.current) return;
 		inFlight.current = true;
@@ -193,7 +229,7 @@ export function ReviewFeedback({ historyId, questionId, answer, missedParts, not
 		try {
 			const response = await diagnose(historyId, questionId, transcript);
 			follow.current = true;
-			onNote({ ...draft, result: response, transcript, error: undefined });
+			onNote({ ...draft, result: response, transcript, revising: undefined, error: undefined });
 		} catch (failure) {
 			onNote({ ...draft, error: getApiErrorMessage(failure, 'Chưa gửi được. Em thử lại nhé.') });
 		} finally {
@@ -247,7 +283,9 @@ export function ReviewFeedback({ historyId, questionId, answer, missedParts, not
 					</details>
 					{result?.status === 'guided' && <StepCheck guidance={result} />}
 					{result?.status === 'guided' && !practice && <p className={s.hint}>Chưa có câu mới phù hợp trong kho. Em có thể kiểm tra lại bài gốc theo gợi ý trên.</p>}
-					{practice && result?.practice_reason && <p className={s.reason}>{result.practice_reason}</p>}
+					{practice && result?.practice_reason && (
+						<p className={s.reason}><strong>Vì sao luyện câu này?</strong>{result.practice_reason}</p>
+					)}
 					<div className={s.buttons}>
 						{practice && <Link className={s.go} href={practice} prefetch={false}>Thử một câu mới</Link>}
 						<button type="button" className={result?.status === 'clarify' ? s.go : s.textButton} onClick={edit}>
@@ -259,10 +297,12 @@ export function ReviewFeedback({ historyId, questionId, answer, missedParts, not
 				<>
 					<div className={s.heading}>
 						<AgentIcon size={32} aria-hidden="true" />
-						<h2>{focus ? `Em đã làm ${focus} thế nào?` : 'Em đã làm thế nào?'}</h2>
+						<h2>{followUp ? 'Bổ sung một bước' : focus ? `Em đã làm ${focus} thế nào?` : 'Em đã làm thế nào?'}</h2>
 					</div>
+					{followUp && <p className={s.action}>{followUp}</p>}
 					<p className={s.hint}>
-						{editing && !draft?.typed ? 'Kiểm tra bản chép trước khi gửi cho AI nhé.' :
+						{followUp ? 'Em sửa hoặc viết tiếp vào phần đã gửi bên dưới.' :
+							editing && !draft?.typed ? 'Em kiểm tra lại dấu âm, số mũ và phân số trong bản chép trước khi gửi nhé.' :
 							'Kể lại một bước em đã làm để AI giúp em tìm chỗ vướng. Đừng ghi thông tin cá nhân.'}
 					</p>
 					{!editing && (
@@ -314,6 +354,9 @@ export function ReviewFeedback({ historyId, questionId, answer, missedParts, not
 								<button type="button" className={s.go} disabled={!canSend} onClick={send}>
 									{draft.sending ? <><span className={s.spinner} /> Đang phân tích…</> : 'Gửi lời giải thích'}
 								</button>
+								{draft.revising && (
+									<button type="button" className={s.textButton} disabled={draft.sending} onClick={restore}>Quay lại nhận xét</button>
+								)}
 								<button type="button" className={s.textButton} disabled={draft.sending} onClick={cancel}>Hủy</button>
 							</div>
 						</>
