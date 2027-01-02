@@ -3,9 +3,10 @@
 import { useClerk } from '@clerk/clerk-react';
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { useAccount } from '@/components/account-provider';
+import { TimezoneSelect, useAccount } from '@/components/account-provider';
 import { ChevronUpIcon, LogoutIcon } from '@/components/icons';
 import { useLoad } from '@/lib/api';
+import { VIETNAM_TIMEZONE } from '@/lib/format';
 import { createClass, getClassDashboard, getTeacherClasses, MOCK_ACCOUNT, removeMember, renewInvite, type ClassDashboard, type ClassMember, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { Assignments, type Selection } from './assignments';
@@ -348,7 +349,8 @@ function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, 
 
 export default function TeacherPage() {
 	const { signOut } = useClerk();
-	const { name: teacher } = useAccount();
+	const { name: teacher, account } = useAccount();
+	const timeZone = account.settings.timezone ?? VIETNAM_TIMEZONE;
 	const [page, setPage] = useState<{ view: View; selection?: Selection }>({ view: latest ? 'home' : 'classes' });
 	const { view } = page;
 	const [version, setVersion] = useState(0);
@@ -363,9 +365,10 @@ export default function TeacherPage() {
 	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | Detail | 'topics' | 'report' | null>(null);
 	const emptyRoom = room && !room.students.length;
 	const roomId = !MOCK_ACCOUNT && !emptyRoom && view !== 'classes' ? room?.id : undefined;
-	const report = useLoad(async () => roomId ? { week, data: await getClassDashboard(roomId, week || undefined) } : null,
-		null, [roomId, week, version]);
-	const dashboard = !report.loading && !report.error && report.data?.week === week && report.data.data.class_id === roomId
+	const report = useLoad(async () => roomId ? { week, timeZone, data: await getClassDashboard(roomId, week || undefined) } : null,
+		null, [roomId, week, timeZone, version]);
+	const dashboard = !report.loading && !report.error && report.data?.week === week
+		&& report.data.timeZone === timeZone && report.data.data.class_id === roomId
 		? report.data.data : undefined;
 	const summary = dashboard?.weekly.at(-1);
 	const current = room ? summary : latest;
@@ -606,6 +609,11 @@ export default function TeacherPage() {
 								<ChevronUpIcon />
 							</summary>
 							<div className={s.accountMenu}>
+								<label htmlFor="timezone">Khu vực và múi giờ</label>
+								<div className={s.select}>
+									<TimezoneSelect />
+									<Icon name="down" />
+								</div>
 								{MOCK_ACCOUNT ? <Link href="/today" className={s.btn}><Icon name="left" /> Về trang học</Link> :
 									<button type="button" className={s.btn} onClick={() => signOut({ redirectUrl: '/onboarding' })}>
 										<LogoutIcon size={16} /> Đăng xuất
@@ -710,7 +718,7 @@ export default function TeacherPage() {
 						<Students key={room ? room.id + view : undefined} view={view} onFilter={view => setPage({ view })} room={room}
 							onOpen={student => 'score' in student ? profile(student) : setDialog({ memberId: student.id })}
 							dashboard={dashboard} support={support} onManage={setAction} onBack={() => navigate('classes')}>{classStatus || reportStatus}</Students>}
-					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} classes={classes}
+					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} classes={classes} timeZone={timeZone}
 						classStatus={classStatus} groupStatus={reportStatus} week={summary && weekDate(summary.date)}
 						groups={dashboard ? [
 							{ id: 'care', name: 'Cần hỗ trợ', ids: support.map(m => m.id) },

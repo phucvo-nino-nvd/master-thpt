@@ -1,10 +1,12 @@
 'use client';
 
-import { useAuth, useUser } from '@clerk/clerk-react';
+import { useAuth, useClerk, useUser } from '@clerk/clerk-react';
 import { redirect, usePathname, useSelectedLayoutSegment } from 'next/navigation';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useLoad } from '@/lib/api';
-import { Account, AccountUpdate, getAccount, MOCK_ACCOUNT, updateAccount } from '@/shared/api/client';
+import { REGIONS, VIETNAM_TIMEZONE, regionText } from '@/lib/format';
+import { readPending, writePending } from '@/lib/pending';
+import { Account, AccountUpdate, getAccount, getPushKey, MOCK_ACCOUNT, subscribeDevice, unsubscribeDevice, updateAccount } from '@/shared/api/client';
 import { CamelLoading } from './camel-loading';
 
 export const MINUTE_OPTIONS = [10, 20, 30, 45];
@@ -34,7 +36,7 @@ const NEW_ACCOUNT: Account = {
 	gains: [],
 	activity: [],
 	saved_exam_ids: [],
-	settings: { remind: true, sound: true, minutes: 20 },
+	settings: { remind: true, sound: true, minutes: 20, timezone: VIETNAM_TIMEZONE },
 };
 
 type AccountContextValue = {
@@ -61,9 +63,55 @@ export const avatarBg = (index: number) => {
 export const initialsOf = (name: string) =>
 	(name.trim().split(/\s+/).map((word) => word[0]).join('').slice(-2) || '?').toUpperCase();
 
+const PUSH_OWNER = 'push-owner';
+
+export async function deviceSubscription() {
+	if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+	const registration = await navigator.serviceWorker.getRegistration('/');
+	return registration?.pushManager.getSubscription() ?? null;
+}
+
+export async function disablePush() {
+	const subscription = await deviceSubscription();
+	if (subscription) {
+		await subscription.unsubscribe();
+		await unsubscribeDevice(subscription.endpoint).catch(() => {});
+	}
+	localStorage.removeItem(PUSH_OWNER);
+}
+
+export async function enablePush(userId: string) {
+	if (await Notification.requestPermission() !== 'granted') return false;
+	const { public_key } = await getPushKey();
+	await navigator.serviceWorker.register('/api/push/sw.js', { scope: '/' });
+	const registration = await navigator.serviceWorker.ready;
+	const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: public_key });
+	try {
+		writePending(PUSH_OWNER, userId);
+		await subscribeDevice(subscription.endpoint);
+		return true;
+	} catch (error) {
+		await subscription.unsubscribe();
+		localStorage.removeItem(PUSH_OWNER);
+		throw error;
+	}
+}
+
+export function useStudentSignOut() {
+	const { signOut } = useClerk();
+	return async () => {
+		if (readPending(PUSH_OWNER)) await disablePush().catch(() => {});
+		await signOut({ redirectUrl: '/onboarding' });
+	};
+}
+
 export function AccountProvider({ children }: Readonly<{ children: React.ReactNode }>) {
 	const { user } = useUser();
-	const { isSignedIn } = useAuth();
+	const { isLoaded, isSignedIn, userId } = useAuth();
+	useEffect(() => {
+		const owner = readPending<string>(PUSH_OWNER);
+		if (isLoaded && owner && owner !== userId) void disablePush().catch(() => {});
+	}, [isLoaded, userId]);
 	const section = useSelectedLayoutSegment();
 	const path = usePathname();
 	const [version, setVersion] = useState(0);
@@ -98,3 +146,32 @@ export function AccountProvider({ children }: Readonly<{ children: React.ReactNo
 }
 
 export const useAccount = () => useContext(AccountContext);
+
+export function TimezoneSelect({ className }: { className?: string }) {
+	const { account, save } = useAccount();
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState(false);
+	const zone = account.settings.timezone ?? VIETNAM_TIMEZONE;
+
+	return (
+		<>
+			<select id="timezone" className={className} value={zone} aria-disabled={saving}
+				onChange={async event => {
+					if (saving) return;
+					setSaving(true);
+					setError(false);
+					try {
+						await save({ settings: { timezone: event.target.value } });
+					} catch {
+						setError(true);
+					} finally {
+						setSaving(false);
+					}
+				}}>
+				{!REGIONS[zone] && <option value={zone}>{zone}</option>}
+				{Object.keys(REGIONS).map(timeZone => <option key={timeZone} value={timeZone}>{regionText(timeZone)}</option>)}
+			</select>
+			{error && <span role="alert">Chưa lưu được múi giờ. Vui lòng thử lại.</span>}
+		</>
+	);
+}

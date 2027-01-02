@@ -70,7 +70,7 @@ export default function TodayPage() {
 					};
 	const minutes = Math.max(1, Math.round((card.count * (review?.focus?.seconds_per_question ?? DEFAULT_SECONDS_PER_QUESTION)) / 60));
 	const counted = card.count > 0 && !!daily && daily.current < daily.target;
-	const now = new Date();
+	const hour = new Date().toLocaleTimeString('en-GB', { timeZone: account.settings.timezone, hour: '2-digit', hourCycle: 'h23' });
 	const sub = account.kept_today
 		? 'Lửa hôm nay giữ rồi. Làm thêm là cộng XP thôi.'
 		: account.streak
@@ -87,7 +87,7 @@ export default function TodayPage() {
 							<Rive src="mascot_hello" knockout fit="cover" fireonload trigger={`clic salut|${waves}`} bool="detect mouse=true" />
 						</div>
 						<div className={s.bubble}>
-							{mounted && <div className={s.greeting}>{greetingOf(now.getHours(), name)}</div>}
+							{mounted && <div className={s.greeting}>{greetingOf(Number(hour), name)}</div>}
 							<div className={s.sub}>{sub}</div>
 						</div>
 					</div>

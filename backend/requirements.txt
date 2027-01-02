@@ -2,6 +2,7 @@ python-dotenv
 fastapi
 python-multipart
 requests
+py-vapid>=1.9.6,<2
 fastapi-clerk-auth>=0.0.7
 uvicorn[standard]
 datalab-python-sdk

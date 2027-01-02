@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from contextlib import nullcontext
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from dotenv import load_dotenv
 from sqlite3 import Connection, Row
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import json
 import os
@@ -72,7 +73,7 @@ def item_of(row: Row, legacy: dict[str, float]) -> HistoryItem:
         correct_count=row["correct_count"],
         total_questions=row["total_questions"],
         duration_seconds=row["duration_seconds"],
-        created_at=row["created_at"],
+        created_at=row["created_at"].replace(" ", "T") + "Z",
     )
 
 
@@ -278,35 +279,34 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
     return list(runs.values())
 
 
-def streak(*, user_id: str | None = None) -> int:
-    with get_connection() as conn:
-        today = conn.execute("SELECT DATE('now', 'localtime') AS day").fetchone()["day"]
-        query = """
-            SELECT DISTINCT DATE(answered_at, 'localtime') AS day
-            FROM history_question
-            JOIN history ON history.id = history_question.history_id
-        """
-        params: tuple[str, ...] = ()
-        if user_id:
-            query += " WHERE history.user_id = ?"
-            params = (user_id,)
-        query += " ORDER BY day DESC"
-        rows = conn.execute(query, params).fetchall()
+def local_day(timestamp: str, zone: ZoneInfo) -> date:
+    return datetime.fromisoformat(timestamp).replace(tzinfo=timezone.utc).astimezone(zone).date()
 
-    days = [date.fromisoformat(row["day"]) for row in rows]
 
-    if not days or (date.fromisoformat(today) - days[0]).days > 1:
-        return 0
-
-    count = 1
-
-    for previous, current in zip(days, days[1:]):
-        if (previous - current).days != 1:
-            break
-
+def streak_days(days: set[str], today: date) -> int:
+    cursor = today if today.isoformat() in days else today - timedelta(days=1)
+    count = 0
+    while cursor.isoformat() in days:
         count += 1
-
+        cursor -= timedelta(days=1)
     return count
+
+
+def streak(*, user_id: str | None = None, zone: ZoneInfo | None = None) -> int:
+    zone = zone or ZoneInfo("Asia/Ho_Chi_Minh")
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT q.answered_at
+            FROM history_question q JOIN history h ON h.id = q.history_id
+            WHERE (:user IS NULL OR h.user_id = :user)
+              AND ((json_type(q.student_answer) = 'text' AND TRIM(json_extract(q.student_answer, '$')) != '')
+                OR (json_type(q.student_answer) = 'array' AND json_array_length(q.student_answer) > 0))
+            """,
+            {"user": user_id},
+        )
+        days = {local_day(row["answered_at"], zone).isoformat() for row in rows}
+    return streak_days(days, datetime.now(zone).date())
 
 
 def batches_of(rows: list[Row]) -> list[CrawlerResponse]:

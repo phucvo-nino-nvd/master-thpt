@@ -141,7 +141,7 @@ export type Account = {
 	gains: { name: string; from: number; to: number }[];
 	activity: { date: string; count: number }[];
 	saved_exam_ids: string[];
-	settings: { remind: boolean; sound: boolean; minutes: number };
+	settings: { remind: boolean; sound: boolean; minutes: number; timezone: string };
 };
 
 export type AccountUpdate = Partial<Omit<Account, 'settings'>> & { settings?: Partial<Account['settings']> };
@@ -188,7 +188,11 @@ const post = <T>(url: string, body?: object) => api.post<T>(url, body).then((res
 export const getAccount = () => get<Account>('/me');
 export const updateAccount = (body: AccountUpdate) => api.patch<Account>('/me', body).then((res) => res.data);
 
-export type ClassAssignment = { id: string; title: string; duration: number; count: number; member_ids?: string[]; deadline?: string };
+export const getPushKey = () => get<{ public_key: string }>('/push/key');
+export const subscribeDevice = (endpoint: string) => api.put('/push/subscription', { endpoint }, { timeout: 10000 });
+export const unsubscribeDevice = (endpoint: string) => api.delete('/push/subscription', { data: { endpoint }, timeout: 2000 });
+
+export type ClassAssignment = { id: string; title: string; duration: number; count: number; member_ids?: string[]; deadline?: string; submitted?: boolean };
 export type AssignmentResults = {
 	total: number; submitted: number; grading: number; graded: number; missing: number;
 	average: number | null;

@@ -1,4 +1,13 @@
-import type { IngestState, ProcessingSnapshot } from '../shared/api/client';
+import type { Classroom, IngestState, ProcessingSnapshot } from '../shared/api/client';
+
+export function dueAssignments(classes: Classroom[], now: number, grading?: string | null) {
+	return classes.flatMap(room => (room.assignments ?? []).flatMap(work => {
+		if (!work.deadline || work.submitted || work.id === grading) return [];
+		const left = Date.parse(work.deadline) - now;
+		return left > 0 && left <= 3600000
+			? [{ id: work.id, title: work.title, room: room.name, deadline: work.deadline, left }] : [];
+	})).sort((a, b) => a.left - b.left);
+}
 
 export function sourceHref(value: string) {
 	try {

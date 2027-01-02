@@ -240,7 +240,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 		<main className={page.main}>
 			<div className={page.inner}>
 				<h1 className={s.title}><MathInline text={exam.title} /></h1>
-				<p role="alert" className={page.error}>Đã hết hạn nộp bài lúc {deadlineText(exam.deadline)}.</p>
+				<p role="alert" className={page.error}>Đã hết hạn nộp bài lúc {deadlineText(exam.deadline, account.settings.timezone)}.</p>
 				<div className={page.chips}>
 					<Link className={page.chip} href="/classes">Về lớp học</Link>
 					<Link className={page.chip} href="/history">Xem lịch sử</Link>
@@ -505,7 +505,7 @@ export function ExamRoom({ exam, mode, review, retake, limit: questionLimit }: E
 								{review ? (review.duration_seconds === null ? '--:--' : clock(review.duration_seconds)) : clock(remaining ?? elapsed)}
 							</p>
 							<p className={s.timerNote}>
-								{review ? `Đúng ${review.correct_count}/${review.total_questions} câu` : exam.deadline ? `Hạn nộp ${deadlineText(exam.deadline)}` : 'Cố lên, em đang làm rất ổn!'}
+								{review ? `Đúng ${review.correct_count}/${review.total_questions} câu` : exam.deadline ? `Hạn nộp ${deadlineText(exam.deadline, account.settings.timezone)}` : 'Cố lên, em đang làm rất ổn!'}
 							</p>
 						</div>
 

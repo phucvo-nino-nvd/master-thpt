@@ -2,12 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, ty
 import { isAxiosError } from 'axios';
 import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
-import { deadlineText } from '@/lib/format';
+import { deadlineText, localInstant, regionText, tomorrowKey } from '@/lib/format';
 import { assignWorksheet, getAssignmentResults, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { classroom, fold, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
-import { QuestionText, WorksheetEditor, type Worksheet } from './worksheet-editor';
+import { QuestionText, WorksheetEditor, WorksheetPreview, type Worksheet } from './worksheet-editor';
 import s from './teacher.module.css';
 
 export type Selection = { topic: string; ids: string[] };
@@ -29,7 +29,7 @@ const sampleGroups = recipients.map(g => ({ id: g.name, name: g.name, ids: g.ids
 const sampleMembers = roster.map(m => ({ id: String(m.id), name: m.name }));
 const audiences = ['Cả lớp', 'Theo nhóm', 'Chọn học sinh'];
 const emptySheet: Worksheet = { title: '', count: 0, duration: 15, questions: [] };
-const blank = { worksheet: -1, audience: audiences[0], group: '', chosen: [] as string[], search: '', deadline: '' };
+const blank = { worksheet: -1, audience: audiences[0], group: '', chosen: [] as string[], search: '', deadline: undefined as string | undefined };
 
 function TopicPicker({ label, topics, selected, disabled, onPick }: {
 	label: string; topics: MissingTags['topics']; selected: string[]; disabled: boolean; onPick: (id: string) => void;
@@ -166,19 +166,16 @@ function WorkStatus({ work, close }: { work: Assignment; close: () => void }) {
 }
 
 function startDraft(selection?: Selection) {
-	const date = new Date();
-	date.setUTCDate(date.getUTCDate() + 1);
 	return {
 		...blank,
-		deadline: date.toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }) + 'T21:00',
 		audience: selection ? 'Chọn học sinh' : 'Cả lớp',
 		group: selection?.topic ?? '',
 		chosen: selection?.ids ?? [],
 	};
 }
 
-export function Assignments({ request, onDirty, classes, room, groups, classStatus, groupStatus, week, onRoomChange, onAssigned }: {
-	request?: { selection?: Selection }; onDirty: (dirty: boolean) => void;
+export function Assignments({ request, onDirty, classes, room, groups, classStatus, groupStatus, week, timeZone, onRoomChange, onAssigned }: {
+	request?: { selection?: Selection }; onDirty: (dirty: boolean) => void; timeZone: string;
 	groups: { id: string; name: string; ids: string[] }[]; classStatus?: ReactNode; groupStatus?: ReactNode; week?: string;
 	classes: TeacherClass[]; room?: TeacherClass; onRoomChange: (id: string) => void;
 	onAssigned: (id: string, assignment: ClassAssignment) => void;
@@ -189,6 +186,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 	const [mine, setMine] = useState<Question[]>([]);
 	const [assignments, setAssignments] = useState(previous);
 	const [sent, setSent] = useState(false);
+	const [preview, setPreview] = useState<string>();
 	const [status, setStatus] = useState<Assignment | string | null>(null);
 	const [editing, setEditing] = useState<number | 'new' | 'upload' | null>(null);
 	const [draft, setDraft] = useState(blank);
@@ -199,7 +197,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 	const pending = useRef<symbol>();
 
 	useLayoutEffect(() => {
-		setSent(false);
+		setPreview(undefined);
 		setStatus(null);
 		setNotice('');
 		setDraft(d => ({ ...d, group: '', chosen: [], search: '' }));
@@ -208,6 +206,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 		setEditing(null);
 		if (!request) return;
 		setDraft(startDraft(request.selection));
+		setPreview(undefined);
 		setSent(false);
 		setStatus(null);
 		setNotice('');
@@ -227,7 +226,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 
 	if (!request) return null;
 
-	const { worksheet, audience, group, chosen, search, deadline } = draft;
+	const { worksheet, audience, group, chosen, search, deadline = tomorrowKey(timeZone) + 'T21:00' } = draft;
 	const shared = documents.map(doc => ({ documentId: doc.id, title: doc.title, count: doc.total_questions, duration: doc.duration }));
 	const sources: Worksheet[] = [...worksheets, ...shared];
 	const sheet = sources[worksheet];
@@ -241,7 +240,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 	const groupChanged = byGroup && !!group && (chosen.length !== selectedGroup?.ids.length || chosen.some(id => !selectedGroup.ids.includes(id)));
 	const waiting = !!classStatus || (byGroup && !!groupStatus);
 	const changed = !waiting && (groupChanged || (!whole && target.length !== chosen.length));
-	const due = new Date(deadline + '+07:00');
+	const due = localInstant(deadline, timeZone);
 	const future = due.getTime() > Date.now();
 	const query = fold(search.trim());
 	const matches = query ? members.filter(m => fold(m.name).includes(query)) : members;
@@ -249,6 +248,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 
 	const sentCount = room ? room.assignments?.length ?? 0 : assignments.length;
 	const selected = room?.assignments?.find(work => work.id === status);
+	const paper = room?.assignments?.find(work => work.id === preview);
 	const incomplete = missing?.tags.some(tags => !tags.length);
 
 	function pickGroup(id: string) {
@@ -307,7 +307,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 		setAssignments([{
 			title: sheet.title,
 			audience: whole ? wholeClass.name : byGroup ? selectedGroup!.name : target.length === 1 ? target[0].name : 'Học sinh đã chọn',
-			due: deadlineText(due.toISOString()),
+			due: deadlineText(due.toISOString(), timeZone),
 			results: target.map(m => ({ id: Number(m.id), score: null })),
 		}, ...assignments]);
 		setNotice(`Đã giao bài mẫu cho ${target.length} học sinh.`);
@@ -360,17 +360,26 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 			<div className={s.tabline}>
 				<div className={s.group}>
 					<button aria-pressed={!sent} onClick={() => setSent(false)}>Giao bài mới</button>
-					<button aria-pressed={sent} disabled={!sentCount || sending} onClick={() => setSent(true)}>Đã giao ({sentCount})</button>
+					<button aria-pressed={sent} disabled={sending} onClick={() => setSent(true)}>Đã giao ({sentCount})</button>
 				</div>
+				{sent && room && classes.length > 1 && <div className={s.select}>
+					<select aria-label="Xem bài đã giao theo lớp" value={room.id} onChange={e => onRoomChange(e.target.value)}>
+						{classes.map(c => <option key={c.id} value={c.id}>Lớp {c.name} ({c.assignments?.length ?? 0})</option>)}
+					</select>
+					<Icon name="down" />
+				</div>}
 			</div>
 			{sent ? (
 				<section className={s.assignmentList}>
+					{!classStatus && !sentCount && <p className={s.subtitle}>{room ? `Chưa có bài nào được giao cho lớp ${room.name}.` : 'Chưa có bài nào được giao.'}</p>}
 					{room ? room.assignments?.map(work => (
-						<button key={work.id} className={s.workItem} onClick={() => setStatus(work.id)}>
-							<span><strong>{work.title}</strong><small>Lớp {room.name}{work.member_ids && ` · ${work.member_ids.length} học sinh`}</small></span>
-							<span className={s.due}>{work.count} câu · {work.duration} phút{work.deadline && <small>Hạn nộp {deadlineText(work.deadline)}</small>}</span>
-							<span>Xem kết quả</span><Icon name="right" />
-						</button>
+						<div key={work.id} className={s.workItem}>
+							<button className={s.workPreview} aria-haspopup="dialog" onClick={() => setPreview(work.id)}>
+								<strong>{work.title}</strong><small>Lớp {room.name}{work.member_ids && ` · ${work.member_ids.length} học sinh`}</small>
+							</button>
+							<span className={s.due}>{work.count} câu · {work.duration} phút{work.deadline && <small>Hạn nộp {deadlineText(work.deadline, timeZone)}</small>}</span>
+							<button className={s.link} aria-haspopup="dialog" onClick={() => setStatus(work.id)}>Xem kết quả <Icon name="right" /></button>
+						</div>
 					)) : assignments.map((work, index) => {
 						const count = work.results.filter(r => r.score !== null).length;
 						return (
@@ -483,9 +492,11 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 						<div className={s.assignRow}>
 							<label htmlFor="deadline">Hạn nộp</label>
 							<div className={s.field}>
-								<input id="deadline" type="datetime-local" title="Giờ Việt Nam" disabled={sending} value={deadline}
+								<input id="deadline" type="datetime-local" aria-describedby="deadline-zone" disabled={sending} value={deadline}
 									onChange={e => { setDraft({ ...draft, deadline: e.target.value }); setSendError(''); }} required />
-								{!future && <p role="alert" className={s.err}>Chọn hạn nộp sau thời điểm hiện tại.</p>}
+								<small id="deadline-zone">Giờ {regionText(timeZone, future ? due : undefined)}</small>
+								{!future && <p role="alert" className={s.err}>{deadline && Number.isNaN(due.getTime())
+									? 'Giờ này không tồn tại ở múi giờ đã chọn.' : 'Chọn hạn nộp sau thời điểm hiện tại.'}</p>}
 							</div>
 						</div>
 						{!missing && sendError && <p className={s.err} role="alert">{sendError}</p>}
@@ -502,6 +513,7 @@ export function Assignments({ request, onDirty, classes, room, groups, classStat
 					</>}
 				</form>
 			)}
+			{paper && <WorksheetPreview title={paper.title} duration={paper.duration} documentId={paper.id} onClose={() => setPreview(undefined)} />}
 			{selected && room && <WorkResults key={selected.id} room={room} work={selected} close={() => setStatus(null)} />}
 			{status && typeof status !== 'string' && <WorkStatus work={status} close={() => setStatus(null)} />}
 			{room && sheet && missing && <Dialog title="Bổ sung chuyên đề" onClose={() => { if (!pending.current) setMissing(undefined); }}>

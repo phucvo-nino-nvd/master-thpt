@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
+from zoneinfo import available_timezones
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 import base64
@@ -198,6 +199,18 @@ class AssignmentRequest(BaseModel):
         return items
 
 
+TIMEZONES = available_timezones()
+
+
+class PushSubscription(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    endpoint: str = Field(max_length=2048, pattern=(
+        r"^https://((fcm\.googleapis\.com/(fcm/send|wp)|updates\.push\.services\.mozilla\.com/wpush/v[12]"
+        r"|web\.push\.apple\.com)/[a-zA-Z0-9_~:=+-]+|[a-z0-9-]+\.notify\.windows\.com/w/\?token=[a-zA-Z0-9_~:%=&.+/-]+)$"
+    ))
+
+
 class AccountSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -205,6 +218,14 @@ class AccountSettings(BaseModel):
     sound: bool = True
     minutes: Literal[10, 20, 30, 45] = 20
     manual: bool = True
+    timezone: str = "Asia/Ho_Chi_Minh"
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        if value not in TIMEZONES:
+            raise ValueError("Múi giờ không hợp lệ.")
+        return value
 
     @model_validator(mode="before")
     @classmethod

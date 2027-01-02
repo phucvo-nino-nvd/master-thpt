@@ -5,6 +5,7 @@ from functools import cache
 from pathlib import Path
 from secrets import token_bytes
 from threading import Lock
+from py_vapid import Vapid
 
 import sqlite3
 
@@ -72,6 +73,23 @@ def init_db() -> None:
             );
 
             CREATE INDEX IF NOT EXISTS class_assignments_class ON class_assignments(class_id);
+
+            CREATE TABLE IF NOT EXISTS push_key (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                secret BLOB NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS push_subscription (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL REFERENCES account_profile(user_id) ON DELETE CASCADE,
+                endpoint TEXT NOT NULL UNIQUE
+            );
+
+            CREATE TABLE IF NOT EXISTS push_delivery (
+                subscription_id INTEGER NOT NULL REFERENCES push_subscription(id) ON DELETE CASCADE,
+                assignment_id TEXT NOT NULL REFERENCES class_assignments(id) ON DELETE CASCADE,
+                PRIMARY KEY (subscription_id, assignment_id)
+            );
 
             CREATE TABLE IF NOT EXISTS history (
                 id TEXT PRIMARY KEY,
@@ -156,6 +174,17 @@ def init_db() -> None:
             FROM class_assignments a JOIN class_members m ON m.class_id = a.class_id
             WHERE a.member_ids IS NULL OR m.id IN (SELECT value FROM json_each(a.member_ids))
         """)
+
+
+def push_key() -> Vapid:
+    with get_connection() as conn:
+        row = conn.execute("SELECT secret FROM push_key WHERE id = 1").fetchone()
+        if not row:
+            key = Vapid()
+            key.generate_keys()
+            conn.execute("INSERT OR IGNORE INTO push_key VALUES (1, ?)", (key.private_pem(),))
+            row = conn.execute("SELECT secret FROM push_key WHERE id = 1").fetchone()
+        return Vapid.from_pem(row["secret"])
 
 
 @cache

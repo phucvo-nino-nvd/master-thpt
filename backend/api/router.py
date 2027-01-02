@@ -10,9 +10,10 @@ from sqlite3 import IntegrityError
 from threading import Lock
 from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+from zoneinfo import ZoneInfo
 from datalab_sdk import DatalabError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_clerk_auth import (
     ClerkConfig,
@@ -21,10 +22,12 @@ from fastapi_clerk_auth import (
 )
 from typesafe_sdk import TypeSafeError
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import json
+import logging
 import main
 import os
 import re
@@ -50,7 +53,8 @@ from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
 from .account import account_of, assignment_of, assignment_results, class_dashboard, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
-from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
+from .account import push_public_key, remind_assignments, remove_subscription, save_subscription
+from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, PushSubscription, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 IMAGES_DIR = ROOT_DIR / "artifacts" / "data"
@@ -106,8 +110,8 @@ def submission_of(question_id: str, student_answer: str | list[bool | None]) -> 
     return {"item": find_item(question_id), "student_answer": student_answer}
 
 
-def class_work(user_id: str, exam_id: str, *, review: bool = False) -> dict:
-    work = assignment_of(user_id, exam_id, review=review) if user_id else None
+def class_work(user_id: str, exam_id: str, *, review: bool = False, preview: bool = False) -> dict:
+    work = assignment_of(user_id, exam_id, review=review, preview=preview) if user_id else None
     if not work:
         raise HTTPException(404, "Không tìm thấy bài tập trong lớp của em.")
     return work
@@ -373,11 +377,25 @@ def signed_by_clerk(headers: dict, body: bytes) -> bool:
     return any(hmac.compare_digest(expected, signature.partition(",")[2]) for signature in headers.get("svix-signature", "").split())
 
 
+async def reminder_loop():
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await asyncio.to_thread(remind_assignments, main.grading)
+        except Exception as exc:
+            logging.warning("Assignment reminder failed (%s)", type(exc).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     history_db.init_db()
     learner_db.init_db()
-    yield
+    task = asyncio.create_task(reminder_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan)
@@ -466,6 +484,43 @@ def class_user(creds: HTTPAuthorizationCredentials, role: str | None = None) -> 
     return user_id, profile
 
 
+@app.get("/api/push/sw.js", include_in_schema=False)
+def notification_worker() -> Response:
+    return Response("""
+self.addEventListener('push', event => {
+    event.waitUntil(self.registration.showNotification('MASTER THPT', {
+        body: 'Có bài tập chưa nộp sắp hết hạn. Mở Lớp học để xem.',
+        icon: '/favicon.svg', tag: 'assignment-due', renotify: true
+    }));
+});
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+    event.waitUntil(self.clients.openWindow('/classes'));
+});
+""", media_type="application/javascript", headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-store"})
+
+
+@app.get("/api/push/key")
+def notification_key(creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> dict:
+    class_user(creds, "student")
+    return {"public_key": push_public_key()}
+
+
+@app.put("/api/push/subscription", status_code=204)
+def enable_notifications(request: PushSubscription, creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> None:
+    user_id, _ = class_user(creds, "student")
+    try:
+        save_subscription(user_id, request.endpoint)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.delete("/api/push/subscription", status_code=204)
+def disable_notifications(request: PushSubscription, creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> None:
+    user_id, _ = class_user(creds, "student")
+    remove_subscription(user_id, request.endpoint)
+
+
 @app.get("/api/classes")
 def get_classes(creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> list[dict]:
     user_id, profile = class_user(creds)
@@ -476,14 +531,14 @@ def get_classes(creds: HTTPAuthorizationCredentials = Depends(clerk_guard)) -> l
 def get_class_dashboard(
     class_id: str, week: str | None = None, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
-    user_id, _ = class_user(creds, "teacher")
+    user_id, profile = class_user(creds, "teacher")
     try:
         monday = date.fromisoformat(week) if week is not None else None
         if monday and (monday.strftime("%G-W%V") != week or monday.year in (1, 9999)):
             raise ValueError
     except ValueError:
         raise HTTPException(422, "Tuần không hợp lệ.") from None
-    dashboard = class_dashboard(user_id, class_id, monday)
+    dashboard = class_dashboard(user_id, class_id, monday, ZoneInfo(profile.settings.timezone))
     if dashboard is None:
         raise HTTPException(404, "Không tìm thấy lớp.")
     return dashboard
@@ -656,7 +711,7 @@ def get_document(
 ) -> dict:
     user_id = credential_user_id(creds)
     if document_id.startswith("assignment:"):
-        work = class_work(user_id, document_id, review=bool(history_id))
+        work = class_work(user_id, document_id, review=bool(history_id), preview=not history_id)
         exam = exam_of(document_id, work["title"], work["grade"], work["duration"], work["items"])
         if work["deadline"]:
             exam["deadline"] = work["deadline"]
@@ -664,7 +719,7 @@ def get_document(
             reviewed = get_history(history_id, user_id=user_id)
             if not reviewed or reviewed.exam_id != document_id or not reviewed.questions:
                 raise HTTPException(404, "Không tìm thấy bài đã nộp.")
-        else:
+        elif not work["owner"]:
             for question in exam["questions"]:
                 question["answer"] = ""
                 for part in question["parts"]:
@@ -778,6 +833,7 @@ def get_review(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id = credential_user_id(creds)
+    zone = ZoneInfo(settings_of(user_id).timezone)
     runs = runs_of(user_id=user_id)
     answers = [answer for run in runs for answer in run["answers"]]
     knowledge_by_question = knowledge_of(sorted({answer["question_id"] for answer in answers}))
@@ -785,7 +841,7 @@ def get_review(
 
     return {
         **exam_of(
-            f"review:{date.today()}",
+            f"review:{datetime.now(zone).date()}",
             "Luyện tập hôm nay",
             12,
             PRACTICE_DURATION,
@@ -1237,7 +1293,8 @@ def get_graph(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> dict:
     user_id = creds.decoded["sub"]
-    return {**get_knowledge_graph(user_id), "streak": streak(user_id=user_id)}
+    zone = ZoneInfo(settings_of(user_id).timezone)
+    return {**get_knowledge_graph(user_id), "streak": streak(user_id=user_id, zone=zone)}
 
 
 @app.post("/api/clerk/webhook")

@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isAnswered, isCorrect } from '../features/exams/lib/helpers.ts';
-import { pendingSources, processingPhase, sourceHref } from './processing.ts';
+import { dueAssignments, pendingSources, processingPhase, sourceHref } from './processing.ts';
+
+test('the bell lists only unsubmitted assignments in the last hour, soonest first', () => {
+	const now = Date.parse('2027-01-02T09:00:00Z');
+	const work = (id: string, minutes: number) => ({
+		id, title: id, count: 1, duration: 15, deadline: new Date(now + minutes * 60000).toISOString(),
+	});
+	const rooms = [{ id: 'class', name: '12A', grade: 12, teacher_name: 'An', assignments: [
+		work('boundary', 60), work('too early', 61), work('past', -1), work('grading', 12),
+		{ ...work('done', 2), submitted: true }, work('due now', 0), work('soon', 5),
+	] }];
+	assert.deepEqual(dueAssignments(rooms, now, 'grading').map(w => w.id), ['soon', 'boundary']);
+	assert.deepEqual(dueAssignments(rooms, now + 61 * 60000), []);
+});
 
 test('guest scoring compares exact decimals without rounding or parsing text as numbers', () => {
 	const correct = (answer: string, value: string) => isCorrect({ answer }, value);

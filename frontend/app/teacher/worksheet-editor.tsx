@@ -78,6 +78,35 @@ function useQuestions(kind: 'exam' | 'topic', id?: string) {
 	};
 }
 
+export function WorksheetPreview({ title, duration, questions, documentId, onClose }: {
+	title: string; duration: number; questions?: Question[]; documentId?: string; onClose: () => void;
+}) {
+	const [showKeys, setShowKeys] = useState(false);
+	const remote = useQuestions('exam', documentId);
+	const items = questions ?? remote.questions ?? [];
+	return (
+		<Dialog title={title} onClose={onClose}>
+			{remote.loading ? <p role="status">Đang mở đề…</p> : remote.error ? (
+				<div className={s.stack}>
+					<p role="alert">{remote.error}</p>
+					<button className={s.btn} onClick={remote.retry}>Thử lại</button>
+				</div>
+			) : <>
+				<div className={`${s.between} ${s.wrap}`}>
+					<small>{items.length} câu · {duration} phút</small>
+					<label className={`${s.flex} ${s.s}`}><input type="checkbox" checked={showKeys} onChange={e => setShowKeys(e.target.checked)} /> Hiện đáp án</label>
+				</div>
+				{items.map((q, i) => (
+					<section className={s.paperQ} key={i}>
+						<b>Câu {i + 1}.</b> <QuestionText item={q} />
+						{showKeys && <div><small>Đáp án · <Answer item={q} /></small></div>}
+					</section>
+				))}
+			</>}
+		</Dialog>
+	);
+}
+
 export function WorksheetEditor(props: Props) {
 	const { sheet, onClose, catalog, worksheets } = props;
 	const input = useRef<HTMLInputElement>(null);
@@ -205,7 +234,6 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : initialTopic ? 'topic' : 'exam');
 	const [showBank, setShowBank] = useState(false);
 	const [preview, setPreview] = useState(false);
-	const [showKeys, setShowKeys] = useState(false);
 	const answers = useRef<Partial<Record<Question['type'], Question>>>({});
 	const paneSwitch = useRef<HTMLDivElement>(null);
 	const questionText = useRef<HTMLTextAreaElement>(null);
@@ -292,7 +320,6 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 			return notify(`Kiểm tra nội dung và đáp án câu ${invalid + 1}.`);
 		}
 		if (previewOnly) {
-			setShowKeys(false);
 			setPreview(true);
 		} else {
 			onSave({ title: title.trim(), file: sheet.file, questions, count: questions.length, duration: Number(duration) });
@@ -420,20 +447,7 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 				<QuestionBank tab={tab} setTab={setTab} initialTopic={initialTopic} sheet={sheet} catalog={catalog} worksheets={worksheets} questions={questions} mine={mine}
 					onAdd={add} onOpen={i => canLeaveDraft() && select(i)} onCopy={q => canLeaveDraft() && select(active, q)} />
 			</div>
-			{preview && (
-				<Dialog title={title} onClose={() => setPreview(false)}>
-					<div className={`${s.between} ${s.wrap}`}>
-						<small>{questions.length} câu · {duration} phút</small>
-						<label className={`${s.flex} ${s.s}`}><input type="checkbox" checked={showKeys} onChange={e => setShowKeys(e.target.checked)} /> Hiện đáp án</label>
-					</div>
-					{questions.map((q, i) => (
-						<section className={s.paperQ} key={i}>
-							<b>Câu {i + 1}.</b> <QuestionText item={q} />
-							{showKeys && <div><small>Đáp án · <Answer item={q} /></small></div>}
-						</section>
-					))}
-				</Dialog>
-			)}
+			{preview && <WorksheetPreview title={title} duration={Number(duration)} questions={questions} onClose={() => setPreview(false)} />}
 		</>
 	);
 }

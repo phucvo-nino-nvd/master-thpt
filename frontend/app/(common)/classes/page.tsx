@@ -38,7 +38,7 @@ function ClassInfo({ room }: { room: Classroom }) {
 export default function ClassesPage() {
 	const router = useRouter();
 	const requested = useSearchParams().get('code');
-	const { name } = useAccount();
+	const { account, name } = useAccount();
 	const [displayName, setDisplayName] = useState('');
 	const needsName = !name.trim() || name.trim() === 'bạn';
 	const student = (needsName ? displayName : name).trim().slice(0, 100);
@@ -173,7 +173,7 @@ export default function ClassesPage() {
 							const details = <>
 								<ChecklistIcon size={18} />
 								<span>{work.title}<small>{work.count} câu · {work.duration} phút</small>
-									{work.deadline && <small>Hạn nộp {deadlineText(work.deadline)}</small>}
+									{work.deadline && <small>Hạn nộp {deadlineText(work.deadline, account.settings.timezone)}</small>}
 								</span>
 							</>;
 							return work.deadline && Date.parse(work.deadline) <= now

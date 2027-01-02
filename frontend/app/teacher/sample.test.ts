@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ExamQuestion } from '@/shared/api/client';
+import { deadlineText, localDay, localInstant } from '../../lib/format.ts';
 import { classData, classroom, fold, sameQuestion, sampleClass, toQuestion, validQuestion } from './sample.ts';
+
+test('a deadline stays at the same instant across teacher and student time zones', () => {
+	const due = localInstant('2027-01-03T21:00', 'America/New_York');
+	assert.equal(due.toISOString(), '2027-01-04T02:00:00.000Z');
+	assert.equal(localDay(due, 'America/Los_Angeles'), '2027-01-03');
+	assert.equal(localDay(due, 'Asia/Ho_Chi_Minh'), '2027-01-04');
+	assert.match(deadlineText(due.toISOString(), 'Asia/Ho_Chi_Minh'), /09:00/);
+	assert.equal(localInstant('2027-01-04T07:30', 'Asia/Kolkata').getTime(), due.getTime());
+});
+
+test('deadline input rejects missing hours and uses the first occurrence of a repeated hour', () => {
+	assert.ok(Number.isNaN(localInstant('2027-03-14T02:30', 'America/New_York').getTime()));
+	assert.equal(localInstant('2027-11-07T01:30', 'America/New_York').toISOString(), '2027-11-07T05:30:00.000Z');
+});
 
 test('the teacher dashboard starts without a sample class or assignments', () => {
 	assert.equal(classroom.className, '');

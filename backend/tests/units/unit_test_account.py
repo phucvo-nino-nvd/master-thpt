@@ -95,7 +95,7 @@ def test_new_account_has_empty_activity_and_complete_defaults(client):
     assert data["kept_today"] is False
     assert data["plan"] == "free"
     assert data["role"] == "student"
-    assert data["settings"] == {"remind": True, "sound": True, "minutes": 20, "manual": True}
+    assert data["settings"] == {"remind": True, "sound": True, "minutes": 20, "manual": True, "timezone": "Asia/Ho_Chi_Minh"}
     assert data["joined_at"].endswith("Z")
     assert http.get("/api/me").json()["joined_at"] == data["joined_at"]
 
@@ -271,6 +271,41 @@ def test_class_dashboard_uses_latest_grades_and_class_mastery_per_vietnam_week(c
     assert gap["students"] == {} and gap["topics"] == []
     assert gap["weekly"][-1] == {"week": "2026-W41", "date": "2026-10-05", "score": None, "graded": 0, "mastery": None}
     assert http.get(path + "?week=2026-W40").json() == data
+
+
+def test_teacher_timezone_regroups_scores_retries_and_mastery_without_rewriting_history(client):
+    from common.schema import Evaluation
+    from history.main import start_history
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A", "teacher_name": "An", "grade": 12}).json()
+    account.invited_class("student", room["invite_code"], "Mai")
+    sheet = "assignment:math"
+    account.save_assignment("user-a", room["id"], sheet, "Phiếu", 15, [{"id": "q"}], {"q": ["DAO_HAM"]})
+    for when, correct in [
+        ("2026-09-27 20:00:00", False), ("2026-09-28 06:59:59", True), ("2026-09-28 07:00:00", False),
+    ]:
+        result = Evaluation(correct=correct, score=float(correct), feedback="")
+        run = start_history(sheet, "exam", user_id="student", answers=[("q", "A", result, 1)])
+        with db.get_connection() as conn:
+            conn.execute("UPDATE history SET created_at = ? WHERE id = ?", (when, run.history_id))
+    with learner_db.get_connection() as conn:
+        conn.executemany("INSERT INTO mastery_history VALUES ('student', ?, 'DAO_HAM', ?, ?)", [
+            (room["id"], "2026-W33", 0.4), (room["id"], "2026-W40", 0.33),
+        ])
+    path = f"/api/classes/{room['id']}/dashboard"
+    before = http.get(path).json()
+    assert before["weekly"][-2]["graded"] == 0
+    assert before["weekly"][-1]["mastery"] == 33
+    http.patch("/api/me", json={"settings": {"timezone": "America/Los_Angeles"}})
+    weeks = http.get(path).json()["weekly"]
+    assert [(w["score"], w["mastery"], w["graded"]) for w in weeks[-2:]] == [(10, 44, 1), (0, 33, 1)]
+    previous = http.get(path + "?week=2026-W39").json()
+    assert previous["weekly"][-1] == weeks[-2]
+    assert previous["topics"][0]["mistakes"] == {}
+    http.patch("/api/me", json={"settings": {"timezone": "Asia/Ho_Chi_Minh"}})
+    assert http.get(path).json() == before
 
 
 def test_topic_evidence_counts_students_once_per_week_and_only_complete_answers(client):
@@ -480,6 +515,13 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, m
     assert not any(q.get("answer") or q.get("solution") or any(p.get("solution") for p in q["parts"]) for q in questions)
     answers = [{"question_id": q["id"], "student_answer": keys[q["type"]]} for q in questions]
     body = {"exam_id": exam_id, "mode": "exam", "answers": answers}
+    creds.decoded = {"sub": "user-a"}
+    preview = http.get(url).json()
+    assert preview["title"] == sheet["title"]
+    assert [q["answer"] for q in preview["questions"]] == ["B", "u_1", [True]]
+    assert http.post("/api/exams/submit", json=body).status_code == 404
+    creds.decoded = {"sub": "user-b"}
+    assert http.get(url).status_code == 404
     creds.decoded = {"sub": "outsider"}
     assert http.get(url).status_code in (403, 404)
     assert http.post("/api/exams/submit", json=body).status_code in (403, 404)
@@ -550,6 +592,10 @@ def test_group_worksheet_is_visible_and_counted_only_for_selected_class_members(
         question, = http.get(url).json()["questions"]
     body = {"exam_id": work["id"], "answers": [{"question_id": question["id"], "student_answer": "1"}]}
     result = http.post("/api/exams/submit", json=body).json()["result"]
+    assert assignments()[0]["submitted"] is True
+    assert "submitted" not in assignments()[1]
+    creds.decoded = {"sub": "Mai"}
+    assert "submitted" not in assignments()[0]
     for name in ("Nam", "Lan"):
         creds.decoded = {"sub": name}
         assert assignments() == [whole]
@@ -558,6 +604,7 @@ def test_group_worksheet_is_visible_and_counted_only_for_selected_class_members(
         assert http.post("/api/exams/submit", json=body).status_code == 404
 
     creds.decoded = {"sub": "user-a"}
+    assert assignments() == [work, whole]
     results = http.get(f"{path}/{work['id']}/results").json()
     assert {s["id"] for s in results["students"]} == set(selected)
     assert (results["total"], results["missing"], results["graded"], results["average"]) == (2, 1, 1, 10)
@@ -601,6 +648,11 @@ def test_teacher_can_assign_shared_document_without_sending_questions(client, tm
     assert [q.id for q in tag.call_args.args[0]] == [second]
     assert knowledge_of([first, second]) == {first: ["DAO_HAM", "LOGARIT"], second: ["TICH_PHAN"]}
     assert bank.load_items() == [item.model_dump()]
+    bank.ITEM_BANK_PATH.write_text("", encoding="utf-8")
+    saved = http.get(f"/api/documents/{group['id']}").json()
+    assert saved["deadline"] == group["deadline"]
+    assert saved["questions"][0]["content"] == item.content
+    assert saved["questions"][0]["answer"] == "3"
     creds.decoded = {"sub": "student"}
     question, = http.get(f"/api/documents/{assignment['id']}").json()["questions"]
     assert question["content"] == item.content and not question.get("answer")
@@ -640,7 +692,77 @@ def test_class_worksheet_deadline_blocks_late_submissions_and_keeps_graded_histo
     assert http.get("/api/history").json() == history
     assert http.get(url, params={"history_id": result["history_id"]}).status_code == 200
     creds.decoded = {"sub": "user-a"}
+    assert http.get(url).json()["questions"][0]["answer"] == "1"
     assert http.get(f"{path}/{work['id']}/results").json()["average"] == 10
+
+
+def test_push_public_key_and_subscription_belong_to_authenticated_students(client):
+    http, creds = client
+    path = "/api/push/subscription"
+    device = {"endpoint": "https://fcm.googleapis.com/fcm/send/test-device"}
+    key = http.get("/api/push/key").json()
+    assert set(key) == {"public_key"} and len(key["public_key"]) == 87
+    assert http.get("/api/push/key").json() == key
+    worker = http.get("/api/push/sw.js")
+    assert worker.headers["service-worker-allowed"] == "/" and "javascript" in worker.headers["content-type"]
+    for url in ("http://fcm.googleapis.com/fcm/send/abc", "https://fcm.googleapis.com.example.org/fcm/send/abc"):
+        assert http.put(path, json={"endpoint": url}).status_code == 422
+    assert http.put(path, json=device).status_code == 204
+    creds.decoded = {"sub": "user-b"}
+    assert http.put(path, json=device).status_code == 204
+    creds.decoded = {"sub": "user-a"}
+    assert http.request("DELETE", path, json=device).status_code == 204
+    with db.get_connection() as conn:
+        assert [row["user_id"] for row in conn.execute("SELECT user_id FROM push_subscription")] == ["user-b"]
+    creds.decoded = {"sub": "user-b"}
+    assert http.request("DELETE", path, json=device).status_code == 204
+    with db.get_connection() as conn:
+        assert not conn.execute("SELECT 1 FROM push_subscription").fetchone()
+    account.save_account("teacher", AccountUpdate(role="teacher"))
+    creds.decoded = {"sub": "teacher"}
+    assert http.get("/api/push/key").status_code == http.put(path, json=device).status_code == 403
+
+
+def test_push_reminders_filter_students_and_deadlines_and_retry_failed_delivery(client, monkeypatch):
+    http, _ = client
+    post = Mock(return_value=SimpleNamespace(status_code=201))
+    monkeypatch.setattr(account.requests, "post", post)
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A", "grade": 12, "teacher_name": "An"}).json()
+    prefix = "https://fcm.googleapis.com/fcm/send/"
+    for student in ("Mai", "Nam", "Lan"):
+        account.invited_class(student, room["invite_code"], student)
+        account.save_subscription(student, prefix + student)
+    account.save_account("Nam", AccountUpdate(settings={"remind": False}))
+    members = {s["name"]: s["id"] for s in http.get("/api/classes").json()[0]["students"]}
+    selected = json.dumps([members["Mai"], members["Nam"]])
+    answer("Mai", "done", "q", "2026-10-03 04:00:00")
+    with db.get_connection() as conn:
+        conn.execute("UPDATE history SET exam_id = 'graded' WHERE id = 'done'")
+        conn.executemany("""
+            INSERT INTO class_assignments (id, class_id, title, duration, count, items, member_ids, deadline)
+            VALUES (?, ?, 'Phiếu', 15, 1, '[]', ?, ?)
+        """, [(sheet, room["id"], selected, f"2026-10-03T{clock}Z") for sheet, clock in [
+            ("expired", "05:00:00"), ("later", "06:00:01"), ("graded", "05:10:00"),
+            ("grading", "05:15:00"), ("soon", "05:30:00"), ("boundary", "06:00:00"),
+        ]])
+    grading = {"Mai": "grading"}
+    account.remind_assignments(grading)
+    account.save_subscription("Mai", prefix + "Mai")
+    account.remind_assignments(grading)
+    post.assert_called_once()
+    assert post.call_args.args == (prefix + "Mai",)
+    assert post.call_args.kwargs["headers"]["TTL"] == "1800" and not post.call_args.kwargs["allow_redirects"]
+    with db.get_connection() as conn:
+        assert {r["assignment_id"] for r in conn.execute("SELECT assignment_id FROM push_delivery")} == {"soon", "boundary"}
+    post.return_value.status_code = 503
+    account.remind_assignments({})
+    post.return_value.status_code = 410
+    account.remind_assignments({})
+    account.remind_assignments({})
+    assert post.call_count == 3
+    with db.get_connection() as conn:
+        assert {r["user_id"] for r in conn.execute("SELECT user_id FROM push_subscription")} == {"Nam", "Lan"}
 
 
 def test_teacher_completes_missing_tags_before_publishing(client, monkeypatch):
@@ -1139,6 +1261,32 @@ def test_activity_uses_vietnam_dates_and_only_owners_nonempty_answers(client):
     assert http.get("/api/me").json()["activity"] == [{"date": "2026-10-03", "count": 1}]
 
 
+def test_selected_timezone_drives_activity_streak_and_review_date(client, monkeypatch):
+    from api import router
+    from history import main
+
+    http, _ = client
+    monkeypatch.setattr(router, "datetime", FixedClock)
+    monkeypatch.setattr(main, "datetime", FixedClock)
+    answer("user-a", "a", "winter", "2026-01-02 07:30:00")
+    answer("user-a", "a", "blank", "2026-10-01 04:00:00", value=" ")
+    answer("user-a", "a", "q1", "2026-10-02 06:30:00")
+    answer("user-a", "a", "q2", "2026-10-02 07:30:00")
+    answer("user-a", "a", "q3", "2026-10-02 20:00:00")
+    assert http.get("/api/review").json()["exam_id"] == "review:2026-10-03"
+    data = http.patch("/api/me", json={"settings": {"timezone": "America/Los_Angeles"}}).json()
+    assert data["activity"] == [
+        {"date": "2026-01-01", "count": 1},
+        {"date": "2026-10-01", "count": 1},
+        {"date": "2026-10-02", "count": 2},
+    ]
+    assert data["week"] == [False, False, False, True, True, False, False]
+    assert data["kept_today"] is True
+    assert [task["current"] for task in data["daily"]] == [2, 2]
+    assert data["streak"] == http.get("/api/knowledge_graph").json()["streak"] == 2
+    assert http.get("/api/review").json()["exam_id"] == "review:2026-10-02"
+
+
 def test_combo_counts_consecutive_correct_answers_per_vietnam_day(client):
     http, _ = client
     answer("user-a", "c1", "q1", "2026-10-01 01:00:00")
@@ -1175,16 +1323,20 @@ def test_profile_patch_persists_and_merges_settings_without_changing_activity(cl
     answer("user-a", "a1", "q1", "2026-10-03 01:00:00")
     response = http.patch("/api/me", json={"name": "  Gia Bảo  ", "grade": 12, "goal": 8, "avatar": 2, "saved_exam_ids": ["exam"], "settings": {"sound": False, "minutes": 30}})
     assert response.status_code == 200
-    response = http.patch("/api/me", json={"settings": {"remind": False}})
+    response = http.patch("/api/me", json={"settings": {"remind": False, "timezone": "Asia/Tokyo"}})
     data = response.json()
     assert data["name"] == "Gia Bảo"
-    assert data["settings"] == {"remind": False, "sound": False, "minutes": 30, "manual": True}
+    assert data["settings"] == {"remind": False, "sound": False, "minutes": 30, "manual": True, "timezone": "Asia/Tokyo"}
     assert data["daily"][0]["target"] == 20
     assert data["activity"] == [{"date": "2026-10-03", "count": 1}]
     assert http.get("/api/me").json() == data
+    assert http.patch("/api/me", json={"settings": {"minutes": 10}}).json()["settings"]["timezone"] == "Asia/Tokyo"
     creds.decoded = {"sub": "user-b"}
-    assert http.get("/api/me").json()["name"] == ""
-    assert http.get("/api/me").json()["settings"]["sound"] is True
+    other = http.get("/api/me").json()
+    assert other["name"] == ""
+    assert other["settings"]["sound"] is True
+    assert other["settings"]["timezone"] == "Asia/Ho_Chi_Minh"
+    assert http.patch("/api/me", json={"settings": {"timezone": "UTC"}}).json()["settings"]["timezone"] == "UTC"
 
 
 @pytest.mark.parametrize("patch", [
@@ -1192,6 +1344,7 @@ def test_profile_patch_persists_and_merges_settings_without_changing_activity(cl
     {"user_id": "user-b"}, {"plan": "pro"}, {"xp": 10000}, {"activity": []},
     {"grade": 9}, {"avatar": 6}, {"name": None}, {"settings": None},
     {"settings": {"minutes": 15}}, {"settings": {"sound": "false"}},
+    {"settings": {"timezone": "Asia/Not_A_Zone"}}, {"settings": {"timezone": "+07:00"}},
 ])
 def test_patch_rejects_invalid_values_and_server_owned_fields(client, patch):
     http, _ = client

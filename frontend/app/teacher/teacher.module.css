@@ -265,6 +265,11 @@
 	background: #fff;
 	box-shadow: 0 4px 18px #131c2c18;
 }
+.accountMenu label { display: block; margin: 6px 12px; font-weight: 600; }
+.accountMenu .select { display: grid; margin-bottom: 5px; }
+.accountMenu .select .ic { top: 10px; }
+.accountMenu [role="alert"] { color: var(--coral-2); padding: 5px; }
+.accountMenu select { text-overflow: ellipsis; }
 .accountMenu .btn { width: 100%; justify-content: flex-start; background: #fff; color: var(--ink); }
 .accountMenu button.btn { color: var(--coral-2); }
 .accountMenu button.btn:hover { background: #fff1ec; color: var(--coral-2); }
@@ -686,6 +691,9 @@
 
 .assign .err { font-size: 13px; color: #af361c; }
 .assignmentList { padding-top: 8px; }
+.assignmentList .workItem { position: relative; }
+.workPreview::after { content: ''; position: absolute; inset: 0; }
+.workItem > .link { position: relative; grid-column: -3 / -1; justify-self: end; }
 
 .workItem {
 	display: grid;
