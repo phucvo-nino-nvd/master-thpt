@@ -1,5 +1,7 @@
 # Chọn câu cho bản demo Toán 12
 
+> **Bản ghép sau PR #43** dùng [hướng dẫn cập nhật](tich_hop.md). Các số liệu bên dưới được giữ theo bản bàn giao gốc của Bảo.
+
 **Mở “Đề demo tự soạn: Chữa lỗi theo bước”** (`tu-soan://de-demo-chua-loi-01`). Bốn câu này đủ để diễn tập cả lượt làm sai và lượt luyện lại mà không cần mở đề đã công bố.
 
 Nên bắt đầu ở **II.1, ý c**. Học sinh tính ra 3 khi đảo tử và mẫu. Thay tọa độ vào phương trình mặt phẳng được tử số 1, độ dài pháp tuyến là 3, nên khoảng cách đúng là 1/3. Nếu sai công thức, cho làm `700d6665` (đúng C, đảo ngược chọn A). Nếu sai phép chia, dùng `7c5cd9da` (đúng 0,2, đảo ngược được 5).

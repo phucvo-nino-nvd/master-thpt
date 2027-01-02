@@ -33,7 +33,10 @@ PAPERS = (
 )
 DEMO = "tu-soan://de-demo-chua-loi-01"
 PRACTICE = "generated://cau-tu-soan-chua-loi"
+ENTRANCE = "generated://moc-dau-vao-toan-12"
 HOLD = ("f232ef11", "3f451620", "00493b9d", "e5538fb4")
+# Keep the original 126-item audit reproducible after replacing the public guest papers.
+FORMER_GUEST_ONLY = ("3ce8b501", "79878691", "7bd014e1", "544adc91", "3a81c48c", "cb59c0ba", "01746110")
 Q = sp.Rational
 x = sp.Symbol("x", real=True)
 
@@ -260,12 +263,12 @@ def scope(bank):
         assert len(ids) == 22, filename
         for i in ids:
             groups.setdefault(i, set())
-    for source, size in ((DEMO, 4), (PRACTICE, 11)):
+    for source, size in ((DEMO, 4), (PRACTICE, 11), (ENTRANCE, 10)):
         ids = [i for i, item in bank.items() if item["source_url"] == source]
         assert len(ids) == size, source
         for i in ids:
             groups.setdefault(i, set())
-    for prefix in (*HOLD, "ca0cf5e2"):
+    for prefix in (*HOLD, "ca0cf5e2", *FORMER_GUEST_ONLY):
         qid, = [i for i in bank if i.startswith(prefix)]
         groups.setdefault(qid, set())
     return groups, guests
@@ -321,8 +324,9 @@ def main():
         raise SystemExit("Chạy Python không có tùy chọn -O để bật các phép kiểm tra.")
     with (HERE / "cau_demo.csv").open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
+    assert all(None not in row and None not in row.values() for row in rows), "Sai số cột CSV"
     by_id = {r["question_id"]: r for r in rows}
-    assert len(rows) == len(by_id) == len({i[:8] for i in by_id}) == 126
+    assert len(rows) == len(by_id) == len({i[:8] for i in by_id}) == 136
     solved = {i[:8]: r["answer_solved"] for i, r in by_id.items()}
     with (DATA / "item_bank.jsonl").open(encoding="utf-8") as f:
         items = [json.loads(line) for line in f if line.strip()]
@@ -334,6 +338,8 @@ def main():
     for prefix, result in computed.items():
         assert solved[prefix] == fmt(result), (prefix, result, solved[prefix])
     for label, q in guests.items():
+        assert by_id[q["id"]]["verdict"] == "dung_duoc", label
+        assert bank[q["id"]]["source_url"] != PRACTICE, label
         check_guest(bank[q["id"]], q, label)
 
     missing = []

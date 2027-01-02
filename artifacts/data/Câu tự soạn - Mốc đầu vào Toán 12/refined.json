@@ -1,0 +1,219 @@
+{
+  "source_url": "generated://moc-dau-vao-toan-12",
+  "title": "Câu tự soạn - Mốc đầu vào Toán 12",
+  "grade": 12,
+  "questions": [
+    {
+      "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Đồ thị hàm số $y=\\dfrac{3-2x}{x+4}$ có đường tiệm cận ngang nào sau đây?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$x=-4$."
+        },
+        {
+          "label": "B",
+          "content": "$y=-2$."
+        },
+        {
+          "label": "C",
+          "content": "$y=2$."
+        },
+        {
+          "label": "D",
+          "content": "$y=\\dfrac{3}{4}$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Chia cả tử và mẫu cho $x$. Khi $x$ tiến tới $+\\infty$ hoặc $-\\infty$, tỉ số $\\dfrac{3/x-2}{1+4/x}$ tiến tới $-2$. Do đó đường tiệm cận ngang là $y=-2$.\n\nChọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Trong không gian $Oxyz$, cho $A(-2;3;1)$ và $B(1;-1;6)$. Tọa độ của vectơ $\\overrightarrow{AB}$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$(-3;4;-5)$."
+        },
+        {
+          "label": "B",
+          "content": "$(-1;2;7)$."
+        },
+        {
+          "label": "C",
+          "content": "$(3;2;5)$."
+        },
+        {
+          "label": "D",
+          "content": "$(3;-4;5)$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Lấy từng tọa độ của điểm cuối trừ tọa độ tương ứng của điểm đầu. Ta có $\\overrightarrow{AB}=(1-(-2);-1-3;6-1)=(3;-4;5)$.\n\nChọn D.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Trong không gian $Oxyz$, cho $\\vec{u}=(2;-3;1)$ và $\\vec{v}=(-1;2;5)$. Tính tích vô hướng $\\vec{u}\\cdot\\vec{v}$.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Cộng các tích tọa độ tương ứng, ta được $2\\cdot(-1)+(-3)\\cdot2+1\\cdot5=-2-6+5=-3$.\n\nKết quả: -3",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "3",
+      "type": "multiple_choice",
+      "content": "Thời gian chờ xe (phút) của 8 bạn được ghép vào ba nhóm $[0;2)$, $[2;4)$ và $[4;6)$ với tần số lần lượt là $2$, $4$ và $2$. Dùng trung điểm mỗi nhóm làm giá trị đại diện. Độ lệch chuẩn của mẫu số liệu ghép nhóm này bằng bao nhiêu phút?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$2$."
+        },
+        {
+          "label": "B",
+          "content": "$4$."
+        },
+        {
+          "label": "C",
+          "content": "$\\sqrt{2}$."
+        },
+        {
+          "label": "D",
+          "content": "$1$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Ba giá trị đại diện là $1$, $3$, $5$. Trung bình bằng $\\dfrac{2+12+10}{8}=3$. Phương sai bằng $\\dfrac{2(1-3)^2+4(3-3)^2+2(5-3)^2}{8}=2$, nên độ lệch chuẩn bằng $\\sqrt{2}$ phút.\n\nChọn C.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "4",
+      "type": "multiple_choice",
+      "content": "Họ tất cả các nguyên hàm của hàm số $f(x)=4x^3-2x$ trên $\\mathbb{R}$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$x^4-x^2+C$."
+        },
+        {
+          "label": "B",
+          "content": "$4x^4-2x^2+C$."
+        },
+        {
+          "label": "C",
+          "content": "$x^4+x^2+C$."
+        },
+        {
+          "label": "D",
+          "content": "$12x^2-2+C$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Áp dụng quy tắc nguyên hàm lũy thừa, ta có $\\int(4x^3-2x)\\,dx=x^4-x^2+C$. Lấy đạo hàm của $x^4-x^2+C$ cho lại $4x^3-2x$.\n\nChọn A.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "2",
+      "type": "short_answer",
+      "content": "Tính giá trị của tích phân $\\displaystyle\\int_1^3(2x+1)\\,dx$.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Một nguyên hàm là $F(x)=x^2+x$. Hiệu hai giá trị ở cận trên và cận dưới bằng $F(3)-F(1)=(9+3)-(1+1)=10$.\n\nKết quả: 10",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "5",
+      "type": "multiple_choice",
+      "content": "Diện tích hình phẳng giới hạn bởi hai đồ thị $y=2x$ và $y=x^2$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "$\\dfrac{8}{3}$."
+        },
+        {
+          "label": "B",
+          "content": "$-\\dfrac{4}{3}$."
+        },
+        {
+          "label": "C",
+          "content": "$4$."
+        },
+        {
+          "label": "D",
+          "content": "$\\dfrac{4}{3}$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Phương trình $2x=x^2$ có nghiệm $0$ và $2$. Trên $[0;2]$ ta có $2x\\geq x^2$. Diện tích là $\\int_0^2(2x-x^2)\\,dx=4-\\dfrac{8}{3}=\\dfrac{4}{3}$.\n\nChọn D.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "3",
+      "type": "short_answer",
+      "content": "Trong không gian $Oxyz$, đường thẳng $d$ đi qua $M(2;1;-3)$ và có vectơ chỉ phương $\\vec{u}=(1;-2;4)$. Điểm trên $d$ có hoành độ bằng $5$ thì có cao độ bằng bao nhiêu?",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Viết $x=2+t$, $y=1-2t$, $z=-3+4t$ với $t\\in\\mathbb{R}$. Từ $x=5$ tìm được $t=3$. Thay vào công thức tính cao độ được $z=-3+4\\cdot3=9$.\n\nKết quả: 9",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "6",
+      "type": "multiple_choice",
+      "content": "Trong không gian $Oxyz$, mặt cầu có tâm $I(1;-2;3)$ và đi qua $P(4;2;3)$ có phương trình nào sau đây?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$(x+1)^2+(y-2)^2+(z+3)^2=25$."
+        },
+        {
+          "label": "B",
+          "content": "$(x-1)^2+(y+2)^2+(z-3)^2=25$."
+        },
+        {
+          "label": "C",
+          "content": "$(x-1)^2+(y+2)^2+(z-3)^2=5$."
+        },
+        {
+          "label": "D",
+          "content": "$(x-1)^2+(y-2)^2+(z-3)^2=25$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Bình phương bán kính là $IP^2=(4-1)^2+(2+2)^2+(3-3)^2=25$. Với tâm $I$, phương trình là $(x-1)^2+(y+2)^2+(z-3)^2=25$.\n\nChọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "4",
+      "type": "short_answer",
+      "content": "Mỗi sản phẩm do đúng một trong hai dây chuyền A và B làm ra. A làm $60\\%$ tổng số sản phẩm. Tỉ lệ đạt chuẩn ở A là $80\\%$, ở B là $55\\%$. Chọn ngẫu nhiên một sản phẩm trong toàn bộ lô. Tính xác suất sản phẩm đạt chuẩn theo phần trăm, chỉ nhập phần số.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "B làm $40\\%$ tổng số sản phẩm. Theo công thức xác suất toàn phần, xác suất đạt chuẩn là $0{,}60\\cdot0{,}80+0{,}40\\cdot0{,}55=0{,}70=70\\%$.\n\nKết quả: 70",
+      "source_blocks": []
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Bàn giao của Bảo · B8 đến B14
 
+> **Bản ghép sau PR #43** dùng [hướng dẫn cập nhật](tich_hop.md). Các số liệu bên dưới được giữ theo bản bàn giao gốc của Bảo.
+
 **Nhánh** `feat/math-quality-deployment`, nền `a04a071` của `integration/classroom-feedback`. SHA chốt là đầu nhánh ghi trong PR. Nếu có sự cố, quay về `a04a071`.
 
 **Chưa có câu hay cặp nào được giáo viên duyệt.** Cả 17 cặp đang ở trạng thái `pending_teacher_review`.

@@ -125,7 +125,9 @@ def author_agent(state: State) -> State:
         questions=numbered(questions, source_url),
     )
 
-    path = ARTIFACTS / "data" / f"Câu tự sinh: {code}" / "refined.json"
+    # Windows forbids colons in directory names. Keep the public title and source ID unchanged.
+    folder = f"Câu tự sinh - {code}" if os.name == "nt" else f"Câu tự sinh: {code}"
+    path = ARTIFACTS / "data" / folder / "refined.json"
     with can_publish(user_id) as active:
         if not active:
             return {"refined_paths": []}
