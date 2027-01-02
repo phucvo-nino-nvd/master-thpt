@@ -1,15 +1,16 @@
 'use client';
 
 import { useUser } from '@clerk/clerk-react';
+import { isAxiosError } from 'axios';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { AVATARS, MINUTE_OPTIONS, TimezoneSelect, avatarBg, initialsOf, useAccount, useStudentSignOut } from '@/components/account-provider';
+import { Fragment, useEffect, useState } from 'react';
+import { AVATARS, MINUTE_OPTIONS, TimezoneSelect, avatarBg, deviceSubscription, disablePush, enablePush, initialsOf, useAccount, useStudentSignOut } from '@/components/account-provider';
 import { BoltIcon, FlameIcon, PencilIcon } from '@/components/icons';
 import page from '@/components/page.module.css';
 import { Plans } from '@/components/plans';
 import { useMounted } from '@/lib/api';
 import { calendarToday, dayKey, weekdayIndex } from '@/lib/format';
-import { Account, AccountUpdate, resetQuest } from '@/shared/api/client';
+import { Account, AccountUpdate, MOCK_ACCOUNT, resetQuest } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import s from './profile.module.css';
 
@@ -22,7 +23,7 @@ const LEVELS = ['#ECEDF2', '#FFD2C4', '#FF9F80', '#F2542D', '#C23B19'];
 const WEEKS = 52;
 const SAVED_FLASH_MS = 2200;
 const TOGGLES = [
-	['remind', 'Nhắc hạn nộp bài', 'Nhắc trước hạn 1 giờ cho bài chưa nộp. Bấm chuông để bật thông báo trên thiết bị.'],
+	['remind', 'Nhắc hạn nộp bài', 'Nhắc trước hạn 1 giờ với bài chưa nộp.'],
 	['sound', 'Âm thanh khi trả lời', 'Tiếng "ting" khi đúng, "bụp" khi sai'],
 ] as const;
 const EMPTY_PASSWORDS = { current: '', next: '', again: '' };
@@ -30,6 +31,54 @@ const EMPTY_PASSWORDS = { current: '', next: '', again: '' };
 type Tab = (typeof TABS)[number][0];
 
 const levelOf = (count: number) => (count === 0 ? 0 : count < 5 ? 1 : count < 10 ? 2 : count < 15 ? 3 : 4);
+
+function DeviceNotifications({ userId }: { userId: string }) {
+	const [subscribed, setSubscribed] = useState<boolean | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [notice, setNotice] = useState('');
+	const supported = !MOCK_ACCOUNT && typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+
+	useEffect(() => {
+		if (supported) void deviceSubscription().then(sub => setSubscribed(!!sub)).catch(() => setNotice('Chưa kiểm tra được thông báo.'));
+	}, [supported, userId]);
+
+	async function togglePush() {
+		if (busy || subscribed === null) return;
+		setBusy(true);
+		setNotice('');
+		try {
+			if (subscribed) {
+				await disablePush();
+				setSubscribed(false);
+			} else if (await enablePush(userId)) {
+				setSubscribed(true);
+			} else {
+				setNotice('Hãy cho phép thông báo trong trình duyệt.');
+			}
+		} catch (error) {
+			const detail = isAxiosError(error) && error.response?.status === 422 ? error.response.data?.detail : null;
+			const endpoint = Array.isArray(detail) && detail.find(item => item.loc?.at(-1) === 'endpoint')?.input;
+			const provider = typeof endpoint === 'string' && URL.canParse?.(endpoint) ? new URL(endpoint).hostname : '';
+			setNotice(provider ? `Không thể đăng ký qua ${provider}.` :
+				typeof detail === 'string' ? detail : 'Chưa cập nhật được. Thử lại nhé.');
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<div className={s.toggle}>
+			<div>
+				<div className={s.toggleTitle} id="device-notifications">Thông báo trên thiết bị này</div>
+				{!supported ? <div className={s.toggleSub}>Trình duyệt chưa hỗ trợ thông báo.</div>
+					: notice && <div className={s.toggleSub} role="status">{notice}</div>}
+			</div>
+			<button type="button" role="switch" aria-labelledby="device-notifications"
+				aria-checked={!!subscribed} disabled={busy || subscribed === null}
+				className={`${s.switch} ${subscribed ? s.on : ''}`} onClick={togglePush} />
+		</div>
+	);
+}
 
 function Heatmap({ account }: { account: Account }) {
 	const counts = new Map(account.activity.map((day) => [day.date, day.count]));
@@ -256,20 +305,23 @@ export default function ProfilePage() {
 								<TimezoneSelect className={s.input} />
 							</div>
 							{TOGGLES.map(([key, title, sub]) => (
-								<div key={key} className={s.toggle}>
-									<div>
-										<div className={s.toggleTitle}>{title}</div>
-										<div className={s.toggleSub}>{sub}</div>
+								<Fragment key={key}>
+									<div className={s.toggle}>
+										<div>
+											<div className={s.toggleTitle}>{title}</div>
+											<div className={s.toggleSub}>{sub}</div>
+										</div>
+										<button
+											type="button"
+											title={title}
+											role="switch"
+											aria-checked={account.settings[key]}
+											className={`${s.switch} ${account.settings[key] ? s.on : ''}`}
+											onClick={() => update({ settings: { [key]: !account.settings[key] } })}
+										/>
 									</div>
-									<button
-										type="button"
-										title={title}
-										role="switch"
-										aria-checked={account.settings[key]}
-										className={`${s.switch} ${account.settings[key] ? s.on : ''}`}
-										onClick={() => update({ settings: { [key]: !account.settings[key] } })}
-									/>
-								</div>
+									{key === 'remind' && account.settings.remind && user && <DeviceNotifications key={user.id} userId={user.id} />}
+								</Fragment>
 							))}
 						</div>
 						<div className={s.card}>
