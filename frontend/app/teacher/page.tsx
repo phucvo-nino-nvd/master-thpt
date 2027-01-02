@@ -363,7 +363,7 @@ export default function TeacherPage() {
 	const [mastery, setMastery] = useState(false);
 	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | Detail | 'topics' | 'report' | null>(null);
 	const emptyRoom = room && !room.students.length;
-	const roomId = !MOCK_ACCOUNT && !emptyRoom && view !== 'classes' ? room?.id : undefined;
+	const roomId = !MOCK_ACCOUNT && !emptyRoom ? room?.id : undefined;
 	const report = useLoad(async () => roomId ? { week, timeZone, data: await getClassDashboard(roomId, week || undefined) } : null,
 		null, [roomId, week, timeZone, version]);
 	const dashboard = !report.loading && !report.error && report.data?.week === week
