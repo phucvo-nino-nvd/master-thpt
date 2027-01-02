@@ -126,6 +126,101 @@ def test_malformed_parts_stay_in_the_teacher_preview_only(tmp_path, monkeypatch)
     assert [item["number"] for item in bank.load_items()] == ["2"]
 
 
+def test_self_written_questions_have_readable_keys_and_single_option_labels():
+    bank = {q.id[:8]: q for q in load_bank(BANK_PATH)}
+    expected = {
+        "8d7aca18": "A", "d74b1c54": "B", "a0b16663": "B", "7610f1cf": "2",
+        "94ce32e9": "2", "4950f276": "2", "7e6b56c3": "A", "df393b45": "2",
+        "08e296bd": "B", "19ed09d1": [True, True, False, True],
+    }
+    for prefix, key in expected.items():
+        item = bank[prefix]
+        assert answer_of(item) == key, prefix
+        assert all(not o.content.startswith(f"{o.label}.") for o in item.options), prefix
+
+
+def test_variation_tables_align_critical_points_and_intervals():
+    bank = {q.id[:8]: q for q in load_bank(BANK_PATH)}
+    for prefix in ("08e296bd", "7610f1cf", "d74b1c54", "19ed09d1", "94ce32e9", "a0b16663", "df393b45"):
+        content = bank[prefix].content.replace(r"\!", "")
+        columns, body = content.split(r"\begin{array}{")[1].split("}", 1)
+        table = body.split(r"\end{array}")[0]
+        x, derivative, values = [[cell.strip() for cell in row.split("&")] for row in table.split(r"\\")]
+        assert len(x) == len(derivative) == len(values) == columns.count("c")
+        assert all(x[1::2]) and not any(x[2::2])
+        assert not derivative[1] and not derivative[-1]
+        arrows = {"+": r"\nearrow", "-": r"\searrow"}
+        assert [arrows[sign] for sign in derivative[2::2]] == values[2::2]
+        if prefix == "df393b45":
+            assert r"\mathbb{R}\setminus\{0\}" in content
+            assert x[3:8:2] == ["-1", "0", "1"]
+            assert derivative[3:8:2] == ["0", r"\parallel", "0"]
+            assert values[5] == r"-\infty\parallel-\infty"
+
+
+def test_printed_notation_is_preserved_in_the_demo_bank():
+    bank = {q.id[:8]: q for q in load_bank(BANK_PATH)}
+    for prefix, notation in {
+        "f0736a66": r"Vectơ $\overrightarrow{AB}$", "6699e5f2": "biến cố độc lập",
+        "087b8238": r"vectơ $\overrightarrow{AB}$", "b0916c34": r"\begin{cases}",
+        "069c89f0": "tầm soát", "3258703d": r"\log_3^2(3x)", "e600e6c4": r"\log_2",
+        "b1ea8601": "$y=|f(x^2+m-5)|$", "1b7d8146": "trên. Làm",
+        "b759ca80": r"\mathrm{m}^2", "be833760": "m/s^2",
+    }.items():
+        assert notation in bank[prefix].content, prefix
+    assert [o.content for o in bank["087b8238"].options] == [
+        r"$\overrightarrow{" + name + "}$." for name in ("AA'", "D'C'", "CD", "AD")
+    ]
+    for option in bank["7bd014e1"].options:
+        assert option.content.count("(x^3 + x^2 - 2x)") == option.content.count(r"\int") > 0
+
+
+def test_published_solutions_keep_their_keys_and_justify_the_decisive_step():
+    bank = {q.id[:8]: q for q in load_bank(BANK_PATH)}
+    for prefix, (key, step) in {
+        "4fb8a5fd": ("A", "Cấp số cộng"), "6699e5f2": ("D", "biến cố"),
+        "069c89f0": ([True, True, False, False], r"\bar W"), "2789f17b": ("1856", "12 đỉnh"),
+        "0c76ef52": ("1152", "Bỏ đường chéo này"), "e916bcec": ("5,91", r"V=2\int_0^a S(x)\,dx"),
+        "41b35b92": ("", "Đạo hàm âm trên $(0;1)$"), "b1ea8601": ("C", "m-5<2"),
+        "2f787d7d": ("D", "$x=0$ hoặc $x=2$"), "9baa9d25": ("D", r"$x=0$ hoặc $x=\pm\sqrt{3}$"),
+        "0849662c": ("B", r"\right)'=\cos 2x-2^x"), "5d4c15f2": ("D", "hoặc $2y-1=-2y-13$"),
+        "b671e7b8": ("D", r"AH\perp (A'BC)"), "7bd014e1": ("A", "F(x) & - & 0 & + & 0 & - & 0 & +"),
+        "736efe4a": ("A", "h(-1)=f(-1)-1>0"), "00493b9d": ("C", "g(10)=-17353918"),
+        "5b292998": ("C", "f(0)=5"),
+    }.items():
+        assert answer_of(bank[prefix]) == key and step in bank[prefix].solution, prefix
+    assert bank["736efe4a"].solution.count(r"\begin{array}") == 2
+    assert "biển cổ" not in bank["2789f17b"].solution
+
+
+def test_demo_figures_match_their_inline_descriptions():
+    bank = {q.id[:8]: q for q in load_bank(BANK_PATH)}
+    for prefix, detail in {
+        "087b8238": "B'", "65eb1c1b": "âm vô cực tới −2", "0c76ef52": "15 ô", "2789f17b": "A₁₂",
+        "41b35b92": "−4, −3, −4", "5bee2f67": "qua 4", "9a7b5f54": "Cạnh AC",
+        "736efe4a": "parabol", "b759ca80": "AD thẳng đứng", "2a01593e": "bên trái O",
+        "c805a3cd": "BC'", "b29c21a9": "Đường gióng", "e916bcec": "đường thẳng y = 0,2",
+    }.items():
+        item = bank[prefix]
+        image, = item.images
+        assert detail in image.alt and f"![{image.alt}]({image.path})" in item.content
+        assert (ROOT / "artifacts/data" / item.source_title / image.path).is_file()
+
+
+def test_graph_descriptions_give_the_printed_marks_without_solving_the_question():
+    bank = {q.id[:8]: q for q in load_bank(BANK_PATH)}
+    for prefix, marks in {
+        "65eb1c1b": ("Vạch đôi tại 1", "−2 tới dương vô cực", "âm vô cực tới −2"),
+        "41b35b92": ("−1, 0, 1", "âm, 0, dương, 0, âm, 0, dương"),
+        "2a01593e": ("Ox có mốc 1/2", "Oy có mốc 1"),
+        "b29c21a9": ("mốc −1", "mốc −2", "chạm Ox tại O"),
+    }.items():
+        alt = bank[prefix].images[0].alt
+        assert all(mark in alt for mark in marks), prefix
+        for clue in ("cực đại", "cực tiểu", "nghịch biến", "tiệm cận", "x =", "y ="):
+            assert clue not in alt.lower(), prefix
+
+
 def test_reviewed_bank_answers():
     bank = {item.id: item for item in load_bank(BANK_PATH)}
     graph = bank["e5538fb4-205d-5533-90bf-8d23bb4c5574"]
@@ -276,7 +371,7 @@ def test_answer_tables_need_context_in_the_same_table():
 
 def test_every_statement_has_a_reviewed_key_and_matching_conclusion():
     items = [item for item in load_bank(BANK_PATH) if item.type == "true_false"]
-    assert len(items) == 34
+    assert len(items) == 39
     for item in items:
         key = answer_of(item)
         assert len(key) == 4, item.id
