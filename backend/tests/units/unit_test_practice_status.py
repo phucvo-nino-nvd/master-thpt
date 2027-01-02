@@ -170,14 +170,14 @@ def practice_request(monkeypatch, stocked: int):
     return update, background
 
 
-def test_practice_request_reuses_bank_when_stocked(monkeypatch):
+def test_practice_request_reuses_bank_when_stocked(history_db, monkeypatch):
     update, background = practice_request(monkeypatch, main.MIN_QUESTIONS)
 
     assert update.authoring is False
     assert background.tasks == []
 
 
-def test_practice_request_goes_straight_to_author_when_lacking(monkeypatch):
+def test_practice_request_goes_straight_to_author_when_lacking(history_db, monkeypatch):
     update, background = practice_request(monkeypatch, main.MIN_QUESTIONS - 1)
 
     assert update.authoring is True
@@ -204,7 +204,7 @@ def test_practice_request_requires_pro(monkeypatch):
     assert response.status_code == 402
 
 
-def test_author_practice_runs_author_then_bank(monkeypatch):
+def test_author_practice_runs_author_then_bank(history_db, monkeypatch):
     seen: list[tuple[str, str]] = []
 
     def author_agent(state):
@@ -222,22 +222,54 @@ def test_author_practice_runs_author_then_bank(monkeypatch):
     assert main.progress is None
 
 
-def test_busy_pipeline_rejects_new_request_instead_of_dropping_it(monkeypatch):
-    from fastapi import HTTPException
+@pytest.mark.parametrize("topic,code,label", [
+    ("tich phan", "TICH_PHAN", "Tích phân"),
+    ("Tích phân của QA", "TOAN_12", "Toán lớp 12"),
+])
+def test_author_uses_only_public_topic_metadata(history_db, tmp_path, monkeypatch, topic, code, label):
+    from common.schema import Document, Question
+    from knowledge.bank import main as bank
 
+    monkeypatch.setattr(main, "ARTIFACTS", tmp_path)
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "item_bank.jsonl")
+    monkeypatch.setattr(main, "stocked_count", lambda *a, **kw: 0)
+    question = Question(number="1", type="short_answer", content="Giá trị của 2 + 3 bằng bao nhiêu?", solution="5")
+    monkeypatch.setattr(main, "write_questions", lambda *a: [question])
+    result = main.author_agent({"user_id": "student", "request": CrawlerRequest(grade=12, concept=topic)})
+    path, = result["refined_paths"]
+    document = Document.model_validate_json(path.read_bytes())
+    item, = bank.build_item_bank(document)
+    assert item.source_title == f"Câu tự sinh: {label}"
+    assert item.source_url == f"generated://{code}"
+    assert topic not in str(path) + bank.ITEM_BANK_PATH.read_text()
+
+
+def test_busy_pipeline_rejects_new_request_instead_of_dropping_it(history_db, monkeypatch):
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
     from api import router
 
-    monkeypatch.setattr(
-        main,
-        "progress",
-        {"concept": "Đạo hàm", "stage": "crawler_agent", "step": 1, "total": 2},
-    )
+    creds = SimpleNamespace(decoded={"sub": "owner", "pla": "u:pro"})
+    monkeypatch.setitem(router.app.dependency_overrides, router.clerk_guard, lambda: creds)
+    monkeypatch.setattr(router, "solved_question_ids", lambda user_id: set())
+    monkeypatch.setattr(router, "stocked_count", lambda *args, **kwargs: 0)
 
-    with pytest.raises(HTTPException) as raised:
-        router.reject_if_busy()
-
-    assert raised.value.status_code == 409
-    assert "Đạo hàm" in raised.value.detail
+    with TestClient(router.app) as client:
+        with main.practice_progress("Đạo hàm", "author_agent", 1, user_id="owner"):
+            for user_id in ("owner", "other"):
+                creds.decoded["sub"] = user_id
+                status = client.get("/api/practice/status").json()
+                if user_id == "owner":
+                    assert status == {"concept": "Đạo hàm", "stage": "author_agent", "step": 1, "total": 1}
+                else:
+                    assert status == {"concept": None, "stage": "busy", "step": 0, "total": 0}
+                for response in (
+                    client.post("/api/practice/update", json={"request": "Tích phân"}),
+                    client.post("/api/ingest/approve", params={"url": "paper.pdf"}),
+                ):
+                    assert response.status_code == 409
+                    assert ("Đạo hàm" in response.json()["detail"]) == (user_id == "owner")
+        assert client.get("/api/practice/status").json() == router.PracticeStatus().model_dump()
 
 
 def test_restock_targets_the_weakest_node_just_graded(monkeypatch):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from asyncio import to_thread
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -11,7 +12,7 @@ from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from datalab_sdk import DatalabError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_clerk_auth import (
     ClerkConfig,
@@ -28,12 +29,13 @@ import logging
 import main
 import os
 import re
+import stat
 import time
 
 from roles.learner.feedback import feedback_for, has_explanation
 from roles.learner.main import diagnose_transcripts
 from roles.learner.schema import DiagnosisRequest
-from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, outcome_of, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
+from roles.learner.service import GRADE, MIN_QUESTIONS, due_reviews, get_knowledge_graph, knowledge_of, learning_path, outcome_of, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
 from roles.learner.voice import transcribe
 from roles.parser.main import MAX_PDF_BYTES, SmartReaderNotConfigured, file_format, parse_question
 from roles.teacher.main import TEACHER_MODEL, chat, explain, give_hint
@@ -41,9 +43,10 @@ from roles.teacher.rubric import answer_of, key_evaluation, maximum_score, score
 from roles.teacher.schema import CHAT_RESPONSE_LIMIT, ChatFeedback, ChatRequest, HintRequest, SolutionRequest, TTSRequest
 from roles.teacher.voice import synthesize
 from roles.tagger.main import node_names
+from scripts.healthcheck import check_history
 from common.schema import Evaluation
 from common.utils import normalized
-from history.db import feedback_key
+from history import db as history_db
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, HistoryRequest
 from knowledge.bank.main import GENERATED_PREFIX, Item, bank_rows, document_to_items, items_of, load_items
@@ -53,6 +56,7 @@ from .account import account_of, assignment_of, class_grade, classes_of, create_
 from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
+check_history(ROOT_DIR / "artifacts")
 IMAGES_DIR = ROOT_DIR / "artifacts" / "data"
 SECTION_ORDER = {"multiple_choice": 0, "true_false": 1, "short_answer": 2}
 PRACTICE_CARD_LIMIT = int(os.getenv("PRACTICE_CARD_LIMIT", "6"))
@@ -244,15 +248,20 @@ def ingest_state(user_id: str) -> dict:
     return {"manual": settings_of(user_id).manual, "batches": queued_docs(user_id)}
 
 
-def reject_if_busy() -> None:
+def practice_status(user_id: str | None) -> PracticeStatus:
     progress = main.progress
     if progress is None:
-        return
+        return PracticeStatus()
+    if not user_id or progress.get("user_id") != user_id:
+        return PracticeStatus(stage="busy")
+    return PracticeStatus(**progress)
 
-    raise HTTPException(
-        status_code=409,
-        detail=f"Đang nạp đề cho \"{progress['concept'] or 'phần bạn còn yếu'}\". Xong sẽ tự cập nhật, thử lại sau.",
-    )
+
+def reject_if_busy(user_id: str) -> None:
+    status = practice_status(user_id)
+    if status.stage:
+        topic = f' cho "{status.concept}"' if status.concept else ""
+        raise HTTPException(409, f"Đang nạp đề{topic}. Xong sẽ tự cập nhật, thử lại sau.")
 
 
 def practice_set_of(
@@ -323,6 +332,16 @@ def recorded(request: SubmitRequest, submissions: list[dict], state: dict, user_
             saved = get_history(history_id, user_id=user_id, connection=connection)
             if saved:
                 return saved_grading(saved, request).result
+        if connection is not None and request.exam_id.startswith("assignment:"):
+            # The owner may have deleted the class while the paper was graded.
+            class_id = submissions[0]["class_id"] if submissions else None
+            if not connection.execute("""
+                SELECT 1 FROM class_assignments a
+                JOIN classes c ON c.id = a.class_id
+                JOIN class_members m ON m.class_id = a.class_id
+                WHERE a.id = ? AND a.class_id = ? AND m.student_id = ?
+            """, (request.exam_id, class_id, user_id)).fetchone():
+                raise HTTPException(404, "Bài tập không còn trong lớp của em.")
         created = start_history(
             request.exam_id,
             request.mode,
@@ -362,10 +381,28 @@ def restock(mode: str, user_id: str) -> None:
         stock_practice(nodes[knowledge_id]["name"], user_id)
 
 
-def release_submission(user_id: str) -> None:
+def require_active_account(user_id: str) -> None:
+    if history_db.user_deleted(user_id):
+        raise HTTPException(410, "Tài khoản đã bị xóa.")
+
+
+def release_submission(user_id: str, request: SubmitRequest | None = None) -> None:
     with submit_lock:
+        if request is not None and submitting.get(user_id) is not request:
+            return
         submitting.pop(user_id, None)
         main.grading.pop(user_id, None)
+
+
+def cache_grading(user_id: str, request: SubmitRequest, status: GradingStatus) -> bool:
+    if history_db.user_deleted(user_id):
+        return False
+    with submit_lock:
+        # Deletion also clears submitting under this lock.
+        if submitting.get(user_id) is not request:
+            return False
+        graded[user_id] = status
+        return True
 
 
 def restock_after_grade(state: dict) -> None:
@@ -377,18 +414,29 @@ def restock_after_grade(state: dict) -> None:
 
 
 def finish_grading(request: SubmitRequest, submissions: list[dict], user_id: str) -> None:
+    if submitting.get(user_id) is not request:
+        return
+
+    def grade_if_active():
+        if history_db.user_deleted(user_id) or submitting.get(user_id) is not request:
+            return None
+        return grade(submissions, user_id=user_id, mode=request.mode, defer_learning=True)
+
     pool = None
     try:
         pool = ThreadPoolExecutor(max_workers=1)
-        state = pool.submit(grade, submissions, user_id=user_id, mode=request.mode, defer_learning=True).result(timeout=300)
+        state = pool.submit(grade_if_active).result(timeout=300)
+        if state is None:
+            return
         result = recorded(request, submissions, state, user_id)
-        graded[user_id] = GradingStatus(result=result)
+        if not cache_grading(user_id, request, GradingStatus(result=result)):
+            return
     except Exception:
-        graded[user_id] = GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")
-        logging.exception("Exam grading failed")
+        if cache_grading(user_id, request, GradingStatus(error="Chưa chấm xong bài. Bấm Nộp lại để chấm tiếp.")):
+            logging.exception("Exam grading failed")
         return
     finally:
-        release_submission(user_id)
+        release_submission(user_id, request)
         if pool is not None:
             pool.shutdown(wait=False)
 
@@ -438,8 +486,32 @@ def pro_guard(
 
     return creds
 
+
+@app.exception_handler(IntegrityError)
+async def rejected_write(request: Request, error: IntegrityError) -> JSONResponse:
+    if str(error) != history_db.DELETED_ACCOUNT:
+        raise error
+    return JSONResponse({"detail": "Tài khoản đã bị xóa."}, status_code=410)
+
+
+class ExamImages(StaticFiles):
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        image = Path(path)
+        kind = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}.get(image.suffix.lower())
+        if not kind or len(image.parts) != 3 or image.parent.name != "images":
+            return "", None
+
+        full_path, info = super().lookup_path(path)
+        if not info or not stat.S_ISREG(info.st_mode) or Path(full_path) != Path(self.directory).resolve() / image:
+            return "", None
+        with open(full_path, "rb") as source:
+            if file_format(source.read(12)) != kind:
+                return "", None
+        return full_path, info
+
+
 if IMAGES_DIR.exists():
-    app.mount("/api/images", StaticFiles(directory=IMAGES_DIR), name="images")
+    app.mount("/api/images", ExamImages(directory=IMAGES_DIR), name="images")
 
 
 def focus_of(reviews: list[dict], user_id: str | None) -> dict:
@@ -733,7 +805,7 @@ def post_ingest_approve(
     if file is None:
         if not url:
             raise HTTPException(422, "Cần tệp hoặc đường dẫn đề.")
-        reject_if_busy()
+        reject_if_busy(user_id)
         background.add_task(approve, url, user_id)
         return ingest_state(user_id)
 
@@ -849,7 +921,7 @@ def get_quest_test(
 def get_practice_status(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> PracticeStatus:
-    return PracticeStatus(**(main.progress or {}))
+    return practice_status(credential_user_id(creds))
 
 
 @app.post("/api/practice/update")
@@ -860,6 +932,7 @@ def post_practice_update(
 ) -> PracticeUpdate:
     query = request.request.strip()
     user_id = creds.decoded["sub"]
+    require_active_account(user_id)
 
     if not query:
         raise HTTPException(status_code=422, detail="Nhập chủ đề cần tạo đề.")
@@ -867,7 +940,7 @@ def post_practice_update(
     authoring = stocked_count(query, solved_question_ids(user_id=user_id), user_id=user_id) < MIN_QUESTIONS
 
     if authoring:
-        reject_if_busy()
+        reject_if_busy(user_id)
         wanted = normalized(query)
         grade = max((node["introduced_grade"] for node in node_map().values() if node["introduced_grade"] and wanted in normalized(node["name"])), default=GRADE)
         background.add_task(author_practice, query, grade, user_id)
@@ -941,7 +1014,7 @@ def get_teacher_questions(
 
 def reply_id_of(user_id: str, question_id: str, prompt: str, response: str, nonce: str) -> str:
     payload = json.dumps([nonce, user_id, question_id, prompt, response, TEACHER_MODEL]).encode()
-    return nonce + hmac.digest(feedback_key(), payload, "sha256").hex()
+    return nonce + hmac.digest(history_db.feedback_key(), payload, "sha256").hex()
 
 
 @app.post("/api/teacher/chat")
@@ -1164,6 +1237,7 @@ def post_exam_submit(
     creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
 ) -> GradingStatus:
     user_id = creds.decoded["sub"]
+    require_active_account(user_id)
     answers = {a.question_id: a.student_answer for a in request.answers}
     if len(answers) != len(request.answers):
         raise HTTPException(422, "Bài nộp có câu hỏi bị lặp. Em hãy kiểm tra lại.")
@@ -1184,6 +1258,8 @@ def post_exam_submit(
         main.grading[user_id] = request.exam_id
 
     try:
+        # The webhook can arrive while the attempt lookup is waiting on SQLite.
+        require_active_account(user_id)
         assignment = request.exam_id.startswith("assignment:")
         class_id = None
         if assignment:
@@ -1205,20 +1281,25 @@ def post_exam_submit(
             {"item": Item.model_validate(items[a.question_id]), "student_answer": a.student_answer, "class_id": class_id}
             for a in request.answers
         ]
+        if submitting.get(user_id) is not request:
+            raise HTTPException(410, "Tài khoản đã bị xóa.")
         graded.pop(user_id, None)
         if request.guest or assignment:
             keyed = [key_evaluation(s["item"], s["student_answer"]) for s in submissions]
             if all(keyed):
                 state = grade_by_key(submissions, keyed, user_id=user_id, defer_learning=True)
                 status = GradingStatus(result=recorded(request, submissions, state, user_id))
-                graded[user_id] = status
+                if not cache_grading(user_id, request, status):
+                    raise HTTPException(410, "Tài khoản đã bị xóa.")
                 background.add_task(restock, request.mode, user_id)
-                release_submission(user_id)
+                release_submission(user_id, request)
                 return status
         background.add_task(finish_grading, request, submissions, user_id)
         return GradingStatus(exam_id=request.exam_id)
     except Exception as error:
-        release_submission(user_id)
+        release_submission(user_id, request)
+        if isinstance(error, IntegrityError) and str(error) == history_db.DELETED_ACCOUNT:
+            raise HTTPException(410, "Tài khoản đã bị xóa.") from error
         if isinstance(error, SQLiteError):
             raise HTTPException(503, "Chưa lưu được bài. Em hãy nộp lại.") from error
         raise
@@ -1251,6 +1332,7 @@ def post_practice_check(
 
     try:
         submission = submission_of(request.question_id, request.student_answer)
+        require_active_account(user_id)
         try:
             state = grade([submission], user_id=user_id, defer_learning=True)
         except Exception as error:
@@ -1286,6 +1368,17 @@ def get_graph(
     return {**get_knowledge_graph(user_id), "streak": streak(user_id=user_id)}
 
 
+def delete_account(user_id: str) -> None:
+    delete_user_history(user_id)
+    with submit_lock:
+        submitting.pop(user_id, None)
+        main.grading.pop(user_id, None)
+        graded.pop(user_id, None)
+        progress = main.progress
+        if progress and progress.get("user_id") == user_id:
+            progress.update(user_id=None, concept=None)
+
+
 @app.post("/api/clerk/webhook")
 async def post_clerk_webhook(request: Request) -> dict:
     body = await request.body()
@@ -1297,9 +1390,7 @@ async def post_clerk_webhook(request: Request) -> dict:
     user_id = event.get("data", {}).get("id")
 
     if event.get("type") == "user.deleted" and user_id:
-        delete_user_history(user_id)
-        delete_user_knowledge(user_id)
-        graded.pop(user_id, None)
+        await to_thread(delete_account, user_id)
 
     return {"ok": True}
 

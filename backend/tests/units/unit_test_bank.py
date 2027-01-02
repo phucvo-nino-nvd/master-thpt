@@ -26,6 +26,33 @@ def load_bank(path: Path) -> list[Item]:
     ]
 
 
+def test_public_images_only_serve_exam_pictures(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from api import router
+
+    mount = next(route.app for route in router.app.routes if route.name == "images")
+    monkeypatch.setattr(mount, "directory", tmp_path)
+    monkeypatch.setattr(mount, "all_directories", [tmp_path])
+    paper = tmp_path / "Đề Toán số 1"
+    images = paper / "images"
+    images.mkdir(parents=True)
+    picture = next(router.IMAGES_DIR.glob("*/images/*.jpg")).read_bytes()
+    (images / "Đồ thị.jpg").write_bytes(picture)
+    (paper / "other.jpg").write_bytes(picture)
+    for file in (paper / "refined.json", paper / "raw.json", images / "key.json", images / "fake.jpg"):
+        file.write_text('{"answer":"A"}')
+    (images / "link.jpg").symlink_to(paper / "other.jpg")
+
+    with TestClient(router.app) as client:
+        url = f"/api/images/{paper.name}/"
+        for method in ("GET", "HEAD"):
+            response = client.request(method, url + "images/Đồ thị.jpg")
+            assert response.status_code == 200 and response.headers["content-type"] == "image/jpeg"
+            assert response.content == (picture if method == "GET" else b"")
+            for name in ("refined.json", "raw.json", "other.jpg", "images/key.json", "images/fake.jpg", "images/link.jpg"):
+                assert client.request(method, url + name).status_code == 404
+
+
 def test_bank_questions_have_complete_parts_and_balanced_delimiters():
     for item in load_bank(BANK_PATH):
         if item.type == "true_false":

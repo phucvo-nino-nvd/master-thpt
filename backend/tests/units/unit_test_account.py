@@ -209,7 +209,8 @@ def test_classes_follow_profile_deletion_without_touching_other_users(client):
     assert http.get("/api/classes").json() == []
 
 
-def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, monkeypatch):
+@pytest.mark.parametrize("removed_by_teacher", [False, True])
+def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, monkeypatch, removed_by_teacher):
     import main
 
     tag = Mock(return_value=[["DAO_HAM"], ["LOGARIT"], ["XAC_SUAT"]])
@@ -270,14 +271,38 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, m
     assert history["exam_id"] == exam_id and history["total_score"] == 10
     review = http.get(url, params={"history_id": result["history_id"]}).json()
     assert {q["type"]: q["answer"] for q in review["questions"]} == keys
-    assert http.delete(f"/api/classes/{room['id']}/members/me").status_code == 204
+    member_id = "me"
+    if removed_by_teacher:
+        creds.decoded = {"sub": "user-a"}
+        member_id = http.get("/api/classes").json()[0]["students"][0]["id"]
+    assert http.delete(f"/api/classes/{room['id']}/members/{member_id}").status_code == 204
+    creds.decoded = {"sub": "student"}
+    assert http.get("/api/classes").json() == []
     assert http.get(url).status_code == 404
-    assert http.get(url, params={"history_id": result["history_id"]}).status_code == 200
+    assert http.get(url, params={"history_id": result["history_id"]}).json() == review
     assert http.post("/api/exams/submit", json=body).status_code == 404
     creds.decoded = {"sub": "classmate"}
     assert http.post("/api/classes/join", json={**join, "student_name": "Nam"}).status_code == 200
-    other = http.get(url, params={"history_id": result["history_id"]})
-    assert other.status_code in (403, 404) or not any(q.get("answer") for q in other.json()["questions"])
+    assert http.get(url).json()["questions"] == questions
+    # A classmate can see the paper, but never another student's completed review.
+    target = {"history_id": result["history_id"], "question_id": questions[-1]["id"]}
+    for user in ("classmate", "user-a", "user-b", "outsider"):
+        creds.decoded = {"sub": user, "pla": "u:pro"}
+        assert http.get("/api/history").json() == []
+        assert http.get(f"/api/history/{result['history_id']}").status_code == 404
+        assert http.get(url, params={"history_id": result["history_id"]}).status_code == 404
+        assert http.post("/api/solutions", json=target).status_code == 404
+        assert http.post("/api/learner/diagnose", json={"history_id": result["history_id"], "transcripts": []}).status_code == 404
+    creds.decoded = {"sub": "user-a"}
+    member = http.get("/api/classes").json()[0]["students"][0]
+    assert http.delete(f"/api/classes/{room['id']}/members/{member['id']}").status_code == 204
+    for user in ("classmate", "user-b", "outsider"):
+        creds.decoded = {"sub": user, "pla": "u:pro"}
+        assert http.get(url).status_code == 404
+        assert http.get(url, params={"history_id": result["history_id"]}).status_code == 404
+        question = {"question_id": target["question_id"]}
+        assert http.post("/api/hints", json=question).status_code == 404
+        assert http.post("/api/teacher/chat", json={**question, "message": "Hình gì?"}).status_code == 404
 
 
 def test_teacher_can_assign_shared_document_without_sending_questions(client, tmp_path, monkeypatch):

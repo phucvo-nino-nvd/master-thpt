@@ -25,12 +25,12 @@ from roles.learner.db import attach_to as attach_learner_db, init_db as init_lea
 from roles.learner.main import classify, diagnose_answer, restock_concept
 from roles.learner.schema import ErrorDiagnosis
 from roles.learner.service import MIN_QUESTIONS, apply_attempts, crawl_requests, knowledge_of, run_learner, stocked_count
-from roles.tagger.main import BATCH_SIZE, save_tags, tag_with_llm
+from roles.tagger.main import BATCH_SIZE, node_names, save_tags, tag_with_llm
 from scripts import bank_coverage
 from common.schema import Document, Evaluation
 from common.utils import normalized, write_json
 from api.account import settings_of
-from history.db import get_connection, init_db as init_history_db
+from history.db import get_connection, init_db as init_history_db, user_deleted
 from history.main import queue_docs, solved_question_ids, take_doc
 from knowledge.bank.main import GENERATED_PREFIX, Item, build_item_bank, items_of, numbered, save_solution, source_urls
 
@@ -87,35 +87,49 @@ def parser_agent(state: State) -> State:
     return {"refined_paths": parse_question(state["crawled"])}
 
 
+@contextmanager
+def can_publish(user_id: str | None) -> Iterator[bool]:
+    """Serialize local file writes with deletion, outside the model calls."""
+    if not user_id:
+        yield True
+        return
+    init_history_db()
+    with closing(get_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn.execute("SELECT 1 FROM deleted_user WHERE user_id = ?", (user_id,)).fetchone() is None
+
+
 @traceable(name="Author", run_type="chain")
 def author_agent(state: State) -> State:
     request = state["request"]
+    user_id = state["user_id"]
+    count = MIN_QUESTIONS - stocked_count(request.concept, solved_question_ids(user_id=user_id), user_id=user_id)
+    if user_id and user_deleted(user_id):
+        return {"refined_paths": []}
 
-    questions = write_questions(
-        request.concept,
-        request.grade,
-        MIN_QUESTIONS
-        - stocked_count(
-            request.concept,
-            solved_question_ids(user_id=state["user_id"]),
-            user_id=state["user_id"],
-        ),
-    )
-
+    questions = write_questions(request.concept, request.grade, count)
     if not questions:
         return {"refined_paths": []}
 
-    source_url = f"{GENERATED_PREFIX}{normalized(request.concept).replace(' ', '-')}"
-
+    # Shared source metadata must never be built from a student's free text.
+    wanted = normalized(request.concept)
+    code, label = next(
+        ((key, name) for key, name in node_names().items() if normalized(name) == wanted),
+        (f"TOAN_{request.grade}", f"Toán lớp {request.grade}"),
+    )
+    source_url = f"{GENERATED_PREFIX}{code}"
     document = Document(
         source_url=source_url,
-        title=f"Câu tự sinh: {request.concept}",
+        title=f"Câu tự sinh: {label}",
         grade=request.grade,
         questions=numbered(questions, source_url),
     )
 
-    path = ARTIFACTS / "data" / document.title / "refined.json"
-    write_json(path, document.model_dump())
+    path = ARTIFACTS / "data" / f"Câu tự sinh: {code}" / "refined.json"
+    with can_publish(user_id) as active:
+        if not active:
+            return {"refined_paths": []}
+        write_json(path, document.model_dump())
 
     return {"refined_paths": [path]}
 
@@ -295,6 +309,7 @@ def save_learning(state: State, user_id: str, connection: Connection | None) -> 
 @traceable(name="[INGEST]: Item Bank", run_type="chain")
 def item_bank(state: State) -> State:
     items = []
+    user_id = state.get("user_id")
 
     for path in state["refined_paths"]:
         document = Document.model_validate_json(
@@ -302,9 +317,14 @@ def item_bank(state: State) -> State:
         )
 
         # Deduplicates against the existing bank, so this is append-only.
-        items.extend(build_item_bank(document))
+        with can_publish(user_id) as active:
+            if not active:
+                return {}
+            items.extend(build_item_bank(document))
 
     # A previous import may have saved questions before tagging failed.
+    if user_id and user_deleted(user_id):
+        return {}
     init_learner_db()
     missing = set(bank_coverage.coverage()["missing"])
     try:
@@ -321,6 +341,9 @@ def ingest(
     on_node: Callable[[str], None] | None = None,
 ) -> State:
     state = run((crawler_agent,), {"request": request, "user_id": user_id}, on_node)
+
+    if user_id and user_deleted(user_id):
+        return state
 
     if not state["crawled"].docs:
         return state if request.year else run((author_agent, item_bank), state, on_node)
@@ -339,11 +362,14 @@ ingest_lock = Lock()
 
 
 @contextmanager
-def practice_progress(concept: str, stage: str = "planning", step: int = 0) -> Iterator[State]:
+def practice_progress(concept: str, stage: str = "planning", step: int = 0, *, user_id: str | None = None) -> Iterator[State | None]:
     global progress
 
     with ingest_lock:
-        progress = {"concept": concept, "stage": stage, "step": step, "total": step}
+        if user_id and user_deleted(user_id):
+            yield None
+            return
+        progress = {"user_id": user_id, "concept": concept, "stage": stage, "step": step, "total": step}
         try:
             yield progress
         finally:
@@ -352,7 +378,9 @@ def practice_progress(concept: str, stage: str = "planning", step: int = 0) -> I
 
 @traceable(name="[INGEST]: Manual Ingest", run_type="chain")
 def approve(url: str, user_id: str) -> None:
-    with practice_progress("") as running:
+    with practice_progress("", user_id=user_id) as running:
+        if running is None:
+            return
         batches = take_doc(url, user_id)
         running["total"] = len(batches)
         for step, crawled in enumerate(batches, start=1):
@@ -365,9 +393,10 @@ def approve(url: str, user_id: str) -> None:
             )
 
 
-@traceable(name="[INGEST]: Author Practice", run_type="chain")
 def author_practice(concept: str, grade: int, user_id: str) -> None:
-    with practice_progress(concept, "author_agent", 1) as running:
+    with practice_progress(concept, "author_agent", 1, user_id=user_id) as running:
+        if running is None:
+            return
         run(
             (author_agent, item_bank),
             {"request": CrawlerRequest(grade=grade, concept=concept), "user_id": user_id},
@@ -383,7 +412,9 @@ def stock_practice(
     history_id: str | None = None,
     knowledge_id: str | None = None,
 ) -> None:
-    with practice_progress(concept) as running:
+    with practice_progress(concept, user_id=user_id) as running:
+        if running is None:
+            return
         if history_id and knowledge_id:
             with get_connection() as conn:
                 conn.execute("""

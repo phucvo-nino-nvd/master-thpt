@@ -61,6 +61,21 @@ def test_stt_returns_first_alternative_of_each_segment(client, monkeypatch, seco
     assert response.json() == {"transcript": "Em đã tính nhầm."}
 
 
+def test_stt_sends_only_pcm_without_wav_metadata_or_trailing_bytes(client, monkeypatch):
+    audio = recording()
+    metadata = b"LIST\x0c\x00\x00\x00INFOtestdata"
+    size = (len(audio) - 8 + len(metadata)).to_bytes(4, "little")
+    upload = audio[:4] + size + audio[8:36] + metadata + audio[36:] + b"extra"
+
+    def post(url, **kwargs):
+        assert kwargs["files"] == {"audioFile": ("audio.wav", audio, "audio/wav")}
+        return SimpleNamespace(status_code=200, json=lambda: {"message": "IDG-00000000", "object": {"results": []}})
+
+    monkeypatch.setattr(voice.requests, "post", post)
+    response = client.post(STT, files={"audio": ("original.wav", upload)})
+    assert response.headers["X-STT-Result"] == "no-speech"
+
+
 def test_stt_rejects_invalid_recordings_before_upload(client, monkeypatch):
     assert client.post(STT, files={"audio": ("x.wav", b"invalid")}).status_code == 415
     response = client.post(STT, files={"audio": recording(301)})
