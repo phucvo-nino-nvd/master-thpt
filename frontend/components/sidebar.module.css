@@ -90,12 +90,16 @@
 	position: absolute;
 	top: -4px;
 	right: -3px;
+	display: grid;
+	place-items: center;
 	min-width: 17px;
+	height: 17px;
 	padding: 0 4px;
 	border-radius: 10px;
 	background: var(--lime);
 	color: var(--nav);
-	font: 800 11px/17px var(--sans);
+	font: 800 11px/1 var(--sans);
+	letter-spacing: normal;
 }
 
 .reminder {
