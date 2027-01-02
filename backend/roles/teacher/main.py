@@ -7,6 +7,7 @@ from uuid import uuid4
 from langsmith import traceable
 
 import json
+import logging
 import os
 import re
 import requests
@@ -70,9 +71,14 @@ def restore_latex(text: str) -> str:
 
 
 def streamed(prompt: str | list[tuple[str, str]]) -> Iterator[dict]:
+    finish_reason = None
     for chunk in chat_model(TEACHER_MODEL).stream(prompt):
+        finish_reason = chunk.response_metadata.get("finish_reason") or finish_reason
         if chunk.content:
             yield {"type": "content", "content": chunk.content}
+    if finish_reason != "stop":
+        logging.warning("Teacher stream ended with finish_reason=%r", finish_reason)
+        raise RuntimeError("Incomplete teacher response")
 
 
 def question_block(item: Item) -> str:

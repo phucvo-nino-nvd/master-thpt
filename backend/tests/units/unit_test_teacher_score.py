@@ -457,7 +457,8 @@ def test_solution_opens_stream_before_model_and_emits_each_chunk(monkeypatch):
             seen.append(prompt)
             for token in ['Bước 1.', ' Bước 2.']:
                 seen.append(token)
-                yield SimpleNamespace(content=token)
+                yield SimpleNamespace(content=token, response_metadata={})
+            yield SimpleNamespace(content='', response_metadata={'finish_reason': 'stop'})
     monkeypatch.setattr(teacher, 'chat_model', lambda model: Model())
     events = teacher.explain(item('1'), 'B', Evaluation(score=0, correct=False, feedback='Chưa đúng.'))
     assert next(events)['type'] == 'model'

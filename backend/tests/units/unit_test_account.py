@@ -1275,6 +1275,40 @@ def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch
     assert not rows()
 
 
+def test_chat_waits_for_complete_math_and_a_normal_stop(client, monkeypatch):
+    from api import router
+    from roles.teacher import main as teacher
+
+    http, creds = client
+    creds.decoded["pla"] = "u:pro"
+    monkeypatch.setitem(teacher.CONFIG["providers"], "chat", "openrouter")
+    monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid, type="short_answer", content="Tính tổng.", options=[], parts=[], solution=""))
+    model = Mock()
+    monkeypatch.setattr(teacher, "chat_model", lambda _: model)
+
+    def ask(parts, reason):
+        chunks = [SimpleNamespace(content=part, response_metadata={}) for part in parts]
+        if reason:
+            chunks[-1].response_metadata["finish_reason"] = reason
+        model.stream.return_value = [*chunks, SimpleNamespace(content="", response_metadata={})]
+        reply = http.post("/api/teacher/chat", json={"question_id": "q1", "message": "Giải thích giúp em."})
+        return [json.loads(line[6:]) for line in reply.text.splitlines() if line]
+
+    start = ["Ta có ", "\\", "[\ny' = x + x^{"]
+    for reason in (None, "length", "error", "content_filter"):
+        events = ask(["Ta có ", ""], reason)
+        assert events[-1]["type"] == "error" and not any("reply_id" in event for event in events)
+    events = ask(start, "stop")
+    assert [event["type"] for event in events] == ["model", "content", "error"]
+    assert events[1]["content"] == start[0]
+
+    parts = [*start, "2}\n\\", "]", " và $a", "+b$.", ""]
+    events = ask(parts, "stop")
+    assert events[-1]["reply_id"]
+    assert [event["content"] for event in events[1:-1]] == ["Ta có ", "\\[\ny' = x + x^{2}\n\\]", " và $a+b$."]
+    assert ask(["Được ", "$x$", ""], "stop")[-1]["type"] == "done"
+
+
 def test_smartbot_chat_uses_final_text_and_records_provider(client, monkeypatch):
     from api import router
     from roles.teacher import main as teacher

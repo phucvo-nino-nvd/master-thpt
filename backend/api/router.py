@@ -51,7 +51,7 @@ from common.utils import CONFIG, normalized
 from history import db as history_db
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, save_diagnoses, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, HistoryRequest
-from knowledge.bank.main import GENERATED_PREFIX, Item, bank_rows, document_to_items, items_of, load_items
+from knowledge.bank.main import GENERATED_PREFIX, Item, bank_rows, document_to_items, items_of, load_items, unbalanced_math
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
 from .account import account_of, assignment_of, assignment_results, class_dashboard, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
@@ -1153,6 +1153,7 @@ def post_teacher_chat(
 
     def events() -> Iterator[dict]:
         chunks = []
+        pending = ""
         length = 0
         for event in chat(request.message, request.history, item, request.student_answer):
             if event["type"] == "content":
@@ -1160,8 +1161,15 @@ def post_teacher_chat(
                 if length > CHAT_RESPONSE_LIMIT:
                     yield {"type": "error", "code": "response_too_long", "content": "Câu trả lời vượt quá 64.000 ký tự. Em hãy hỏi ngắn gọn hơn nhé."}
                     return
-                chunks.append(event["content"])
+                pending += event["content"]
+                if pending.endswith("\\") or unbalanced_math(pending):
+                    continue
+                chunks.append(pending)
+                event = {"type": "content", "content": pending}
+                pending = ""
             yield event
+        if pending:
+            raise ValueError("Incomplete chat formula")
         response = "".join(chunks)
         if item and response.strip():
             reply_id = reply_id_of(user_id, item.id, request.message, response, os.urandom(16).hex())
