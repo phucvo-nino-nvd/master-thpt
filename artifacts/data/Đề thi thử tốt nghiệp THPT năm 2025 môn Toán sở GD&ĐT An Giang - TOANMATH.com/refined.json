@@ -174,7 +174,7 @@
       "section": "I",
       "number": "4",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = \\frac{ax+b}{cx+d}$ ($c \\neq 0, ad - bc \\neq 0$) có đồ thị như hình vẽ bên. Tiệm cận đứng của đồ thị hàm số là\n\n![Graph of a rational function with a vertical asymptote at x=1/2 and a horizontal asymptote at y=1. The curve is in the first and third quadrants, passing through the origin O.](images/86e94f72474a61c64cef298d56f29bae_img.jpg)",
+      "content": "Cho hàm số $y = \\frac{ax+b}{cx+d}$ ($c \\neq 0, ad - bc \\neq 0$) có đồ thị như hình vẽ bên. Tiệm cận đứng của đồ thị hàm số là\n\n![Trục Ox có mốc 1/2, trục Oy có mốc 1. Qua mỗi mốc có một đường vuông góc với trục tương ứng. Hai nhánh nằm phía dưới bên trái và phía trên bên phải giao điểm hai đường. Nhánh trái cắt Ox bên trái O.](images/86e94f72474a61c64cef298d56f29bae_img.jpg)",
       "options": [
         {
           "label": "A",
@@ -200,12 +200,12 @@
           "path": "images/86e94f72474a61c64cef298d56f29bae_img.jpg",
           "page": 0,
           "bbox": [
-            1099.0,
-            1422.0,
-            1474.0,
-            1792.0
+            1098.0,
+            1419.0,
+            1482.0,
+            1802.0
           ],
-          "alt": "Graph of a rational function with a vertical asymptote at x=1/2 and a horizontal asymptote at y=1. The curve is in the first and third quadrants, passing through the origin O."
+          "alt": "Trục Ox có mốc 1/2, trục Oy có mốc 1. Qua mỗi mốc có một đường vuông góc với trục tương ứng. Hai nhánh nằm phía dưới bên trái và phía trên bên phải giao điểm hai đường. Nhánh trái cắt Ox bên trái O."
         }
       ],
       "solution": null,
@@ -540,7 +540,7 @@
       "section": "I",
       "number": "11",
       "type": "multiple_choice",
-      "content": "Cho hình lăng trụ tam giác $ABC.A'B'C'$, hình vẽ. Đặt $\\overrightarrow{AA'} = \\vec{a}, \\overrightarrow{AB} = \\vec{b}, \\overrightarrow{AC} = \\vec{c}$. Phát biểu nào sau đây là đúng?\n\n![A 3D geometric diagram of a triangular prism. The top face is triangle A'B'C and the bottom face is triangle ABC. A' is connected to A, B' to B, and C to C. A dashed line represents the hidden edge AC of the bottom face. A solid line connects vertex B to vertex C on the top face.](images/72bc1a2b64dd6bac8285f560440c1218_img.jpg)",
+      "content": "Cho hình lăng trụ tam giác $ABC.A'B'C'$, hình vẽ. Đặt $\\overrightarrow{AA'} = \\vec{a}, \\overrightarrow{AB} = \\vec{b}, \\overrightarrow{AC} = \\vec{c}$. Phát biểu nào sau đây là đúng?\n\n![Lăng trụ tam giác ABC.A'B'C' có cạnh AC vẽ bằng nét đứt và đường chéo BC' vẽ bằng nét liền.](images/72bc1a2b64dd6bac8285f560440c1218_img.jpg)",
       "options": [
         {
           "label": "A",
@@ -566,12 +566,12 @@
           "path": "images/72bc1a2b64dd6bac8285f560440c1218_img.jpg",
           "page": 1,
           "bbox": [
-            1099.0,
-            1128.0,
-            1380.0,
-            1420.0
+            1097.0,
+            1117.0,
+            1419.0,
+            1452.0
           ],
-          "alt": "A 3D geometric diagram of a triangular prism. The top face is triangle A'B'C and the bottom face is triangle ABC. A' is connected to A, B' to B, and C to C. A dashed line represents the hidden edge AC of the bottom face. A solid line connects vertex B to vertex C on the top face."
+          "alt": "Lăng trụ tam giác ABC.A'B'C' có cạnh AC vẽ bằng nét đứt và đường chéo BC' vẽ bằng nét liền."
         }
       ],
       "solution": null,
@@ -612,7 +612,7 @@
       "section": "I",
       "number": "12",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = \\frac{ax^2 + bx + c}{a'x + b'}$ ($a, a' \\neq 0$) có đồ thị như hình vẽ bên. Hàm số đã cho nghịch biến trên khoảng nào trong các khoảng sau đây?\n\n![Graph of a function f(x) on a Cartesian coordinate system. The function has a local maximum at (-2, -2) and a local minimum at (0, 0). A dashed line represents the tangent line at the local maximum. The x-axis is labeled with -2, -1, O, and 1. The y-axis is labeled with y. The x-axis is labeled with x.](images/6343a896ff7c6a10ec2f48bad236b8bf_img.jpg)",
+      "content": "Cho hàm số $y = \\frac{ax^2 + bx + c}{a'x + b'}$ ($a, a' \\neq 0$) có đồ thị như hình vẽ bên. Hàm số đã cho nghịch biến trên khoảng nào trong các khoảng sau đây?\n\n![Nét đứt thẳng đứng qua mốc −1 trên Ox ngăn hai nhánh. Nhánh trái có dạng vòm nằm dưới Ox. Đường gióng từ đỉnh vòm lên Ox đi qua mốc −2. Nhánh phải hình chữ U, chạm Ox tại O.](images/6343a896ff7c6a10ec2f48bad236b8bf_img.jpg)",
       "options": [
         {
           "label": "A",
@@ -640,10 +640,10 @@
           "bbox": [
             1042.0,
             1556.0,
-            1418.0,
-            1953.0
+            1441.0,
+            1972.0
           ],
-          "alt": "Graph of a function f(x) on a Cartesian coordinate system. The function has a local maximum at (-2, -2) and a local minimum at (0, 0). A dashed line represents the tangent line at the local maximum. The x-axis is labeled with -2, -1, O, and 1. The y-axis is labeled with y. The x-axis is labeled with x."
+          "alt": "Nét đứt thẳng đứng qua mốc −1 trên Ox ngăn hai nhánh. Nhánh trái có dạng vòm nằm dưới Ox. Đường gióng từ đỉnh vòm lên Ox đi qua mốc −2. Nhánh phải hình chữ U, chạm Ox tại O."
         }
       ],
       "solution": null,
@@ -737,7 +737,7 @@
       "section": "II",
       "number": "2",
       "type": "true_false",
-      "content": "Một xe ô tô bắt đầu chuyển động nhanh dần đều với vận tốc $v_1(t) = 2t$ (m/s) trong đó thời gian $t$ được tính bằng giây. Sau khi chuyển động 12 giây thì ô tô gặp chướng ngại vật và tài xế phanh gấp, ô tô tiếp tục chuyển động chậm dần đều với gia tốc là $a = -8$ $(m/s2)$ cho đến khi dừng hẳn. Khi đó:",
+      "content": "Một xe ô tô bắt đầu chuyển động nhanh dần đều với vận tốc $v_1(t) = 2t$ (m/s) trong đó thời gian $t$ được tính bằng giây. Sau khi chuyển động 12 giây thì ô tô gặp chướng ngại vật và tài xế phanh gấp, ô tô tiếp tục chuyển động chậm dần đều với gia tốc là $a = -8$ $(m/s^2)$ cho đến khi dừng hẳn. Khi đó:",
       "options": [],
       "parts": [
         {

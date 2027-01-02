@@ -2024,7 +2024,7 @@
       "section": null,
       "number": "33",
       "type": "multiple_choice",
-      "content": "Cho hàm số có bảng biến thiên như hình vẽ.\n\n![Graph of a function y with arrows showing the shape: coming from +infinity, decreasing to a local minimum at (-4, -4), increasing to a local maximum at (-3, -3), decreasing to a local minimum at (-4, -4), and then increasing to +infinity.](images/5d92d5c9cc01a262b0389d138caa9aea_img.jpg)\n\nHàm số nghịch biến trên khoảng nào dưới đây?",
+      "content": "Cho hàm số có bảng biến thiên như hình vẽ.\n\n![Hàng x ghi âm vô cực, −1, 0, 1, dương vô cực. Hàng y′ lần lượt ghi âm, 0, dương, 0, âm, 0, dương. Các giá trị trên hàng y lần lượt là dương vô cực, −4, −3, −4, dương vô cực.](images/5d92d5c9cc01a262b0389d138caa9aea_img.jpg)\n\nHàm số nghịch biến trên khoảng nào dưới đây?",
       "options": [
         {
           "label": "A",
@@ -2050,15 +2050,15 @@
           "path": "images/5d92d5c9cc01a262b0389d138caa9aea_img.jpg",
           "page": 3,
           "bbox": [
-            491.0,
-            78.0,
-            1201.0,
-            347.0
+            482.0,
+            68.0,
+            1231.0,
+            351.0
           ],
-          "alt": "Graph of a function y with arrows showing the shape: coming from +infinity, decreasing to a local minimum at (-4, -4), increasing to a local maximum at (-3, -3), decreasing to a local minimum at (-4, -4), and then increasing to +infinity."
+          "alt": "Hàng x ghi âm vô cực, −1, 0, 1, dương vô cực. Hàng y′ lần lượt ghi âm, 0, dương, 0, âm, 0, dương. Các giá trị trên hàng y lần lượt là dương vô cực, −4, −3, −4, dương vô cực."
         }
       ],
-      "solution": "Hàm số nghịch biến trên khoảng $\\left(-\\infty; -\\frac{1}{2}\\right)$. Đáp án C là sai vì hàm số đồng biến trên $(1; +\\infty)$.",
+      "solution": "Đạo hàm âm trên $(0;1)$ nên hàm số nghịch biến trên khoảng này. Khoảng $\\left(-\\infty;-\\frac12\\right)$ chứa điểm cực tiểu $x=-1$ nên hàm số không nghịch biến trên cả khoảng đó.",
       "source_blocks": [
         {
           "id": "/page/2/Text/56",
@@ -2253,7 +2253,7 @@
       "section": null,
       "number": "37",
       "type": "multiple_choice",
-      "content": "Cho phương trình $\\log_3(3x) + \\log_3 x + m - 1 = 0$ ($m$ là tham số thực). Có bao nhiêu giá trị nguyên của $m$ để phương trình có đúng 2 nghiệm phân biệt thuộc khoảng $(0;1)$?",
+      "content": "Cho phương trình $\\log_3^2(3x) + \\log_3 x + m - 1 = 0$ ($m$ là tham số thực). Có bao nhiêu giá trị nguyên của $m$ để phương trình có đúng 2 nghiệm phân biệt thuộc khoảng $(0;1)$?",
       "options": [
         {
           "label": "A",
@@ -2302,7 +2302,7 @@
       "section": null,
       "number": "38",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = f'(x)$ có đồ thị là đường cong trong hình vẽ dưới đây:\n\n![Graph of y = f'(x) on a coordinate system. The x-axis has points -1, 0, 1, and 4 marked. The curve crosses the x-axis at x = -1, x = 1, and x = 4. It has a local maximum between x = -1 and x = 1, and a local minimum between x = 1 and x = 4.](images/9d82062b2c703dc7a51722f8978bb856_img.jpg)\n\nHàm số $y = f(x)$ đồng biến trên khoảng nào sau đây?",
+      "content": "Cho hàm số $y = f'(x)$ có đồ thị là đường cong trong hình vẽ dưới đây:\n\n![Đồ thị y = f′(x) đi từ dưới lên qua trục Ox tại −1, đi xuống qua 1 rồi đi lên qua 4.](images/9d82062b2c703dc7a51722f8978bb856_img.jpg)\n\nHàm số $y = f(x)$ đồng biến trên khoảng nào sau đây?",
       "options": [
         {
           "label": "A",
@@ -2328,12 +2328,12 @@
           "path": "images/9d82062b2c703dc7a51722f8978bb856_img.jpg",
           "page": 3,
           "bbox": [
-            628.0,
-            1301.0,
-            1034.0,
-            1550.0
+            585.0,
+            1293.0,
+            1085.0,
+            1563.0
           ],
-          "alt": "Graph of y = f'(x) on a coordinate system. The x-axis has points -1, 0, 1, and 4 marked. The curve crosses the x-axis at x = -1, x = 1, and x = 4. It has a local maximum between x = -1 and x = 1, and a local minimum between x = 1 and x = 4."
+          "alt": "Đồ thị y = f′(x) đi từ dưới lên qua trục Ox tại −1, đi xuống qua 1 rồi đi lên qua 4."
         }
       ],
       "solution": null,
@@ -2433,7 +2433,7 @@
       "section": null,
       "number": "40",
       "type": "multiple_choice",
-      "content": "Cho hình lăng trụ đứng $ABC.A'B'C'$, đáy là tam giác đều có cạnh bằng $4a$, cạnh bên bằng $6a$. Gọi $D$ là trung điểm của $AA'$.\n\n![A 3D diagram of a triangular prism ABC.A'B'C'. The base is triangle ABC and the top is triangle A'B'C'. Edges AA', BB', and CC' are vertical. Edge BC is dashed to indicate it is behind the front face. Points A, B, C are at the bottom, and A', B', C' are at the top.](images/bb08c83fc8939517c6803d65c69dd06b_img.jpg)\n\nKhoảng cách từ điểm $D$ đến mặt phẳng $(A'BC)$ bằng",
+      "content": "Cho hình lăng trụ đứng $ABC.A'B'C'$, đáy là tam giác đều có cạnh bằng $4a$, cạnh bên bằng $6a$. Gọi $D$ là trung điểm của $AA'$.\n\n![Lăng trụ đứng ABC.A'B'C' có các cạnh bên AA', BB', CC' thẳng đứng. Cạnh AC của đáy ABC được vẽ bằng nét đứt.](images/bb08c83fc8939517c6803d65c69dd06b_img.jpg)\n\nKhoảng cách từ điểm $D$ đến mặt phẳng $(A'BC)$ bằng",
       "options": [
         {
           "label": "A",
@@ -2459,12 +2459,12 @@
           "path": "images/bb08c83fc8939517c6803d65c69dd06b_img.jpg",
           "page": 4,
           "bbox": [
-            699.0,
-            85.0,
-            997.0,
-            470.0
+            689.0,
+            75.0,
+            1030.0,
+            477.0
           ],
-          "alt": "A 3D diagram of a triangular prism ABC.A'B'C'. The base is triangle ABC and the top is triangle A'B'C'. Edges AA', BB', and CC' are vertical. Edge BC is dashed to indicate it is behind the front face. Points A, B, C are at the bottom, and A', B', C' are at the top."
+          "alt": "Lăng trụ đứng ABC.A'B'C' có các cạnh bên AA', BB', CC' thẳng đứng. Cạnh AC của đáy ABC được vẽ bằng nét đứt."
         }
       ],
       "solution": null,
@@ -2855,7 +2855,7 @@
       "section": null,
       "number": "47",
       "type": "multiple_choice",
-      "content": "Cho x, y là các số thực dương thoả mãn $\\log2((2x^2 + 5y^2)/(2 + xy)) = 5 + 2xy - 2x^2 - 5y^2$. Biết rằng biểu thức $P = (2x - y + 2)/(x - 2y + 4)$ đạt giá trị lớn nhất khi $x = m, y = n$. Giá trị của tổng m + n bằng",
+      "content": "Cho x, y là các số thực dương thoả mãn $\\log_2((2x^2 + 5y^2)/(2 + xy)) = 5 + 2xy - 2x^2 - 5y^2$. Biết rằng biểu thức $P = (2x - y + 2)/(x - 2y + 4)$ đạt giá trị lớn nhất khi $x = m, y = n$. Giá trị của tổng m + n bằng",
       "options": [
         {
           "label": "A",
@@ -2972,7 +2972,7 @@
       "section": null,
       "number": "50",
       "type": "multiple_choice",
-      "content": "Cho hàm số $f(x) = x^3 - 6x^2 + 9x - 2$. Tổng các giá trị nguyên dương của tham số m để hàm số $y =$ |f(x^2 + m - 5)| có ít nhất 7 điểm cực trị bằng",
+      "content": "Cho hàm số $f(x) = x^3 - 6x^2 + 9x - 2$. Tổng các giá trị nguyên dương của tham số m để hàm số $y=|f(x^2+m-5)|$ có ít nhất 7 điểm cực trị bằng",
       "options": [
         {
           "label": "A",
@@ -2993,7 +2993,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Các giá trị $m=1,2,3,4,5,6$ đều cho hàm số có ít nhất 7 điểm cực trị, tổng của chúng là $21$. Chọn C.",
+      "solution": "Đặt $t=x^2+m-5$. Ta có $f(t)=(t-2)(t^2-4t+1)$ và $f'(t)=3(t-1)(t-3)$. Ba nghiệm đơn của $f$ và hai nghiệm của $f'$ cho năm điểm cực trị của $|f(t)|$, theo thứ tự\n$$2-\\sqrt{3},\\quad 1,\\quad 2,\\quad 3,\\quad 2+\\sqrt{3}.$$\nMỗi mốc $t>m-5$ cho hai điểm cực trị đối xứng của hàm đã cho. Tại $x=0$, hàm cũng đạt cực trị vì $t$ nhỏ nhất và $|f(t)|$ đơn điệu ngay bên phải $m-5$.\n\nĐể có ít nhất bảy điểm cực trị, cần và đủ có ít nhất ba mốc lớn hơn $m-5$, tức $m-5<2$. Các số nguyên dương $m$ từ $1$ đến $6$ có tổng bằng $21$. Chọn C.",
       "source_blocks": [
         {
           "id": "/page/5/Text/8",

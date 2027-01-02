@@ -28,7 +28,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Chọn $A$ làm gốc tọa độ, các trục theo $AB$, $AD$, $AA'$. Mặt phẳng $(A'BD)$ có phương trình $bcx+acy+abz=abc$.\n\nKhoảng cách từ $A$ đến mặt phẳng này là $\\frac{abc}{\\sqrt{a^2b^2+b^2c^2+c^2a^2}}$. Chọn A.",
       "source_blocks": []
     },
     {
