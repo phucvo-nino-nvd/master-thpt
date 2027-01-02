@@ -246,8 +246,13 @@ def test_retry_applies_progress_once_after_a_failed_write(history_db, monkeypatc
     student = SimpleNamespace(decoded={'sub': 'student'})
     answer = Submission(question_id='q', student_answer='B')
     if class_id:
-        work = {'class_id': class_id, 'items': [item('q').model_dump()]}
-        monkeypatch.setattr(router, 'class_work', lambda user, exam: work)
+        from api import account
+        from api.schema import AccountUpdate, ClassRequest
+        account.save_account('teacher', AccountUpdate(role='teacher'))
+        room = account.create_class('teacher', ClassRequest(name=class_id, grade=12, teacher_name='QA'))
+        class_id = room['id']
+        account.invited_class('student', room['invite_code'], 'QA')
+        account.save_assignment('teacher', class_id, 'assignment:quiz', 'Quiz', 10, [item('q').model_dump()], {})
         if flow == 'background':
             monkeypatch.setattr(router, 'key_evaluation', lambda *args: None)
     body = SubmitRequest(exam_id='assignment:quiz' if class_id else 'quiz', attempt_id=uuid4(),

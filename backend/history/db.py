@@ -8,6 +8,7 @@ from threading import Lock
 import sqlite3
 
 
+DELETED_ACCOUNT = "account deleted"
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT_DIR / "artifacts" / "history" / "history.db"
 init_lock = Lock()
@@ -37,6 +38,10 @@ def init_db() -> None:
                 user_id TEXT PRIMARY KEY,
                 data TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS deleted_user (
+                user_id TEXT PRIMARY KEY
             );
 
             CREATE TABLE IF NOT EXISTS classes (
@@ -143,6 +148,23 @@ def init_db() -> None:
                 if column not in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
                 conn.commit()
+
+        # These inserts can be triggered by requests authenticated before deletion,
+        # including profile reads and class joins. Check inside the write itself.
+        for table in ("account_profile", "history", "chat_feedback", "crawl_queue"):
+            action = "IGNORE" if table == "crawl_queue" else f"ABORT, '{DELETED_ACCOUNT}'"
+            conn.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS block_deleted_{table}
+                BEFORE INSERT ON {table}
+                WHEN EXISTS (SELECT 1 FROM deleted_user WHERE user_id = NEW.user_id)
+                BEGIN SELECT RAISE({action}); END
+            """)
+
+
+def user_deleted(user_id: str) -> bool:
+    init_db()
+    with get_connection() as conn:
+        return conn.execute("SELECT 1 FROM deleted_user WHERE user_id = ?", (user_id,)).fetchone() is not None
 
 
 @cache

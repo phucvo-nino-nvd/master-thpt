@@ -1388,6 +1388,10 @@ def delete_user_knowledge(user_id: str) -> None:
     init_db()
 
     with get_connection() as conn:
-        conn.execute("DELETE FROM knowledge_state WHERE user_id = ?", (user_id,))
-        conn.execute("DELETE FROM mastery_history WHERE user_id = ?", (user_id,))
-        conn.execute("DELETE FROM error_state WHERE user_id = ?", (user_id,))
+        delete_knowledge_rows(conn, user_id)
+
+
+def delete_knowledge_rows(conn: Connection, user_id: str) -> None:
+    conn.execute("DELETE FROM knowledge_state WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM mastery_history WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM error_state WHERE user_id = ?", (user_id,))

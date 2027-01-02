@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from datetime import date
 from dotenv import load_dotenv
 from sqlite3 import Connection, Row
@@ -12,6 +12,8 @@ import os
 import re
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
+from roles.learner.db import attach_to as attach_learner_db
+from roles.learner.service import delete_knowledge_rows
 from common.schema import Evaluation
 from knowledge.bank.main import Item, bank_rows
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
@@ -540,9 +542,30 @@ def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None
 def delete_user_history(user_id: str) -> None:
     init_db()
 
-    with get_connection() as conn:
+    with closing(get_connection()) as conn, conn:
+        attach_learner_db(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        # Class IDs and private question IDs disappear when the profile cascades.
+        conn.execute(
+            """
+            DELETE FROM learner.question_knowledge WHERE question_id IN (
+                SELECT json_extract(item.value, '$.id') FROM class_assignments a
+                JOIN classes c ON c.id = a.class_id
+                JOIN json_each(a.items) item
+                WHERE c.teacher_id = ? AND json_extract(item.value, '$.id') GLOB a.id || ':*'
+            )
+            """,
+            (user_id,),
+        )
+        conn.execute(
+            "DELETE FROM learner.mastery_history WHERE class_id IN (SELECT id FROM classes WHERE teacher_id = ?)",
+            (user_id,),
+        )
         conn.execute("DELETE FROM history_question WHERE history_id IN (SELECT id FROM history WHERE user_id = ?)", (user_id,))
         conn.execute("DELETE FROM history WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM chat_feedback WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM crawl_queue WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM account_profile WHERE user_id = ?", (user_id,))
+        delete_knowledge_rows(conn, user_id)
+        # Clerk assigns a new ID on sign-up. Only the retired ID is needed.
+        conn.execute("INSERT OR IGNORE INTO deleted_user (user_id) VALUES (?)", (user_id,))

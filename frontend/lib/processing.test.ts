@@ -35,7 +35,7 @@ test('uses real backend stages and does not treat idle as success', () => {
 	const snapshot = { ingest: { manual: true, batches: [] }, grading: { exam_id: null }, practice: { concept: null, stage: null as string | null, step: 0, total: 0 } };
 	assert.equal(processingPhase(null, false), 'idle');
 	assert.equal(processingPhase(snapshot, true), 'grading');
-	for (const [stage, phase] of [['planning', 'finding'], ['crawler_agent', 'finding'], ['parser_agent', 'parsing'], ['author_agent', 'authoring'], ['item_bank', 'indexing'], [null, 'idle']]) {
+	for (const [stage, phase] of [['planning', 'finding'], ['crawler_agent', 'finding'], ['parser_agent', 'parsing'], ['author_agent', 'authoring'], ['item_bank', 'indexing'], ['busy', 'busy'], [null, 'idle']]) {
 		snapshot.practice.stage = stage;
 		assert.equal(processingPhase(snapshot, false), phase);
 	}

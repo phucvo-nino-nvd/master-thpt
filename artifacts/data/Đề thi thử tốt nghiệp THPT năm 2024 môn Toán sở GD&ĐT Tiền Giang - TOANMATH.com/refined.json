@@ -878,7 +878,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = (x^2 - 2x)(x^2 - 2x + 4), \\forall x \\in \\mathbb{R}$. Số điểm cực trị của hàm số đã cho là\n\nA. $3$.\n\nB. $4$.\n\nC. $1$.\n\nD. $2$.\n\nLời giải\n\nChọn D\n\nTa có $f'(x) = (x^2 - 2x)(x^2 - 2x + 4) = 0 \\Leftrightarrow \\begin{cases} x = 0 \\\\ x = 2 \\end{cases}$.",
+      "solution": "Ta có $f'(x)=x(x-2)((x-1)^2+3)$. Thừa số cuối luôn dương nên $f'(x)=0$ khi $x=0$ hoặc $x=2$. Đạo hàm đổi dấu tại cả hai nghiệm đơn nên hàm số có hai điểm cực trị. Chọn D.",
       "source_blocks": [
         {
           "id": "/page/1/Text/15",
@@ -1588,7 +1588,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x^4 - 3x^2, \\forall x \\in \\mathbb{R}$. Số điểm cực trị của hàm số $g(x) = 2f(x) - 3$ là\n\nA. 1.\n\nB. 3.\n\nC. 4.\n\nD. 2.\n\nLời giải\n\nChọn D\n\nTa có: $g'(x) = 2f'(x)$\n\n$$g'(x) = 0 \\Leftrightarrow 2 \\cdot f'(x) = 0 \\Leftrightarrow 2(x^4 - 3x^2) = 0$$\n\n$$\\Leftrightarrow \\begin{cases} x^2 = 0 \\\\ x^2 - 3 = 0 \\end{cases} \\Leftrightarrow \\begin{cases} x = 0 \\text{ (kép)} \\\\ x = \\pm\\sqrt{3} \\end{cases}$$\n\nSố điểm cực trị của hàm số $g(x)$ là 2.",
+      "solution": "Ta có $g'(x)=2x^2(x^2-3)$. Đạo hàm bằng $0$ khi $x=0$ hoặc $x=\\pm\\sqrt{3}$. Nghiệm kép $0$ không làm đổi dấu đạo hàm. Chỉ hai nghiệm đơn $\\pm\\sqrt{3}$ là điểm cực trị. Chọn D.",
       "source_blocks": [
         {
           "id": "/page/2/Text/35",
@@ -1667,7 +1667,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Họ các nguyên hàm của hàm số $f(x) = \\cos 2x - 2^x$ là\n\nA. $F(x) = -\\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$.\n\nB. $F(x) = \\frac{1}{2} \\sin 2x - \\frac{2^x}{\\ln 2} + C$.\n\nC. $F(x) = -\\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$.\n\nD. $F(x) = \\frac{1}{2} \\sin 2x - 2^x \\ln 2 + C$.\n\nLời giải\n\nChọn B",
+      "solution": "Chọn B. Lấy đạo hàm để kiểm tra:\n$$\\left(\\frac{1}{2}\\sin 2x-\\frac{2^x}{\\ln 2}+C\\right)'=\\cos 2x-2^x.$$",
       "source_blocks": [
         {
           "id": "/page/2/Text/40",
@@ -1825,7 +1825,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Trong không gian $Oxyz$, cho hai mặt phẳng $(\\alpha) : x + 2y + 3z - 1 = 0$ và $(\\beta) : x + 2y + 3z + 13 = 0$. Gọi $(P)$ là mặt phẳng song song và cách đều $(\\alpha), (\\beta)$. Mặt phẳng $(P)$ cắt $Oy$ tại điểm có tung độ bằng\nA. 3.                                      B. -2.                                      C. -6.                                      D. -3.\n\nLời giải\n\nChọn D\n\nGọi $M(0; y; 0)$ là giao điểm của $(P)$ và $Oy$.\n\nTa có: $d(M; (\\alpha)) = d(M; (\\beta)) \\Leftrightarrow |2y - 1| = |2y + 13|$\n\n$\\Leftrightarrow \\begin{cases} 2y - 1 = 2y + 13 \\text{ (VN)} \\\\ 2y - 1 = -2y - 13 \\end{cases} \\Leftrightarrow y = -3$",
+      "solution": "Gọi $M(0;y;0)$ là giao điểm của $(P)$ và $Oy$. Hai mặt phẳng có cùng vectơ pháp tuyến, nên điều kiện cách đều là $|2y-1|=|2y+13|$.\n\nTa có $2y-1=2y+13$ (vô nghiệm) hoặc $2y-1=-2y-13$, suy ra $y=-3$. Chọn D.",
       "source_blocks": [
         {
           "id": "/page/3/Text/0",
@@ -1995,7 +1995,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Cho hình lăng trụ đứng $ABC.A'B'C'$ có đáy $ABC$ là tam giác vuông tại $B$, $AB = a$, $AA' = \\sqrt{2}a$. Tính theo $a$ khoảng cách từ $A$ đến $(A'BC)$.\n\nA. $\\frac{\\sqrt{2}a}{6}$.\n\nB. $\\frac{\\sqrt{6}a}{6}$.\n\nC. $\\frac{\\sqrt{2}a}{3}$.\n\nD. $\\frac{\\sqrt{6}a}{3}$.\n\nLời giải\n\nChọn D\n\nTrong $(A'AB)$, kẻ $AH \\perp A'B$ (1).\n\nTa có:\n\n$$\\left. \\begin{matrix} BC \\perp AB \\\\ BC \\perp AA' \\end{matrix} \\right\\} \\Rightarrow BC \\perp (A'AB) \\Rightarrow BC \\perp AH \\text{ (2)}.$$\n\nTừ (1) và (2) suy ra $AH \\perp (A'AB)$\n\n$$\\Rightarrow d(A, (A'BC)) = AH = \\frac{AB \\cdot AA'}{\\sqrt{AB^2 + AA'^2}} = \\frac{a \\cdot a\\sqrt{2}}{\\sqrt{a^2 + (a\\sqrt{2})^2}} = \\frac{a\\sqrt{6}}{3}. (\\Delta A'AB \\text{ vuông tại } A)$$",
+      "solution": "Kẻ đường cao $AH$ của tam giác vuông $A'AB$ với $H$ thuộc $A'B$. Vì $BC$ vuông góc với cả $AB$ và $AA'$ nên $BC\\perp (A'AB)$, suy ra $BC\\perp AH$.\n\nTừ $AH\\perp A'B$ và $AH\\perp BC$ suy ra $AH\\perp (A'BC)$. Tính diện tích tam giác $A'AB$ theo hai cách, ta được\n$$AH=\\frac{AB\\cdot AA'}{A'B}=\\frac{a\\cdot a\\sqrt{2}}{a\\sqrt{3}}=\\frac{a\\sqrt{6}}{3}.$$\nChọn D.",
       "source_blocks": [
         {
           "id": "/page/3/Text/7",
@@ -2269,24 +2269,24 @@
       "options": [
         {
           "label": "A",
-          "content": "$S = \\int\\limits_{-2}^0 x^3 + x^2 - 2x \\, dx - \\int\\limits_0^1 x^3 + x^2 - 2x \\, dx.$"
+          "content": "$S = \\int\\limits_{-2}^0 (x^3 + x^2 - 2x) \\, dx - \\int\\limits_0^1 (x^3 + x^2 - 2x) \\, dx.$"
         },
         {
           "label": "B",
-          "content": "$S = \\left| \\int\\limits_{-2}^1 x^3 + x^2 - 2x \\, dx \\right|.$"
+          "content": "$S = \\left| \\int\\limits_{-2}^1 (x^3 + x^2 - 2x) \\, dx \\right|.$"
         },
         {
           "label": "C",
-          "content": "$S = -\\int\\limits_{-2}^0 x^3 + x^2 - 2x \\, dx + \\int\\limits_0^1 x^3 + x^2 - 2x \\, dx.$"
+          "content": "$S = -\\int\\limits_{-2}^0 (x^3 + x^2 - 2x) \\, dx + \\int\\limits_0^1 (x^3 + x^2 - 2x) \\, dx.$"
         },
         {
           "label": "D",
-          "content": "$S = \\int\\limits_{-2}^1 x^3 + x^2 - 2x \\, dx.$"
+          "content": "$S = \\int\\limits_{-2}^1 (x^3 + x^2 - 2x) \\, dx.$"
         }
       ],
       "parts": [],
       "images": [],
-      "solution": "Diện tích $S$ của hình phẳng giới hạn bởi hai đồ thị hàm số $y = x^3$ và $y = 2x - x^2$ được tính bởi công thức nào dưới đây?\n\nA. $\\int_{-2}^0 (x^3 + x^2 - 2x) dx - \\int_0^1 (x^3 + x^2 - 2x) dx$.\n\nB. $\\left| \\int_{-2}^1 (x^3 + x^2 - 2x) dx \\right|$.\n\nC. $-\\int_{-2}^0 (x^3 + x^2 - 2x) dx + \\int_0^1 (x^3 + x^2 - 2x) dx$\n\nD. $\\int_{-2}^1 (x^3 + x^2 - 2x) dx$.\n\nLời giải\n\nChọn A\n\nPTHDGĐ: $x^3 = 2x - x^2 \\Leftrightarrow x^3 + x^2 - 2x = 0 \\Leftrightarrow \\begin{cases} x = -2 \\\\ x = 0 \\\\ x = 1 \\end{cases}$.\n\nBXD:\n\n<table>\n<tr><td>$x$</td><td colspan=\"3\">$-2$</td><td colspan=\"3\">$0$</td><td colspan=\"3\">$1$</td></tr>\n<tr><td>$x^3 + x^2 - 2x$</td><td>-</td><td>0</td><td>+</td><td>0</td><td>-</td><td>0</td><td>+</td><td></td><td></td></tr>\n</table>\n\n$$S = \\int_{-2}^1 |x^3 + x^2 - 2x| dx = \\int_{-2}^0 (x^3 + x^2 - 2x) dx - \\int_0^1 (x^3 + x^2 - 2x) dx.$$",
+      "solution": "Hiệu hai hàm số là $F(x)=x^3+x^2-2x=x(x+2)(x-1)$. Hai đồ thị cắt nhau khi $x\\in\\{-2;0;1\\}$.\n$$\\begin{array}{c|ccccccc}\nx & & -2 & & 0 & & 1 & \\\\\n\\hline F(x) & - & 0 & + & 0 & - & 0 & +\n\\end{array}$$\nTrên $(-2;0)$ hiệu dương, còn trên $(0;1)$ hiệu âm. Do đó\n$$S=\\int_{-2}^0 F(x)\\,dx-\\int_0^1 F(x)\\,dx.$$\nChọn A.",
       "source_blocks": [
         {
           "id": "/page/4/Text/0",
@@ -2641,7 +2641,7 @@
       "section": null,
       "number": "45",
       "type": "multiple_choice",
-      "content": "Cho hàm số bậc ba $y = f(x)$ thỏa mãn $f(2) = 1$.\n\nĐồ thị hàm số $y = f'(x)$ như hình vẽ bên.\n\nHỏi hàm số $g(x) = \\left| f(x) + \\frac{1}{x} \\right|$ có bao nhiêu điểm cực trị?\n\n![A graph of the derivative function y = f'(x). It is a cubic curve that crosses the x-axis at x = -1 and x = 2. It has a local minimum between these two points and a local maximum to the right of x = 2.](images/5f3d208ed123640709891495c7029a53_img.jpg)",
+      "content": "Cho hàm số bậc ba $y = f(x)$ thỏa mãn $f(2) = 1$.\n\nĐồ thị hàm số $y = f'(x)$ như hình vẽ bên.\n\nHỏi hàm số $g(x) = \\left| f(x) + \\frac{1}{x} \\right|$ có bao nhiêu điểm cực trị?\n\n![Đồ thị y = f′(x) là một parabol mở lên, cắt trục Ox tại −1 và 2.](images/5f3d208ed123640709891495c7029a53_img.jpg)",
       "options": [
         {
           "label": "A",
@@ -2667,15 +2667,15 @@
           "path": "images/5f3d208ed123640709891495c7029a53_img.jpg",
           "page": 4,
           "bbox": [
-            1003.0,
-            1738.0,
-            1353.0,
-            2058.0
+            995.0,
+            1732.0,
+            1377.0,
+            2067.0
           ],
-          "alt": "A graph of the derivative function y = f'(x). It is a cubic curve that crosses the x-axis at x = -1 and x = 2. It has a local minimum between these two points and a local maximum to the right of x = 2."
+          "alt": "Đồ thị y = f′(x) là một parabol mở lên, cắt trục Ox tại −1 và 2."
         }
       ],
-      "solution": "Cho hàm số bậc ba $y = f(x)$ thỏa mãn $f(2) = 1$. Đồ thị hàm số $y = f'(x)$ như hình vẽ\n\nHỏi hàm số $g(x) = \\left| f(x) + \\frac{1}{x} \\right|$ có bao nhiêu điểm cực trị?\n\nA. 4.\n\nB. 6.\n\nC. 2.\n\nD. 3.\n\nLời giải\n\nChọn A\n\nBBT của $f(x)$:\n\n$$\\text{Đặt } h(x) = f(x) + \\frac{1}{x} \\Rightarrow h'(x) = f'(x) - \\frac{1}{x^2} = 0 \\Leftrightarrow \\begin{cases} x = a < -1 \\\\ x = b > 2 \\end{cases}.$$\n\nBBT của $h(x)$\n\nTrong đó $h(a) = f(a) + \\frac{1}{a} > h(-1) = f(-1) + \\frac{1}{a} > 1 + \\frac{1}{a} > 0$ và $h(b) = f(b) + \\frac{1}{b} > 0$.\n\nDo đó hàm số $g(x) = \\left| f(x) + \\frac{1}{x} \\right| = |h(x)|$ có 4 cực trị.",
+      "solution": "Theo đồ thị, $f'(x)=k(x+1)(x-2)$ với $k>0$. Từ $f(2)=1$ ta có bảng biến thiên\n$$\\footnotesize \\begin{array}{c|ccccccc}\nx & -\\infty & & -1 & & 2 & & +\\infty \\\\\n\\hline f' & & + & 0 & - & 0 & + & \\\\\n\\hline f & -\\infty & \\nearrow & f(-1) & \\searrow & 1 & \\nearrow & +\\infty\n\\end{array}$$\nĐặt $h(x)=f(x)+1/x$ với $x\\ne 0$. Ta có $h'(x)=f'(x)-1/x^2$. Trên $(-\\infty;-1)$, $h'$ giảm từ $+\\infty$ đến $-1$. Trên $(2;+\\infty)$, $h'$ tăng từ $-1/4$ đến $+\\infty$. Giữa $-1$ và $2$, trừ $0$, ta có $h'<0$. Do đó $h'(x)=0$ khi $x=a<-1$ hoặc $x=b>2$.\n$$\\scriptsize \\begin{array}{c|ccccccccc}\nx & -\\infty & & a & & 0 & & b & & +\\infty \\\\\n\\hline h' & & + & 0 & - & \\parallel & - & 0 & + & \\\\\n\\hline h & -\\infty & \\nearrow & h(a) & \\searrow & -\\infty\\parallel +\\infty & \\searrow & h(b) & \\nearrow & +\\infty\n\\end{array}$$\nVì $h(a)>h(-1)=f(-1)-1>0$ và $h(b)>f(2)=1$, hàm $h$ có đúng hai nghiệm âm và không có nghiệm dương. Hàm $|h|$ có thêm hai cực tiểu tại hai nghiệm này, ngoài hai cực trị tại $a$ và $b$. Tổng cộng có bốn điểm cực trị. Chọn A.",
       "source_blocks": [
         {
           "id": "/page/4/Text/16",
@@ -2754,7 +2754,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": "Có bao nhiêu số nguyên $a$ sao cho ứng với mỗi $a$ tồn tại số thực $b > a$ thỏa mãn $a = \\log_6(1 + 2^b + 3^b)$ và đoạn $[a; b]$ chứa không quá 6 số nguyên?\n\nA. Vô số.                      B. 9.                      C. 8.                      D. 10.\n\nLời giải\n\nChọn C\n\nTa có $a = \\log_6(1 + 2^b + 3^b) \\Leftrightarrow 1 + 2^b + 3^b - 6^a = 0$\n\nĐặt $f(b) = 1 + 2^b + 3^b - 6^a$ thì $f(b) = 0$ và $f'(b) = 2^b \\ln 2 + 3^b \\ln 3 > 0, \\forall b$ nên $f(b)$ đồng biến trên $\\mathbb{R}$.\n\nDo đoạn $[a; b]$ chứa không quá 6 số nguyên (và $a < b$) nên ta có điều kiện đủ $a < b < a + 6$.\n\nDo vậy chỉ cần xét hàm số $f(b)$ đồng biến trên $[a; a + 6]$.\n\nTa có $a < b < a + 6 \\Rightarrow f(a) < f(b) = 0 < f(a + 6)$\n\nHay $\\begin{cases} f(a) < 0 \\\\ f(a + 6) > 0 \\end{cases} \\Rightarrow \\begin{cases} 1 + 2^a + 3^a - 6^a < 0 \\quad (1) \\\\ 1 + 2^{a+6} + 3^{a+6} - 6^a > 0 \\quad (2) \\end{cases}$\n\n+ Xét (1) $\\Leftrightarrow \\left(\\frac{1}{6}\\right)^a + \\left(\\frac{1}{3}\\right)^a + \\left(\\frac{1}{2}\\right)^a - 1 < 0 \\Leftrightarrow h(a) < h(1) \\Leftrightarrow a > 1$\n\n(vì $h(x) = \\left(\\frac{1}{6}\\right)^x + \\left(\\frac{1}{3}\\right)^x + \\left(\\frac{1}{2}\\right)^x - 1$ nghịch biến trên $\\mathbb{R}$)\n\n+ Xét (2) $\\Leftrightarrow \\left(\\frac{1}{6}\\right)^a + 2^6 \\cdot \\left(\\frac{1}{3}\\right)^a + 3^6 \\cdot \\left(\\frac{1}{2}\\right)^a - 1 > 0$\n\n$g(x) = \\left(\\frac{1}{6}\\right)^x + 2^6 \\cdot \\left(\\frac{1}{3}\\right)^x + 3^6 \\cdot \\left(\\frac{1}{2}\\right)^x - 1$ có bảng biến thiên như sau\n\nDo đó $(2) \\Rightarrow a < 9,51$\n\nSuy ra $a \\in \\{2; 3; \\dots; 9\\}$.\n\nVậy có 8 giá trị nguyên của $a$ thỏa yêu cầu.",
+      "solution": "Vì $a$ nguyên và $b>a$, đoạn $[a;b]$ chứa không quá sáu số nguyên khi và chỉ khi $a<b<a+6$. Đặt $F(t)=1+2^t+3^t$. Hàm $F$ liên tục và tăng nghiêm ngặt, nên tồn tại $b$ thỏa mãn $a = \\log_6(1 + 2^b + 3^b)$ trong khoảng trên khi và chỉ khi\n$$F(a)<6^a<F(a+6).$$\nTỉ số $F(a)/6^a=6^{-a}+3^{-a}+2^{-a}$ giảm nghiêm ngặt và bằng $1$ tại $a=1$. Bất đẳng thức thứ nhất tương đương $a>1$.\n\nBất đẳng thức thứ hai tương đương $g(a)>0$, với\n$$g(x)=6^{-x}+64\\cdot 3^{-x}+729\\cdot 2^{-x}-1.$$\nHàm $g$ giảm nghiêm ngặt vì mỗi lũy thừa đều giảm. Thay số được $g(9)=4303980/6^9>0$ và $g(10)=-17353918/6^{10}<0$. Do đó $a$ nhận tám giá trị nguyên từ $2$ đến $9$. Chọn C.",
       "source_blocks": [
         {
           "id": "/page/5/Text/0",

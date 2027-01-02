@@ -1,0 +1,242 @@
+{
+  "source_url": "generated://cau-tu-soan-chua-loi",
+  "title": "Câu tự soạn: Chữa lỗi theo bước",
+  "grade": 12,
+  "questions": [
+    {
+      "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Trong không gian $Oxyz$, cho điểm $M(2; -1; 3)$ và mặt phẳng $(P): 2x - 2y + z + 3 = 0$. Khoảng cách từ $M$ đến $(P)$ được tính bằng biểu thức nào sau đây?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$\\dfrac{\\sqrt{2^2 + (-2)^2 + 1^2}}{|2 \\cdot 2 - 2 \\cdot (-1) + 3 + 3|}$."
+        },
+        {
+          "label": "B",
+          "content": "$|2 \\cdot 2 - 2 \\cdot (-1) + 3 + 3|$."
+        },
+        {
+          "label": "C",
+          "content": "$\\dfrac{|2 \\cdot 2 - 2 \\cdot (-1) + 3 + 3|}{\\sqrt{2^2 + (-2)^2 + 1^2}}$."
+        },
+        {
+          "label": "D",
+          "content": "$\\dfrac{|2 \\cdot 2 - 2 \\cdot (-1) + 3 + 3|}{2^2 + (-2)^2 + 1^2}$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Tử số là giá trị tuyệt đối của vế trái khi thay tọa độ $M$, mẫu số là độ dài vectơ pháp tuyến $\\vec{n} = (2; -2; 1)$.\n\n$d(M, (P)) = \\frac{|2 \\cdot 2 - 2 \\cdot (-1) + 3 + 3|}{\\sqrt{2^2 + (-2)^2 + 1^2}} = \\frac{12}{3} = 4$.\n\nChọn C.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Đạo hàm của hàm số $f(x) = 2x^3 - 9x + 1$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$f'(x) = 6x^2 - 9x$."
+        },
+        {
+          "label": "B",
+          "content": "$f'(x) = 6x^2 - 9$."
+        },
+        {
+          "label": "C",
+          "content": "$f'(x) = 6x^2 - 8$."
+        },
+        {
+          "label": "D",
+          "content": "$f'(x) = 6x^2$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Đạo hàm của $2x^3$ là $6x^2$, của $9x$ là $9$ và của hằng số $1$ là $0$. Do đó $f'(x) = 6x^2 - 9$.\n\nChọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "3",
+      "type": "multiple_choice",
+      "content": "Họ các nguyên hàm của hàm số $f(x) = \\sin 3x + 5^x$ là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$F(x) = -\\frac{1}{3}\\cos 3x + 5^x \\ln 5 + C$."
+        },
+        {
+          "label": "B",
+          "content": "$F(x) = -\\frac{1}{3}\\cos 3x + \\frac{5^x}{\\ln 5} + C$."
+        },
+        {
+          "label": "C",
+          "content": "$F(x) = \\frac{1}{3}\\cos 3x + \\frac{5^x}{\\ln 5} + C$."
+        },
+        {
+          "label": "D",
+          "content": "$F(x) = -3\\cos 3x + \\frac{5^x}{\\ln 5} + C$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Nguyên hàm của $\\sin 3x$ là $-\\frac{1}{3}\\cos 3x$. Đạo hàm của $5^x$ là $5^x \\ln 5$ nên nguyên hàm của $5^x$ là $\\frac{5^x}{\\ln 5}$. Lấy đạo hàm của kết quả sẽ được lại $\\sin 3x + 5^x$.\n\nChọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "1",
+      "type": "true_false",
+      "content": "Cho hàm số $y = (2x - 6)^{\\sqrt{3}}$. Xét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "Tại $x = 4$, hàm số có giá trị $2^{\\sqrt{3}}$.",
+          "solution": "ĐÚNG. Khi $x = 4$, cơ số bằng $2$ và dương."
+        },
+        {
+          "label": "b",
+          "content": "Số $3$ thuộc tập xác định của hàm số.",
+          "solution": "SAI. Khi $x = 3$, cơ số bằng $0$, không thỏa điều kiện cơ số dương."
+        },
+        {
+          "label": "c",
+          "content": "Khoảng $(4; +\\infty)$ nằm trong tập xác định của hàm số.",
+          "solution": "ĐÚNG. Với mọi $x > 4$, cơ số lớn hơn $2$ nên dương."
+        },
+        {
+          "label": "d",
+          "content": "Hàm số xác định tại $x = 2$.",
+          "solution": "SAI. Khi $x = 2$, cơ số bằng $-2$."
+        }
+      ],
+      "images": [],
+      "solution": "Số mũ $\\sqrt{3}$ là số vô tỉ nên theo định nghĩa trong chương trình, cơ số phải dương. Ta có $2x - 6 > 0$ khi $x > 3$, tập xác định là $(3; +\\infty)$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) sai.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "2",
+      "type": "true_false",
+      "content": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = (x - 1)^2(x + 2)(x - 4)$ với mọi $x \\in \\mathbb{R}$. Xét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "$f'(1) = 0$.",
+          "solution": "ĐÚNG. Thừa số $(x - 1)^2$ bằng $0$ tại $x = 1$."
+        },
+        {
+          "label": "b",
+          "content": "Hàm số đạt cực trị tại $x = 1$.",
+          "solution": "SAI. $f'(x)$ không đổi dấu khi $x$ đi qua $1$."
+        },
+        {
+          "label": "c",
+          "content": "Hàm số có đúng ba điểm cực trị.",
+          "solution": "SAI. $f'(x)$ chỉ đổi dấu tại $x = -2$ và $x = 4$ nên có hai điểm cực trị."
+        },
+        {
+          "label": "d",
+          "content": "Hàm số đạt cực tiểu tại $x = 4$.",
+          "solution": "ĐÚNG. $f'(x)$ đổi dấu từ âm sang dương khi $x$ đi qua $4$."
+        }
+      ],
+      "images": [],
+      "solution": "$f'(x) = 0$ tại $x = -2$, $x = 1$ và $x = 4$. Vì $(x - 1)^2 \\ge 0$ nên dấu của $f'(x)$ phụ thuộc vào $(x + 2)(x - 4)$: dương khi $x < -2$, âm trên $(-2; 4)$ trừ $x = 1$, dương khi $x > 4$. Đạo hàm bằng $0$ tại $x = 1$ nhưng không đổi dấu, nên $x = 1$ không là điểm cực trị.\n\nKết luận: a) đúng, b) sai, c) sai, d) đúng.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "3",
+      "type": "true_false",
+      "content": "Lập bảng biến thiên của hàm số $f(x) = x^3 - 12x$ trên đoạn $[1; 5]$, biết $f'(x) = 3(x - 2)(x + 2)$. Xét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "$f'(2) = 0$.",
+          "solution": "ĐÚNG. Thừa số $x - 2$ bằng $0$ tại $x = 2$."
+        },
+        {
+          "label": "b",
+          "content": "Trong bảng biến thiên, $f'(x)$ mang dấu cộng trên khoảng $(1; 2)$.",
+          "solution": "SAI. Trên $(1; 2)$, $x - 2 < 0$ và $x + 2 > 0$ nên đạo hàm mang dấu trừ."
+        },
+        {
+          "label": "c",
+          "content": "Hàm số đồng biến trên khoảng $(2; 5)$.",
+          "solution": "ĐÚNG. Trên $(2; 5)$, cả hai thừa số đều dương."
+        },
+        {
+          "label": "d",
+          "content": "Giá trị nhỏ nhất của hàm số trên đoạn $[1; 5]$ là $f(1)$.",
+          "solution": "SAI. $f(2) = -16$ nhỏ hơn $f(1) = -11$."
+        }
+      ],
+      "images": [],
+      "solution": "Đạo hàm âm trên $(1; 2)$ và dương trên $(2; 5)$ nên hàm số giảm từ $f(1) = -11$ xuống $f(2) = -16$ rồi tăng đến $f(5) = 65$. Giá trị nhỏ nhất là $f(2) = -16$.\n\nKết luận: a) đúng, b) sai, c) đúng, d) sai.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Một lớp có $36$ học sinh, trong đó $20$ học sinh tham gia câu lạc bộ bóng đá, $8$ học sinh tham gia câu lạc bộ cờ vua và $4$ học sinh tham gia cả hai câu lạc bộ. Chọn ngẫu nhiên một học sinh trong lớp. Gọi $A$ là biến cố “Học sinh được chọn tham gia câu lạc bộ cờ vua” và $B$ là biến cố “Học sinh được chọn tham gia câu lạc bộ bóng đá”. Tính $P(A \\mid B)$. Viết kết quả dưới dạng số thập phân.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Biết $B$ đã xảy ra nên chỉ xét $20$ học sinh tham gia câu lạc bộ bóng đá. Trong đó có $4$ học sinh cũng tham gia câu lạc bộ cờ vua. Do đó $P(A \\mid B) = \\frac{4}{20} = 0{,}2$.\n\nKết quả: 0,2",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "2",
+      "type": "short_answer",
+      "content": "Trong không gian $Oxyz$, tính khoảng cách từ điểm $K(4; -7; 2)$ đến mặt phẳng tọa độ $(Oyz)$.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Mọi điểm của mặt phẳng $(Oyz)$ có hoành độ bằng $0$ nên phương trình của nó là $x = 0$. Khoảng cách từ $K$ đến $(Oyz)$ là giá trị tuyệt đối của hoành độ, tức $|4| = 4$.\n\nKết quả: 4",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "3",
+      "type": "short_answer",
+      "content": "Trong không gian $Oxyz$, cho điểm $N(1; -2; 3)$ và mặt phẳng $(Q): 3x + 4z - 14 = 0$. Tính khoảng cách từ $N$ đến $(Q)$. Viết kết quả dưới dạng số thập phân.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "$d(N, (Q)) = \\frac{|3 \\cdot 1 + 4 \\cdot 3 - 14|}{\\sqrt{3^2 + 0^2 + 4^2}} = \\frac{1}{5} = 0{,}2$.\n\nKiểm tra lại: $0{,}2 \\cdot 5 = 1$, đúng bằng tử số.\n\nKết quả: 0,2",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "4",
+      "type": "short_answer",
+      "content": "Cho hàm số $f(x) = x^3 - 27x$ trên đoạn $[0; 5]$. Xét dấu đạo hàm để xác định điểm $x_0$ tại đó hàm số đạt giá trị nhỏ nhất, rồi tính giá trị nhỏ nhất đó.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "$f'(x) = 3(x - 3)(x + 3)$ âm trên $(0; 3)$ và dương trên $(3; 5)$ nên $x_0 = 3$.\n\n$f(3) = 27 - 81 = -(81 - 27) = -54$. Số trừ lớn hơn số bị trừ nên hiệu mang dấu âm.\n\nKết quả: -54",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "5",
+      "type": "short_answer",
+      "content": "Tìm giá trị nhỏ nhất của hàm số $f(x) = x^3 - 12x + 1$ trên đoạn $[0; 3]$.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "$f'(x) = 3x^2 - 12 = 0$ khi $x = 2$ hoặc $x = -2$. Chỉ $x = 2$ thuộc đoạn $[0; 3]$.\n\nSo sánh $f(0) = 1$, $f(2) = 8 - 24 + 1 = -15$ và $f(3) = 27 - 36 + 1 = -8$. Giá trị nhỏ nhất là $-15$, đạt tại điểm bên trong đoạn.\n\nKết quả: -15",
+      "source_blocks": []
+    }
+  ]
+}

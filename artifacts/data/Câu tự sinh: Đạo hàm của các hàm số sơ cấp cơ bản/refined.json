@@ -39,7 +39,7 @@
       "options": [],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Vận tốc là $v(t)=s'(t)=3t^2-6t+2$. Thay $t=2$ được $v(2)=12-12+2=2$ m/s.\n\nKết quả: 2",
       "source_blocks": []
     },
     {
@@ -198,7 +198,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Vận tốc là $v(t)=s'(t)=6t^2-6t+4$. Thay $t=1$ được $v(1)=6-6+4=4$ m/s. Chọn A.",
       "source_blocks": []
     }
   ]

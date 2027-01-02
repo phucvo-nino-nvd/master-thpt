@@ -778,6 +778,29 @@ def rows(*prefixes):
     return [next(item["id"] for item in service.load_items() if item["id"].startswith(prefix)) for prefix in prefixes]
 
 
+def test_new_keys_preserve_first_papers_and_previous_placement_results(monkeypatch):
+    added = set(rows("8d7aca18", "d74b1c54", "a0b16663", "7610f1cf", "94ce32e9", "4950f276", "7e6b56c3", "df393b45"))
+    keyed = service.keyed_questions()
+    assert added <= keyed
+
+    def snapshot():
+        start = [{"mode": "placement", "exam_id": "path:12", "answers": []}]
+        placement = service.quest_test("placement:12", [])["question_ids"]
+        checkpoint = service.quest_test("toan-12-tap-1:0001", start)["question_ids"]
+        results = []
+        for ids in service.earlier_path()["papers"]:
+            for wrong in ([], ids, ids[:1]):
+                run = paper_run(ids, wrong)
+                outcome = service.outcome_of("placement", run["answers"])
+                saved = {**run, "outcome": outcome}
+                results.append((outcome, service.quest([run])["current"], service.quest([saved])["current"]))
+        return placement, checkpoint, results
+
+    current = snapshot()
+    monkeypatch.setattr(service, "keyed_questions", lambda: keyed - added)
+    assert snapshot() == current
+
+
 def test_review_finished_before_the_links_changed_keeps_the_skip_test_open():
     quiz = rows("1521f11c", "7695d5a5", "810a57f4", "a0b16663", "24b32060", "dc3d9323", "58480465", "38df8ac3",
                 "85abde4c", "22de7ecf", "00493b9d", "79878691", "8bf79e9e", "225c9c80", "94f9b005")
