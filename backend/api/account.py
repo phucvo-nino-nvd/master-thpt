@@ -225,27 +225,31 @@ def assignment_summary(row: Row, *, teacher: bool) -> dict:
 def with_assignments(conn: Connection, classes: dict[str, dict], student_id: str | None = None) -> list[dict]:
     rows = conn.execute(
         """
-        SELECT class_id, id, title, duration, count, member_ids, deadline,
-               CASE WHEN :student IS NOT NULL THEN a.id IN (
-                   SELECT h.exam_id FROM history h
-                   JOIN class_assignments w ON w.id = h.exam_id
-                   JOIN history_question q ON q.history_id = h.id
-                   WHERE h.user_id = :student AND h.mode = 'exam'
-                   GROUP BY h.id HAVING COUNT(*) = w.count
-               ) END AS submitted
+        WITH completed AS (
+            SELECT h.exam_id, h.id AS history_id,
+                   ROW_NUMBER() OVER (PARTITION BY h.exam_id ORDER BY h.created_at DESC, h.rowid DESC) AS latest
+            FROM history h
+            JOIN class_assignments w ON w.id = h.exam_id
+            JOIN history_question q ON q.history_id = h.id
+            WHERE :student IS NOT NULL AND h.user_id = :student AND h.mode = 'exam'
+            GROUP BY h.id HAVING COUNT(*) = w.count
+        )
+        SELECT a.class_id, a.id, a.title, a.duration, a.count, a.member_ids, a.deadline, completed.history_id
         FROM class_assignments a
-        WHERE class_id IN (SELECT value FROM json_each(:classes))
+        LEFT JOIN completed ON completed.exam_id = a.id AND completed.latest = 1
+        WHERE a.class_id IN (SELECT value FROM json_each(:classes))
           AND (:student IS NULL OR EXISTS (
               SELECT 1 FROM assignment_members WHERE assignment_id = a.id AND student_id = :student
           ))
-        ORDER BY rowid DESC
+        ORDER BY a.rowid DESC
         """,
         {"classes": json.dumps(list(classes)), "student": student_id},
     )
     for row in rows:
         summary = assignment_summary(row, teacher=student_id is None)
-        if row["submitted"]:
+        if row["history_id"]:
             summary["submitted"] = True
+            summary["history_id"] = row["history_id"]
         classes[row["class_id"]].setdefault("assignments", []).append(summary)
     return list(classes.values())
 

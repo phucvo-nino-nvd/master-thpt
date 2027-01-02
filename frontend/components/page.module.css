@@ -170,7 +170,8 @@
 .assignment svg { flex: none; }
 .assignment span { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .assignment small { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.assignment:hover span { color: var(--indigo); }
+.assignmentReview { display: flex; flex: 1; min-width: 0; align-items: center; gap: inherit; color: inherit; }
+a.assignment:hover span, .assignmentReview:hover span { color: var(--indigo); }
 .firstClass { align-items: center; text-align: center; padding-block: clamp(32px, 6vh, 60px); gap: 8px; }
 .firstClass > svg { max-width: 100%; height: auto; margin-bottom: 12px; }
 .classForm { display: grid; gap: 9px; width: 100%; max-width: 478px; text-align: left; font-size: 13px; font-weight: 800; }

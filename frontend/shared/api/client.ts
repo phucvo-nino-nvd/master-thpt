@@ -192,7 +192,7 @@ export const getPushKey = () => get<{ public_key: string }>('/push/key');
 export const subscribeDevice = (endpoint: string) => api.put('/push/subscription', { endpoint }, { timeout: 10000 });
 export const unsubscribeDevice = (endpoint: string) => api.delete('/push/subscription', { data: { endpoint }, timeout: 2000 });
 
-export type ClassAssignment = { id: string; title: string; duration: number; count: number; member_ids?: string[]; deadline?: string; submitted?: boolean };
+export type ClassAssignment = { id: string; title: string; duration: number; count: number; member_ids?: string[]; deadline?: string; submitted?: boolean; history_id?: string };
 export type AssignmentResults = {
 	total: number; submitted: number; grading: number; graded: number; missing: number;
 	average: number | null;

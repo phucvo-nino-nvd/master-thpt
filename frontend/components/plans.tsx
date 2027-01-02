@@ -52,7 +52,6 @@ export function Plans({ run, onCheckout }: { run: (task: () => Promise<void>) =>
 					{!pro && <span className={s.using}>ĐANG DÙNG</span>}
 				</div>
 				<div className={s.price}>{dong.format(0)}</div>
-				<div className={s.planCopy}>Học đều mỗi ngày, không tốn đồng nào.</div>
 				<div className={s.features}>
 					{FREE_FEATURES.map((feature) => (
 						<div key={feature}>
@@ -87,8 +86,6 @@ export function Plans({ run, onCheckout }: { run: (task: () => Promise<void>) =>
 					{usd !== null ? `≈ ${dong.format(usd * VND_PER_USD)}` : fee ? `${fee.amountFormatted} ${fee.currency}` : '…'}
 					<small>/ tháng</small>
 				</div>
-				{usd !== null && <div className={s.planCopy}>Thanh toán {usd.toLocaleString('vi-VN')} USD/tháng. Tỷ giá thực tế tùy ngân hàng.</div>}
-				<div className={s.planCopy}>Cho giai đoạn tăng tốc trước kỳ thi.</div>
 				<div className={s.features}>
 					{PRO_FEATURES.map((feature) => (
 						<div key={feature}>

@@ -523,7 +523,7 @@ def test_assignment_results_count_each_student_once_through_regrading(client, mo
     from common.schema import Evaluation
     from history.main import start_history
 
-    http, _ = client
+    http, creds = client
     account.save_account("user-a", AccountUpdate(role="teacher"))
     room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
     for name in ("Mai", "Minh", "Nam"):
@@ -535,10 +535,10 @@ def test_assignment_results_count_each_student_once_through_regrading(client, mo
     path = f"/api/classes/{room['id']}/assignments/{exam_id}/results"
 
     def submit(student, *scores, mode="exam"):
-        start_history(exam_id, mode, user_id=student, answers=[
+        return start_history(exam_id, mode, user_id=student, answers=[
             (q["id"], "A", Evaluation(score=score, correct=score == maximum, feedback=""), maximum)
             for q, score, maximum in zip(questions, scores, (1, 0.25))
-        ])
+        ]).history_id
 
     def results():
         data = http.get(path).json()
@@ -569,12 +569,17 @@ def test_assignment_results_count_each_student_once_through_regrading(client, mo
     assert results() == graded
     monkeypatch.setitem(main.grading, "minh", exam_id)
     assert results() == pending
-    submit("minh", 0, 0)
+    latest = submit("minh", 0, 0)
     monkeypatch.delitem(main.grading, "minh")
     retry = results()
     assert (retry["submitted"], retry["graded"], retry["average"]) == (2, 2, 4)
     assert {**members["Minh"], "status": "graded", "score": 0} in retry["students"]
     assert http.get(dashboard).json()["missing_assignments"] == {members["Nam"]["id"]: [exam_id]}
+    submit("minh", 1)
+    submit("minh", 1, 0.25, mode="practice")
+    assert "history_id" not in http.get("/api/classes").json()[0]["assignments"][0]
+    creds.decoded = {"sub": "minh"}
+    assert http.get("/api/classes").json()[0]["assignments"][0]["history_id"] == latest
 
 
 def test_classes_follow_profile_deletion_without_touching_other_users(client):
@@ -745,9 +750,11 @@ def test_group_worksheet_is_visible_and_counted_only_for_selected_class_members(
     body = {"exam_id": work["id"], "answers": [{"question_id": question["id"], "student_answer": "1"}]}
     result = http.post("/api/exams/submit", json=body).json()["result"]
     assert assignments()[0]["submitted"] is True
+    assert assignments()[0]["history_id"] == result["history_id"]
     assert "submitted" not in assignments()[1]
     creds.decoded = {"sub": "Mai"}
     assert "submitted" not in assignments()[0]
+    assert "history_id" not in assignments()[0]
     for name in ("Nam", "Lan"):
         creds.decoded = {"sub": name}
         assert assignments() == [whole]
@@ -848,7 +855,9 @@ def test_class_worksheet_deadline_blocks_late_submissions_and_keeps_graded_histo
     body["answers"][0]["student_answer"] = "0"
     assert http.post("/api/exams/submit", json=body).status_code == 403
     assert http.get("/api/history").json() == history
-    assert http.get(url, params={"history_id": result["history_id"]}).status_code == 200
+    review_id = http.get("/api/classes").json()[0]["assignments"][0]["history_id"]
+    assert review_id == result["history_id"]
+    assert http.get(url, params={"history_id": review_id}).status_code == 200
     creds.decoded = {"sub": "user-a"}
     assert http.get(url).json()["questions"][0]["answer"] == "1"
     account.invited_class("nam", room["invite_code"], "Nam")

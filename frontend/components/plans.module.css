@@ -56,13 +56,6 @@
 	letter-spacing: 0;
 }
 
-.planCopy {
-	margin-top: 4px;
-	color: var(--muted);
-	font-size: 13px;
-	font-weight: 600;
-}
-
 .features {
 	display: flex;
 	flex-direction: column;
@@ -147,10 +140,6 @@
 .pro .using {
 	background: var(--lime);
 	color: var(--nav);
-}
-
-.pro .planCopy {
-	color: #c9cce0;
 }
 
 .pro .tick {

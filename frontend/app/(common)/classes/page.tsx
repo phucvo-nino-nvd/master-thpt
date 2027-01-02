@@ -183,7 +183,9 @@ export default function ClassesPage() {
 							if (work.id === grading) return <div key={work.id} className={page.assignment}>{details}Đang chấm</div>;
 							if (work.submitted) return (
 								<div key={work.id} className={page.assignment}>
-									{details}Đã nộp
+									<Link className={page.assignmentReview} href={work.history_id ? `/history/${encodeURIComponent(work.history_id)}` : '/history'} aria-label={`Xem lại ${work.title} đã nộp`}>
+										{details}Đã nộp
+									</Link>
 									{!expired && <Link href={examHref(work.id)} aria-label={`Làm lại ${work.title}`}>Làm lại →</Link>}
 								</div>
 							);
