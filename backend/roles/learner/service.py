@@ -1017,10 +1017,14 @@ def questions_of(knowledge_ids: Sequence[str]) -> dict[str, list[str]]:
             tuple(knowledge_ids),
         ).fetchall()
 
-    questions: dict[str, list[str]] = {}
+    if not rows:
+        return {}
 
+    available = {item["id"] for item in load_items()}
+    questions: dict[str, list[str]] = {}
     for row in rows:
-        questions.setdefault(row["knowledge_id"], []).append(row["question_id"])
+        if row["question_id"] in available:
+            questions.setdefault(row["knowledge_id"], []).append(row["question_id"])
 
     return questions
 

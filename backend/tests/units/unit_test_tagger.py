@@ -15,14 +15,15 @@ def test_bank_knowledge_coverage(tagged_bank):
         'a7cb2d05-bae5-5888-92ee-1d9ce7f58ea8': 'Số phức',
         '37f93af6-110f-5988-bf9c-124181e809b8': 'Số phức',
         '79acb0ae-b85b-513f-bd72-22af0c2c7769': 'Lãi đơn',
-        '734d7b1d-2ab7-55ac-9ba7-3021d4e58c9c': 'Điểm cực trị',
-        'b54f976e-b413-5929-a4fd-9542ea32b817': 'Điểm cực trị',
     }
     questions = {q["id"] for q in bank.load_items()}
     with db.get_connection() as conn:
         links = set(map(tuple, conn.execute("SELECT question_id, knowledge_id FROM question_knowledge")))
     assert all(k in tagger.node_names() for _, k in links)
+    assert untagged.keys() <= questions
     assert {q for q, _ in links} == questions - untagged.keys()
+    for qid in ('734d7b1d-2ab7-55ac-9ba7-3021d4e58c9c', 'b54f976e-b413-5929-a4fd-9542ea32b817'):
+        assert {k for q, k in links if q == qid} == {'DIEM_CUC_TRI', 'DIEM_CUC_DAI', 'DIEM_CUC_TIEU'}
 
 
 def test_ingest_only_tags_new_items(tmp_path, monkeypatch):

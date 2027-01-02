@@ -166,8 +166,9 @@ def test_weekly_mastery_keeps_classes_separate_at_vietnam_midnight(learner_db, m
         assert conn.execute("SELECT COUNT(*) FROM mastery_history").fetchone()[0] == 0
 
 
-def test_private_assignment_can_update_mastery_without_entering_practice(learner_db):
+def test_private_assignment_can_update_mastery_without_entering_practice(learner_db, monkeypatch):
     private = "assignment:abc:1"
+    monkeypatch.setattr(service, "load_items", lambda: [{"id": private}, {"id": "Q001"}])
     add_mapping(private, "DAO_HAM")
     add_mapping("Q001", "DAO_HAM")
     assert service.knowledge_of([private]) == {private: ["DAO_HAM"]}
@@ -366,7 +367,9 @@ def test_search_skips_crawl_when_concept_already_stocked(learner_db, monkeypatch
     for number in range(MIN_QUESTIONS):
         add_mapping(f"Q{number:03d}", "DAO_HAM")
     last_year = service.datetime.now().year - 1
-    monkeypatch.setattr(service, "source_years", lambda: {f"Q{number:03d}": last_year for number in range(MIN_QUESTIONS)})
+    monkeypatch.setattr(service, "load_items", lambda: [
+        {"id": f"Q{number:03d}", "source_title": str(last_year)} for number in range(MIN_QUESTIONS)
+    ])
 
     assert crawl_requests(set(), [], "đạo hàm") == []
 
@@ -419,9 +422,27 @@ def test_stages_follow_chapter_number_and_first_lesson(monkeypatch):
     assert result[2]["stations"][0]["knowledge_ids"] == []
 
 
-def test_due_reviews_only_wrong_concepts_and_spaces_out_after_correct(learner_db):
+def test_practice_and_review_skip_unavailable_questions_without_losing_history(learner_db, monkeypatch):
+    from knowledge.bank import main as bank
+
+    source = {"source_url": "generated://dao-ham", "source_title": "Câu tự sinh: Đạo hàm"}
+    monkeypatch.setattr(bank, "bank_rows", lambda: [
+        {**source, "id": "hidden", "content": "Đạo hàm"},
+        {**source, "id": "valid", "content": "Tính đạo hàm của x."},
+    ])
+    for qid in ("hidden", "missing", "valid"):
+        add_mapping(qid, "DAO_HAM")
+
+    assert service.knowledge_of(["hidden"]) == {"hidden": ["DAO_HAM"]}
+    assert service.pending_of(["DAO_HAM"], set()) == {"DAO_HAM": ["valid"]}
+    reviews = service.due_reviews(answers_of(("hidden", 0)), forced=["DAO_HAM"])
+    assert [review["question_id"] for review in reviews] == ["valid"]
+
+
+def test_due_reviews_only_wrong_concepts_and_spaces_out_after_correct(learner_db, monkeypatch):
     from datetime import datetime, timezone
 
+    monkeypatch.setattr(service, "load_items", lambda: [{"id": f"q{i}"} for i in range(1, 6)])
     with db.get_connection() as conn:
         conn.executemany(
             "INSERT INTO question_knowledge (question_id, knowledge_id) VALUES (?, ?)",
@@ -469,7 +490,9 @@ def quest_book(learner_db, monkeypatch):
         {"id": "h12", "name": "Lớp 12 tiếp", "stations": [station("H", 12)]},
     ]
     monkeypatch.setattr(service, "stages", lambda: path)
-    monkeypatch.setattr(service, "keyed_questions", lambda: {f"{name}{number}" for name in "SABCDEH" for number in (1, 2)})
+    ids = {f"{name}{number}" for name in "SABCDEH" for number in (1, 2)}
+    monkeypatch.setattr(service, "keyed_questions", lambda: ids)
+    monkeypatch.setattr(service, "load_items", lambda: [{"id": qid, "type": "multiple_choice"} for qid in ids])
 
     with db.get_connection() as conn:
         conn.executemany(
@@ -665,14 +688,17 @@ def test_stocked_concept_still_crawls_last_year_exams(learner_db, monkeypatch):
     for number in range(MIN_QUESTIONS):
         add_mapping(f"Q{number:03d}", "DAO_HAM")
     last_year = service.datetime.now().year - 1
-    monkeypatch.setattr(service, "source_years", lambda: {"Q000": last_year, "Q001": last_year - 1})
+    monkeypatch.setattr(service, "load_items", lambda: [
+        {"id": f"Q{number:03d}", "source_title": str(last_year - number)} for number in range(MIN_QUESTIONS)
+    ])
 
     requests = crawl_requests(set(), [], "đạo hàm")
 
     assert [(request.concept, request.year) for request in requests] == [("đạo hàm", last_year)]
 
 
-def test_lacking_concept_crawls_any_year(learner_db):
+def test_lacking_concept_crawls_any_year(learner_db, monkeypatch):
+    monkeypatch.setattr(service, "load_items", lambda: [{"id": "Q000"}])
     add_mapping("Q000", "DAO_HAM")
 
     assert [request.year for request in crawl_requests(set(), [], "đạo hàm")] == [None]
