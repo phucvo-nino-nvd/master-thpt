@@ -29,8 +29,14 @@ def transcribe(audio: UploadFile) -> str:
             frames = wav.getnframes()
             if frames > MAX_AUDIO_SECONDS * wav.getframerate():
                 raise HTTPException(422, "Đoạn ghi âm tối đa 5 phút.")
-            if not frames or len(wav.readframes(frames)) != frames * 2:
+            pcm = wav.readframes(frames)
+            if not frames or len(pcm) != frames * 2:
                 raise HTTPException(422, "File ghi âm trống hoặc bị thiếu dữ liệu.")
+            clean = BytesIO()
+            with wave.open(clean, "wb") as output:
+                output.setparams(wav.getparams())
+                output.writeframes(pcm)
+            data = clean.getvalue()
     except (wave.Error, EOFError, struct.error, RuntimeError):
         raise HTTPException(415, "Cần file WAV mono PCM 16-bit.") from None
 

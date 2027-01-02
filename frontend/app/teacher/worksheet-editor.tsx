@@ -3,7 +3,7 @@ import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
 import { getDocument, getTeacherQuestions, readWorksheet } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
-import { fold, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
+import { fold, imageNote, imageNotes, sameQuestion, toQuestion, validQuestion, type Question } from './sample';
 import { Dialog, Icon } from './ui';
 import s from './teacher.module.css';
 
@@ -35,7 +35,14 @@ type Props = {
 	onClose: () => void;
 	notify: (message: string) => void;
 };
+const DRAFT_REMINDER = 'Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy trước khi lưu đề.';
 const formats = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+
+function content(text: string) {
+	return text.split(imageNote).map((part, i) => i % 2
+		? <span key={i} className={s.ocrWarning}>{part}</span>
+		: <MathText key={i} text={part.trim()} />);
+}
 
 export const QuestionText = memo(function QuestionText({ item }: { item: Question }) {
 	const text = item.text.replace(/\]\(hinh-(\d+)\)/g, (match, n) => {
@@ -43,9 +50,9 @@ export const QuestionText = memo(function QuestionText({ item }: { item: Questio
 		return url ? `](${url})` : match;
 	});
 	return <>
-		<MathText text={text} />
-		{item.options?.map((value, i) => <span className={s.statement} key={i}>{letters[i]}. <MathText text={value} /></span>)}
-		{item.parts?.map((part, i) => <span className={s.statement} key={i}>{part.label}) <MathText text={part.content} /></span>)}
+		{content(text)}
+		{item.options?.map((value, i) => <span className={s.statement} key={i}>{letters[i]}. {content(value)}</span>)}
+		{item.parts?.map((part, i) => <span className={s.statement} key={i}>{part.label}) {content(part.content)}</span>)}
 	</>;
 });
 
@@ -229,20 +236,24 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 	const [title, setTitle] = useState(sheet.title);
 	const [duration, setDuration] = useState(String(sheet.duration));
 	const [questions, setQuestions] = useState(sheet.questions ?? []);
+	const [warnings, setWarnings] = useState(sheet.warnings);
 	const [active, setActive] = useState(0);
 	const [draft, setDraft] = useState<{ original: Question; item: Question } | null>(null);
 	const [tab, setTab] = useState<Tab>(sheet.file ? 'original' : initialTopic ? 'topic' : 'exam');
 	const [showBank, setShowBank] = useState(false);
 	const [preview, setPreview] = useState(false);
+	const [reminder, setReminder] = useState({ text: '', shown: 0 });
 	const answers = useRef<Partial<Record<Question['type'], Question>>>({});
 	const paneSwitch = useRef<HTMLDivElement>(null);
 	const questionText = useRef<HTMLTextAreaElement>(null);
 	const draftActions = useRef<HTMLDivElement>(null);
 	const question = draft?.item ?? questions[active];
-	const dirty = !!draft || questions !== sheet.questions || title !== sheet.title || duration !== String(sheet.duration);
+	const notes = question ? imageNotes(question) : [];
+	const dirty = !!draft || warnings !== sheet.warnings || questions !== sheet.questions || title !== sheet.title || duration !== String(sheet.duration);
 
 	useEffect(() => {
 		window.scrollTo(0, 0);
+		notify('');
 	}, []);
 
 	useEffect(() => {
@@ -259,15 +270,28 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 		if (paneSwitch.current?.offsetHeight) window.scrollTo(0, 0);
 	}
 
+	function remind(text = DRAFT_REMINDER) {
+		pane(false);
+		notify('');
+		setReminder(({ shown }) => ({ text, shown: shown + 1 }));
+	}
+
+	const clearReminder = () => setReminder(({ shown }) => ({ text: '', shown }));
+
+	useEffect(() => {
+		if (reminder.text) draftActions.current?.scrollIntoView({ block: 'nearest' });
+	}, [reminder]);
+
 	function canLeaveDraft() {
 		if (!draft || draft.item === draft.original) return true;
-		pane(false);
-		draftActions.current?.scrollIntoView({ block: 'nearest' });
+		remind();
 		return false;
 	}
 
 	function select(index: number, copy?: Question) {
 		answers.current = {};
+		clearReminder();
+		notify('');
 		setDraft(copy ? { original: copy, item: copy } : null);
 		setActive(index);
 		pane(false);
@@ -275,6 +299,7 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 
 	function edit(patch: Partial<Question>) {
 		const item = { ...question, ...patch };
+		clearReminder();
 		if (draft) setDraft({ ...draft, item });
 		else setQuestions(questions.map((q, i) => i === active ? item : q));
 	}
@@ -292,16 +317,19 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 			if (!next.some(q => sameQuestion(q, item))) next.push(item);
 		}
 		const count = next.length - questions.length;
-		if (!count) return notify('Câu hỏi đã có trong đề.');
+		if (!count) return fromDraft ? remind('Câu hỏi đã có trong đề.') : notify('Câu hỏi đã có trong đề.');
 		if (fromDraft) select(questions.length);
-		else if (draft) setDraft(null);
+		else if (draft) {
+			setDraft(null);
+			clearReminder();
+		}
 		setQuestions(next);
 		notify(`Đã thêm ${count} câu vào đề.`);
 	}
 
 	function storeQuestion() {
-		if (!validQuestion(question)) return notify('Nhập đủ nội dung, phương án và đáp án trước khi lưu.');
-		if (mine.some(q => sameQuestion(q, question))) return notify('Câu này đã có trong Câu của tôi.');
+		if (!validQuestion(question)) return remind('Nhập đủ nội dung, phương án và đáp án trước khi lưu.');
+		if (mine.some(q => sameQuestion(q, question))) return remind('Câu này đã có trong Câu của tôi.');
 		onStore(question);
 		if (draft) select(active);
 		setTab('mine');
@@ -310,7 +338,7 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 
 	function submit(previewOnly: boolean) {
 		pane(false);
-		if (draft) return draftActions.current?.scrollIntoView({ block: 'nearest' });
+		if (draft) return remind();
 		if (!title.trim()) return notify('Nhập tên đề.');
 		if (!Number.isInteger(Number(duration)) || Number(duration) < 1) return notify('Nhập thời gian theo số phút nguyên dương.');
 		if (!questions.length) return notify('Thêm ít nhất một câu vào đề.');
@@ -322,7 +350,10 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 		if (previewOnly) {
 			setPreview(true);
 		} else {
-			onSave({ title: title.trim(), file: sheet.file, questions, count: questions.length, duration: Number(duration) });
+			onSave({
+				title: title.trim(), file: sheet.file, questions, count: questions.length,
+				duration: Number(duration), warnings, pagesRead: sheet.pagesRead,
+			});
 		}
 	}
 
@@ -340,10 +371,11 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 					<button className={`${s.btn} ${s.primary}`} onClick={() => submit(false)}>Lưu và chọn đề <Icon name="arrow" /></button>
 				</div>
 			</div>
-			{!!sheet.warnings?.length && (
+			{!!warnings?.length && (
 				<div className={s.ocrWarning} role="alert">
-					<strong>Đã tách {sheet.count} câu{sheet.pagesRead ? ` từ ${sheet.pagesRead} trang` : ''}. Hãy đối chiếu với bản gốc trước khi lưu.</strong>
-					{sheet.warnings.map(warning => <p key={warning}>{warning}</p>)}
+					<strong>Đề có {questions.length} câu{sheet.pagesRead ? `. OCR đã đọc ${sheet.pagesRead} trang` : ''}. Hãy đối chiếu với bản gốc trước khi lưu.</strong>
+					{warnings.map(warning => <p key={warning}>{warning}</p>)}
+					<button className={s.link} onClick={() => setWarnings([])}>Đã đối chiếu bản gốc</button>
 				</div>
 			)}
 			<div className={`${s.group} ${s.paneSwitch}`} ref={paneSwitch}>
@@ -394,6 +426,10 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 									)}
 								</div>
 							</div>
+							{!!notes.length && <div role="alert" className={s.ocrWarning}>
+								<strong>Thay lời nhắc trong câu hỏi bằng hình hoặc mô tả tương ứng.</strong>
+								{notes.map((note, i) => <p key={i}>{note}</p>)}
+							</div>}
 							<label>Nội dung câu hỏi
 								<textarea ref={questionText} name="question" rows={4} value={question.text} onChange={e => edit({ text: e.target.value })} placeholder="Nhập câu hỏi…" required />
 							</label>
@@ -434,10 +470,10 @@ function Review({ sheet, initialTopic, worksheets, catalog, mine, onStore, onDir
 								)}
 							</div>
 							<div className={`${s.between} ${s.bottomEdit}`} ref={draftActions}>
-								{draft && <small>Thêm câu đang sửa vào đề, lưu vào kho hoặc bấm Hủy trước khi lưu đề.</small>}
+								{reminder.text ? <small key={reminder.shown} role="alert" className={s.incomplete}>{reminder.text}</small> : draft && <small>{DRAFT_REMINDER}</small>}
 								<button className={s.btn} onClick={storeQuestion}><Icon name="book" /> Lưu vào kho</button>
 								{draft && <button className={`${s.btn} ${s.primary}`} onClick={() => {
-									if (!validQuestion(question)) return notify('Nhập đủ nội dung, phương án và đáp án trước khi thêm.');
+									if (!validQuestion(question)) return remind('Nhập đủ nội dung, phương án và đáp án trước khi thêm.');
 									add([question], true);
 								}}><Icon name="plus" /> Thêm vào đề</button>}
 							</div>

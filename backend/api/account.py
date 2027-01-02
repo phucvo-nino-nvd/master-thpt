@@ -15,7 +15,7 @@ from py_vapid.utils import b64urlencode
 import json
 import requests
 
-from history.db import get_connection, push_key
+from history.db import begin_write, get_connection, push_key
 from history.main import local_day, runs_of, streak_days
 from roles.learner.db import attach_to
 from roles.learner.mastery import update_mastery
@@ -88,6 +88,7 @@ def account_of(user_id: str, plan: Literal["free", "pro"] = "free") -> Account:
     )"""
 
     with get_connection() as conn:
+        begin_write(conn, user_id)
         conn.execute("INSERT OR IGNORE INTO account_profile (user_id) VALUES (?)", (user_id,))
         profile = conn.execute("SELECT data, created_at FROM account_profile WHERE user_id = ?", (user_id,)).fetchone()
         settings = AccountUpdate.model_validate_json(profile["data"])
@@ -166,7 +167,7 @@ def save_account(user_id: str, request: AccountUpdate) -> None:
 
     patch = request.model_dump(exclude_unset=True)
     with get_connection() as conn:
-        conn.execute("BEGIN IMMEDIATE")
+        begin_write(conn, user_id)
         conn.execute("INSERT OR IGNORE INTO account_profile (user_id) VALUES (?)", (user_id,))
         row = conn.execute("SELECT data FROM account_profile WHERE user_id = ?", (user_id,)).fetchone()
         current = json.loads(row["data"])
@@ -255,6 +256,7 @@ def push_public_key() -> str:
 
 def save_subscription(user_id: str, endpoint: str) -> None:
     with get_connection() as conn:
+        begin_write(conn, user_id)
         conn.execute("INSERT OR IGNORE INTO account_profile (user_id) VALUES (?)", (user_id,))
         count = conn.execute(
             "SELECT COUNT(*) FROM push_subscription WHERE user_id = ? AND endpoint != ?", (user_id, endpoint)
@@ -689,7 +691,7 @@ def rotate_invite(user_id: str, class_id: str) -> str | None:
 def invited_class(user_id: str, code: str, student_name: str | None = None) -> dict | None:
     with get_connection() as conn:
         if student_name is not None:
-            conn.execute("BEGIN IMMEDIATE")
+            begin_write(conn, user_id)
         row = conn.execute(
             """
             SELECT c.id, c.name, c.grade,

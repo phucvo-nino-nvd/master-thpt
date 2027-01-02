@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from history import db, main
@@ -74,3 +76,11 @@ def test_streak_survives_a_day_not_yet_practiced_but_not_two(history_db):
     answer_correctly("two-days-ago", 2)
 
     assert main.streak() == 0
+
+
+def test_attempt_times_carry_their_utc_offset(history_db):
+    answer_correctly("today", 0)
+
+    created = datetime.fromisoformat(main.list_history()[0].created_at)
+
+    assert abs(datetime.now(timezone.utc) - created) < timedelta(minutes=1)

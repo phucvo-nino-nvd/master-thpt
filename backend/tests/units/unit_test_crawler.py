@@ -6,7 +6,7 @@ TREE = b"<< /Type /Pages /Kids [3 0 R] /Count 99 >>\n"
 
 
 def test_page_count_counts_page_objects():
-    body = b"%PDF-1.7\n" + PAGE * 7 + TREE
+    body = b"%PDF-1.7\n" + PAGE * 7 + TREE + b"<< /Type /PageLabel /S /D >>"
 
     assert page_count(body) == 7
 

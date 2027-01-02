@@ -13,9 +13,7 @@ import main
 
 
 @pytest.fixture
-def history_db(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "history" / "history.db")
-
+def history_db(database_paths):
     db.init_db()
 
 
@@ -170,14 +168,14 @@ def practice_request(monkeypatch, stocked: int):
     return update, background
 
 
-def test_practice_request_reuses_bank_when_stocked(monkeypatch):
+def test_practice_request_reuses_bank_when_stocked(history_db, monkeypatch):
     update, background = practice_request(monkeypatch, main.MIN_QUESTIONS)
 
     assert update.authoring is False
     assert background.tasks == []
 
 
-def test_practice_request_goes_straight_to_author_when_lacking(monkeypatch):
+def test_practice_request_goes_straight_to_author_when_lacking(history_db, monkeypatch):
     update, background = practice_request(monkeypatch, main.MIN_QUESTIONS - 1)
 
     assert update.authoring is True
@@ -204,7 +202,7 @@ def test_practice_request_requires_pro(database_paths, monkeypatch):
     assert response.status_code == 402
 
 
-def test_author_practice_runs_author_then_bank(monkeypatch):
+def test_author_practice_runs_author_then_bank(history_db, monkeypatch):
     seen: list[tuple[str, str]] = []
 
     def author_agent(state):
@@ -222,22 +220,55 @@ def test_author_practice_runs_author_then_bank(monkeypatch):
     assert main.progress is None
 
 
-def test_busy_pipeline_rejects_new_request_instead_of_dropping_it(monkeypatch):
-    from fastapi import HTTPException
+@pytest.mark.parametrize("topic,code,label", [
+    ("tich phan", "tich-phan", "Tích phân"),
+    ("Tích phân của QA", "toan-lop-12", "Toán lớp 12"),
+])
+def test_author_uses_only_public_topic_metadata(history_db, tmp_path, monkeypatch, topic, code, label):
+    from common.schema import Document, Question
+    from knowledge.bank import main as bank
 
+    monkeypatch.setattr(main, "ARTIFACTS", tmp_path)
+    monkeypatch.setattr(bank, "ITEM_BANK_PATH", tmp_path / "item_bank.jsonl")
+    monkeypatch.setattr(main, "stocked_count", lambda *a, **kw: 0)
+    question = Question(number="1", type="short_answer", content="Giá trị của 2 + 3 bằng bao nhiêu?", solution="5")
+    monkeypatch.setattr(main, "write_questions", lambda *a: [question])
+    result = main.author_agent({"user_id": "student", "request": CrawlerRequest(grade=12, concept=topic)})
+    path, = result["refined_paths"]
+    document = Document.model_validate_json(path.read_bytes())
+    item, = bank.build_item_bank(document)
+    assert item.source_title == f"Câu tự sinh: {label}"
+    assert item.source_url == f"generated://{code}"
+    assert path == tmp_path / "data" / document.title / "refined.json"
+    assert "của QA" not in str(path) + bank.ITEM_BANK_PATH.read_text()
+
+
+def test_busy_pipeline_rejects_new_request_instead_of_dropping_it(history_db, monkeypatch):
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
     from api import router
 
-    monkeypatch.setattr(
-        main,
-        "progress",
-        {"concept": "Đạo hàm", "stage": "crawler_agent", "step": 1, "total": 2},
-    )
+    creds = SimpleNamespace(decoded={"sub": "owner", "pla": "u:pro"})
+    monkeypatch.setitem(router.app.dependency_overrides, router.clerk_guard, lambda: creds)
+    monkeypatch.setattr(router, "solved_question_ids", lambda user_id: set())
+    monkeypatch.setattr(router, "stocked_count", lambda *args, **kwargs: 0)
 
-    with pytest.raises(HTTPException) as raised:
-        router.reject_if_busy()
-
-    assert raised.value.status_code == 409
-    assert "Đạo hàm" in raised.value.detail
+    with TestClient(router.app) as client:
+        with main.practice_progress("Đạo hàm", "author_agent", 1, user_id="owner"):
+            for user_id in ("owner", "other"):
+                creds.decoded["sub"] = user_id
+                status = client.get("/api/practice/status").json()
+                if user_id == "owner":
+                    assert status == {"concept": "Đạo hàm", "stage": "author_agent", "step": 1, "total": 1}
+                else:
+                    assert status == {"concept": None, "stage": "busy", "step": 0, "total": 0}
+                for response in (
+                    client.post("/api/practice/update", json={"request": "Tích phân"}),
+                    client.post("/api/ingest/approve", params={"url": "paper.pdf"}),
+                ):
+                    assert response.status_code == 409
+                    assert ("Đạo hàm" in response.json()["detail"]) == (user_id == "owner")
+        assert client.get("/api/practice/status").json() == router.PracticeStatus().model_dump()
 
 
 def test_restock_targets_the_weakest_node_just_graded(monkeypatch):
@@ -249,7 +280,7 @@ def test_restock_targets_the_weakest_node_just_graded(monkeypatch):
     assert learner.restock_concept(set(), user_id="me") == (None, None)
 
 
-def test_check_question_publishes_grading_then_clears(monkeypatch):
+def test_check_question_publishes_grading_then_clears(history_db, monkeypatch):
     from types import SimpleNamespace
 
     from api import router
@@ -274,7 +305,7 @@ def test_check_question_publishes_grading_then_clears(monkeypatch):
     assert main.grading == {}
 
 
-def test_practice_verification_failure_allows_retry_without_saving_a_guess(monkeypatch):
+def test_practice_verification_failure_allows_retry_without_saving_a_guess(history_db, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
     from fastapi import HTTPException
@@ -301,7 +332,56 @@ def test_practice_verification_failure_allows_retry_without_saving_a_guess(monke
     router.save_answer.assert_not_called()
     main.learner_agent.assert_not_called()
     assert router.post_practice_check(request, user) == result
-    router.save_answer.assert_called_once_with("h", "q", "A", result, max_score=0.25)
+    router.save_answer.assert_called_once_with("h", "q", "A", result, max_score=0.25, connection=None)
+
+
+@pytest.mark.parametrize("mode", ["practice", "review"])
+def test_practice_creation_reuses_one_history_per_attempt(history_db, mode):
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from fastapi import HTTPException
+    from api import router
+    from history.schema import HistoryRequest
+
+    user = SimpleNamespace(decoded={"sub": "student"})
+    request = HistoryRequest(exam_id="quiz", mode=mode)
+    attempt = uuid4()
+    barrier = Barrier(2, timeout=5)
+
+    def create():
+        barrier.wait()
+        return router.post_history(request, user, attempt).history_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = [pool.submit(create) for _ in range(2)]
+    history_id = first.result()
+    assert second.result() == router.post_history(request, user, attempt).history_id == history_id
+    for change in ({"exam_id": "other"}, {"mode": "review" if mode == "practice" else "practice"}):
+        with pytest.raises(HTTPException) as conflict:
+            router.post_history(request.model_copy(update=change), user, attempt)
+        assert conflict.value.status_code == 409
+    assert len(history.list_history(user_id="student")) == 1
+    assert router.post_history(request, SimpleNamespace(decoded={"sub": "other"}), attempt).history_id != history_id
+    assert router.post_history(request, user, uuid4()).history_id != history_id
+
+
+def test_history_retry_preserves_original_request_body(database_paths, monkeypatch):
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from fastapi.testclient import TestClient
+    from api import router
+
+    user = SimpleNamespace(decoded={"sub": "student"})
+    monkeypatch.setitem(router.app.dependency_overrides, router.clerk_guard, lambda: user)
+    body = {"exam_id": "test", "mode": "practice"}
+    headers = {"Idempotency-Key": str(uuid4())}
+    with TestClient(router.app) as client:
+        first = client.post("/api/history", json=body, headers=headers)
+        assert first.status_code == 200
+        assert client.post("/api/history", json=body, headers=headers).json() == first.json()
+        assert client.post("/api/history", json=body).json()["history_id"] != first.json()["history_id"]
+        assert client.post("/api/history", json=body, headers={"Idempotency-Key": "bad"}).status_code == 422
 
 
 def test_practice_retry_returns_only_the_owners_saved_result(history_db, monkeypatch):

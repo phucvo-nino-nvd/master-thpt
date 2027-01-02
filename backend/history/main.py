@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from datetime import date, datetime, timedelta, timezone
 from dotenv import load_dotenv
 from sqlite3 import Connection, Row
@@ -14,11 +14,13 @@ import re
 
 from roles.crawler.schema import CrawledDoc, CrawlerRequest, CrawlerResponse
 from roles.learner.schema import ErrorDiagnosis
+from roles.learner.db import attach_to as attach_learner_db
+from roles.learner.service import delete_user_knowledge
 from common.schema import Evaluation
-from knowledge.bank.main import Item, load_items
+from knowledge.bank.main import Item, bank_rows
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
 from roles.teacher.schema import ChatFeedback
-from .db import get_connection
+from .db import begin_write, deleted_users, get_connection
 from .schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, Mode
 
 
@@ -56,7 +58,7 @@ def legacy_maximums(rows: list[Row]) -> dict[str, float]:
         return {}
     return {
         item["id"]: maximum_score(Item.model_validate(item))
-        for item in load_items()
+        for item in bank_rows()
         if item["id"] in ids and item.get("type") in MAX_POINTS
     }
 
@@ -100,10 +102,12 @@ def start_history(
     history_id: str | None = None,
     answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
     diagnoses: dict[str, ErrorDiagnosis] | None = None,
+    connection: Connection | None = None,
 ) -> HistoryCreated:
     history_id = history_id or str(uuid4())
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
+        begin_write(conn, user_id)
         conn.execute(
             """
             INSERT INTO history (id, user_id, exam_id, mode, duration_seconds)
@@ -195,8 +199,9 @@ def get_history(
     history_id: str,
     *,
     user_id: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryDetail | None:
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         query = SUMMARY_SQL + "WHERE history.id = ? GROUP BY history.id"
         params: tuple[str, ...] = (history_id,)
         if user_id:
@@ -346,6 +351,9 @@ def batches_of(rows: list[Row]) -> list[CrawlerResponse]:
 
 def queue_docs(crawled: CrawlerResponse, user_id: str) -> None:
     with get_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if user_id in deleted_users:
+            return
         conn.executemany(
             """
             INSERT INTO crawl_queue (user_id, url, title, score, concept, grade)
@@ -404,8 +412,9 @@ def get_answer(
     question_id: str,
     *,
     user_id: str | None = None,
+    connection: Connection | None = None,
 ) -> HistoryQuestion | None:
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         query = """
             SELECT question_id, student_answer, correct, part_correct, score, feedback
             FROM history_question
@@ -478,6 +487,7 @@ def seconds_per_question(*, user_id: str | None = None) -> float | None:
 
 def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None:
     with get_connection() as conn:
+        begin_write(conn, user_id)
         if feedback.rating is None:
             conn.execute("DELETE FROM chat_feedback WHERE user_id = ? AND reply_id = ?", (user_id, feedback.reply_id))
             return
@@ -497,9 +507,28 @@ def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None
 
 
 def delete_user_history(user_id: str) -> None:
-    with get_connection() as conn:
+    with closing(get_connection()) as conn, conn:
+        attach_learner_db(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            """
+            DELETE FROM learner.question_knowledge WHERE question_id IN (
+                SELECT json_extract(item.value, '$.id') FROM class_assignments a
+                JOIN classes c ON c.id = a.class_id
+                JOIN json_each(a.items) item
+                WHERE c.teacher_id = ? AND json_extract(item.value, '$.id') GLOB a.id || ':*'
+            )
+            """,
+            (user_id,),
+        )
+        conn.execute(
+            "DELETE FROM learner.mastery_history WHERE class_id IN (SELECT id FROM classes WHERE teacher_id = ?)",
+            (user_id,),
+        )
         conn.execute("DELETE FROM history_question WHERE history_id IN (SELECT id FROM history WHERE user_id = ?)", (user_id,))
         conn.execute("DELETE FROM history WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM chat_feedback WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM crawl_queue WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM account_profile WHERE user_id = ?", (user_id,))
+        delete_user_knowledge(user_id, connection=conn)
+        deleted_users.add(user_id)

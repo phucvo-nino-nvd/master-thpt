@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ExamQuestion } from '@/shared/api/client';
 import { deadlineText, localDay, localInstant } from '../../lib/format.ts';
-import { classData, classroom, errorRecipients, fold, sameQuestion, sampleClass, toQuestion, validQuestion } from './sample.ts';
+import { classData, classroom, errorRecipients, fold, imageNotes, sameQuestion, sampleClass, toQuestion, validQuestion } from './sample.ts';
 
 test('a deadline stays at the same instant across teacher and student time zones', () => {
 	const due = localInstant('2027-01-03T21:00', 'America/New_York');
@@ -128,4 +128,17 @@ test('short answers preserve formatting and images appear once', () => {
 	assert.ok(validQuestion(q));
 	assert.ok(!validQuestion({ ...q, text: ' ' }));
 	assert.ok(!validQuestion({ ...q, answer: ' ' }));
+});
+
+test('missing figures stay with the question and its options until the reminders are replaced', () => {
+	const figure = '[Xem hình ở trang 1 trong bản gốc]';
+	const chart = '[Xem biểu đồ ở trang 2 trong bản gốc]';
+	const q = toQuestion({
+		...choice, content: 'So sánh hai hình.\n' + figure,
+		options: [{ label: 'A', content: chart }],
+	});
+	assert.deepEqual(imageNotes({ ...q, answer: 'A' }), [figure, chart]);
+	assert.deepEqual(imageNotes({ ...q, text: 'So sánh hai hình vuông.' }), [chart]);
+	assert.deepEqual(imageNotes(toQuestion(choice)), []);
+	assert.deepEqual(imageNotes({ ...q, text: '[Xem hình trong bản gốc]', options: [] }), ['[Xem hình trong bản gốc]']);
 });

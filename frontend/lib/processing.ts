@@ -31,6 +31,7 @@ export function pendingSources(ingest: IngestState) {
 export function processingPhase(snapshot: ProcessingSnapshot | null, submitting: boolean) {
 	if (submitting || snapshot?.grading.exam_id) return 'grading';
 	const stage = snapshot?.practice.stage;
+	if (stage === 'busy') return 'busy';
 	if (stage === 'parser_agent') return 'parsing';
 	if (stage === 'author_agent') return 'authoring';
 	if (stage === 'item_bank') return 'indexing';

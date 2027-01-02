@@ -5,6 +5,105 @@
   "questions": [
     {
       "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Tính đạo hàm của hàm số $f(x) = x^3 - 2x^2 + 5x - 1$.",
+      "options": [
+        {
+          "label": "A",
+          "content": "$3x^2 - 4x + 5$"
+        },
+        {
+          "label": "B",
+          "content": "$3x^2 - 4x$"
+        },
+        {
+          "label": "C",
+          "content": "$3x^2 - 2x + 5$"
+        },
+        {
+          "label": "D",
+          "content": "$x^2 - 4x + 5$"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Một chất điểm chuyển động theo phương trình $s(t) = t^3 - 3t^2 + 2t$ (trong đó $s$ tính bằng mét, $t$ tính bằng giây). Tính vận tốc của chất điểm tại thời điểm $t = 2$ giây.",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Vận tốc là $v(t)=s'(t)=3t^2-6t+2$. Thay $t=2$ được $v(2)=12-12+2=2$ m/s.\n\nKết quả: 2",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Tính đạo hàm của hàm số $f(x) = e^{2x} + \\ln x$.",
+      "options": [
+        {
+          "label": "A",
+          "content": "$2e^{2x} + \\frac{1}{x}$"
+        },
+        {
+          "label": "B",
+          "content": "$e^{2x} + \\frac{1}{x}$"
+        },
+        {
+          "label": "C",
+          "content": "$2e^{2x} + \\ln x$"
+        },
+        {
+          "label": "D",
+          "content": "$e^{2x} + \\ln x$"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": null,
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "1",
+      "type": "true_false",
+      "content": "Cho hàm số $f(x) = \\sin x + \\cos x$. Xét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "$f'(x) = \\cos x - \\sin x$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "b",
+          "content": "$f'\\left(\\frac{\\pi}{4}\\right) = 0$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "c",
+          "content": "$f'(x) = -\\cos x + \\sin x$.",
+          "solution": "SAI."
+        },
+        {
+          "label": "d",
+          "content": "$f'(0) = 1$.",
+          "solution": "ĐÚNG."
+        }
+      ],
+      "images": [],
+      "solution": "Ta có $f'(x)=\\cos x-\\sin x$, do đó $f'(\\pi/4)=0$ và $f'(0)=1$. Biểu thức ở ý c cho giá trị $-1$ tại $0$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) đúng.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
       "number": "3",
       "type": "multiple_choice",
       "content": "Tính đạo hàm của hàm số $f(x) = x^3 - 2x^2 + 5x - 1$.",
@@ -41,26 +140,26 @@
         {
           "label": "a",
           "content": "Đạo hàm của hàm số $y = \\sin(2x)$ là $y' = 2\\cos(2x)$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
           "content": "Đạo hàm của hàm số $y = e^{3x}$ là $y' = 3e^{3x}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
           "content": "Đạo hàm của hàm số $y = \\ln(x^2+1)$ là $y' = \\frac{2x}{x^2+1}$.",
-          "solution": null
+          "solution": "ĐÚNG."
         },
         {
           "label": "d",
           "content": "Đạo hàm của hàm số $y = \\cos(2x)$ là $y' = -\\sin(2x)$.",
-          "solution": null
+          "solution": "SAI."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Áp dụng quy tắc đạo hàm hàm hợp, bốn đạo hàm lần lượt là $2\\cos(2x)$, $3e^{3x}$, $2x/(x^2+1)$ và $-2\\sin(2x)$. Ý d thiếu hệ số $2$.\n\nKết luận: a) đúng, b) đúng, c) đúng, d) sai.",
       "source_blocks": []
     },
     {
@@ -99,7 +198,7 @@
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Vận tốc là $v(t)=s'(t)=6t^2-6t+4$. Thay $t=1$ được $v(1)=6-6+4=4$ m/s. Chọn A.",
       "source_blocks": []
     }
   ]

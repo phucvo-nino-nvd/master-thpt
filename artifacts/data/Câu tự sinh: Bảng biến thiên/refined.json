@@ -5,101 +5,200 @@
   "questions": [
     {
       "section": "I",
-      "number": "3",
+      "number": "1",
       "type": "multiple_choice",
-      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\n\\begin{array}{c|cccccc}\nx & -\\infty & & -1 & & 1 & +\\infty \\\\\n\\hline\n$f'(x)$ & & - & 0 & + & 0 & - \\\\\n\\hline\n$f(x)$ & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty\n\\end{array}\n\\]\n\nHàm số đã cho đồng biến trên khoảng nào dưới đây?",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\\[\\footnotesize \\begin{array}{c|ccccccc} x & -\\infty & & -1 & & 1 & & +\\infty \\\\ \\hline f'(x) & & + & 0 & - & 0 & + & \\\\ \\hline f(x) & -\\infty & \\nearrow & 2 & \\searrow & -3 & \\nearrow & +\\infty \\end{array}\\]\nHàm số đã cho có bao nhiêu điểm cực trị?",
       "options": [
         {
           "label": "A",
-          "content": "A. $(0;2)$"
+          "content": "1"
         },
         {
           "label": "B",
-          "content": "B. $(-1;1)$"
+          "content": "2"
         },
         {
           "label": "C",
-          "content": "C. $(1;+\\infty)$"
+          "content": "3"
         },
         {
           "label": "D",
-          "content": "D. $(-\\infty;0)$"
+          "content": "0"
         }
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "$f'(x)$ đổi dấu tại $x=-1$ và $x=1$ nên hàm số có hai điểm cực trị. Chọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "III",
+      "number": "1",
+      "type": "short_answer",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\\[\\footnotesize \\begin{array}{c|ccccccc} x & -\\infty & & 1 & & 3 & & +\\infty \\\\ \\hline f'(x) & & - & 0 & + & 0 & - & \\\\ \\hline f(x) & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty \\end{array}\\]\nHàm số đã cho có bao nhiêu điểm cực trị?",
+      "options": [],
+      "parts": [],
+      "images": [],
+      "solution": "Đạo hàm đổi dấu từ âm sang dương tại $x=1$ và từ dương sang âm tại $x=3$. Hàm số có một điểm cực tiểu và một điểm cực đại.\n\nKết quả: 2",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Bảng biến thiên sau đây mô tả sự biến thiên của số lượng vi khuẩn (đơn vị: nghìn con) trong một môi trường nuôi cấy theo thời gian $t$ (giờ). Hàm số $N(t)$ xác định trên $[0; +\\infty)$.\n\n\\[\\begin{array}{c|ccccccc} t & 0 & & 2 & & 5 & & +\\infty \\\\ \\hline $N'(t)$ & & + & 0 & - & 0 & + & \\\\ \\hline $N(t)$ & 0 & \\nearrow & 10 & \\searrow & 4 & \\nearrow & +\\infty \\end{array}\\]\n\nTại thời điểm nào thì số lượng vi khuẩn đạt giá trị lớn nhất?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$t = 0$"
+        },
+        {
+          "label": "B",
+          "content": "$t = 2$"
+        },
+        {
+          "label": "C",
+          "content": "$t = 5$"
+        },
+        {
+          "label": "D",
+          "content": "Không tồn tại thời điểm như vậy."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Chọn D. Khi $t\\to+\\infty$ thì $N(t)\\to+\\infty$, nên $N$ không có giá trị lớn nhất trên $[0;+\\infty)$. Tại $t=2$, đạo hàm đổi dấu từ dương sang âm nên $N(2)=10$ chỉ là giá trị cực đại địa phương.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "1",
+      "type": "true_false",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\\begin{array}{c|ccccccccc} x & -\\infty & & -2 & & 0 & & 2 & & +\\infty \\\\ \\hline $f'(x)$ & & - & 0 & + & 0 & - & 0 & + & \\\\ \\hline $f(x)$ & +\\infty & \\searrow & 1 & \\nearrow & 3 & \\searrow & 0 & \\nearrow & +\\infty \\end{array}\\]\n\nXét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; -2)$.",
+          "solution": "SAI."
+        },
+        {
+          "label": "b",
+          "content": "Hàm số đạt cực đại tại $x = 0$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "c",
+          "content": "Hàm số đạt cực tiểu tại $x = 2$.",
+          "solution": "ĐÚNG."
+        },
+        {
+          "label": "d",
+          "content": "Hàm số nghịch biến trên khoảng $(0; 2)$.",
+          "solution": "ĐÚNG."
+        }
+      ],
+      "images": [],
+      "solution": "Mệnh đề a) sai vì hàm số nghịch biến trên khoảng $(-\\infty; -2)$. Mệnh đề b) đúng vì hàm số đạt cực đại tại $x=0$. Đạo hàm âm trên $(0;2)$ rồi đổi dấu sang dương tại $x=2$.\n\nKết luận: a) sai, b) đúng, c) đúng, d) đúng.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "3",
+      "type": "multiple_choice",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\\[\n\\footnotesize \\begin{array}{c|ccccccc}\nx & -\\infty & & -1 & & 1 & & +\\infty \\\\\n\\hline\nf'(x) & & - & 0 & + & 0 & - & \\\\\n\\hline\nf(x) & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty\n\\end{array}\n\\]\nHàm số đã cho đồng biến trên khoảng nào dưới đây?",
+      "options": [
+        {
+          "label": "A",
+          "content": "$(0;2)$"
+        },
+        {
+          "label": "B",
+          "content": "$(-1;1)$"
+        },
+        {
+          "label": "C",
+          "content": "$(1;+\\infty)$"
+        },
+        {
+          "label": "D",
+          "content": "$(-\\infty;0)$"
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "Theo bảng, $f'(x)>0$ trên $(-1;1)$ và $f'(x)<0$ trên hai khoảng còn lại. Hàm số đồng biến trên $(-1;1)$. Chọn B.",
       "source_blocks": []
     },
     {
       "section": "II",
       "number": "2",
       "type": "true_false",
-      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\n\\begin{array}{c|cccccc}\nx & -\\infty & & -1 & & 1 & +\\infty \\\\\n\\hline\n$f'(x)$ & & - & 0 & + & 0 & - \\\\\n\\hline\n$f(x)$ & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty\n\\end{array}\n\\]\n\nXét tính đúng sai của các mệnh đề sau:",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\\[\n\\footnotesize \\begin{array}{c|ccccccc}\nx & -\\infty & & -1 & & 1 & & +\\infty \\\\\n\\hline\nf'(x) & & - & 0 & + & 0 & - & \\\\\n\\hline\nf(x) & +\\infty & \\searrow & 2 & \\nearrow & 5 & \\searrow & -\\infty\n\\end{array}\n\\]\nXét tính đúng sai của các mệnh đề sau:",
       "options": [],
       "parts": [
         {
           "label": "a",
-          "content": "a) Hàm số đạt cực đại tại $x = 1$.",
-          "solution": null
+          "content": "Hàm số đạt cực đại tại $x = 1$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "b) Hàm số có giá trị cực tiểu bằng $2$.",
-          "solution": null
+          "content": "Hàm số có giá trị cực tiểu bằng $2$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "c",
-          "content": "c) Hàm số đồng biến trên khoảng $(-\\infty; -1)$.",
-          "solution": null
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; -1)$.",
+          "solution": "SAI."
         },
         {
           "label": "d",
-          "content": "d) Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
-          "solution": null
+          "content": "Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Dấu của đạo hàm lần lượt là $-,+,-$. Hàm số giảm trên $(-\\infty;-1)$ và $(1;+\\infty)$, đạt cực tiểu bằng $2$ tại $x=-1$ và đạt cực đại tại $x=1$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) đúng.",
       "source_blocks": []
     },
     {
       "section": "III",
       "number": "2",
       "type": "short_answer",
-      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\n\\begin{array}{c|cccccc}\nx & -\\infty & & 0 & & 2 & +\\infty \\\\\n\\hline\n$f'(x)$ & & + & 0 & - & 0 & + \\\\\n\\hline\n$f(x)$ & -\\infty & \\nearrow & 3 & \\searrow & 1 & \\nearrow & +\\infty\n\\end{array}\n\\]\n\nSố điểm cực trị của hàm số là bao nhiêu?",
+      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\\[\n\\footnotesize \\begin{array}{c|ccccccc}\nx & -\\infty & & 0 & & 2 & & +\\infty \\\\\n\\hline\nf'(x) & & + & 0 & - & 0 & + & \\\\\n\\hline\nf(x) & -\\infty & \\nearrow & 3 & \\searrow & 1 & \\nearrow & +\\infty\n\\end{array}\n\\]\nSố điểm cực trị của hàm số là bao nhiêu?",
       "options": [],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Đạo hàm đổi dấu từ dương sang âm tại $x=0$ và từ âm sang dương tại $x=2$. Đó là hai điểm cực trị của hàm số.\n\nKết quả: 2",
       "source_blocks": []
     },
     {
       "section": "I",
       "number": "4",
       "type": "multiple_choice",
-      "content": "Một công ty sản xuất một loại sản phẩm có hàm lợi nhuận $P(x)$ (triệu đồng) phụ thuộc vào số lượng sản phẩm $x$ (nghìn sản phẩm) được sản xuất. Bảng biến thiên của hàm số $P(x)$ như sau:\n\n\\[\n\\begin{array}{c|cccccc}\nx & 0 & & 3 & & 8 & 10 \\\\\n\\hline\n$P'(x)$ & & + & 0 & - & & \\\\\n\\hline\n$P(x)$ & 0 & \\nearrow & 15 & \\searrow & 5 & \\searrow & 2\n\\end{array}\n\\]\n\nHỏi công ty nên sản xuất bao nhiêu nghìn sản phẩm để đạt lợi nhuận lớn nhất?",
+      "content": "Một công ty sản xuất một loại sản phẩm có hàm lợi nhuận $P(x)$ (triệu đồng) phụ thuộc vào số lượng sản phẩm $x$ (nghìn sản phẩm) được sản xuất. Bảng biến thiên của hàm số $P(x)$ như sau:\n\\[\n\\begin{array}{c|ccccccc}\nx & 0 & & 3 & & 8 & & 10 \\\\\n\\hline\nP'(x) & & + & 0 & - & & - & \\\\\n\\hline\nP(x) & 0 & \\nearrow & 15 & \\searrow & 5 & \\searrow & 2\n\\end{array}\n\\]\nHỏi công ty nên sản xuất bao nhiêu nghìn sản phẩm để đạt lợi nhuận lớn nhất?",
       "options": [
         {
           "label": "A",
-          "content": "A. $2$"
+          "content": "$2$"
         },
         {
           "label": "B",
-          "content": "B. $3$"
+          "content": "$3$"
         },
         {
           "label": "C",
-          "content": "C. $5$"
+          "content": "$5$"
         },
         {
           "label": "D",
-          "content": "D. $8$"
+          "content": "$8$"
         }
       ],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Lợi nhuận tăng từ $0$ đến $15$ triệu đồng khi $x$ tăng từ $0$ đến $3$, rồi giảm đến hết đoạn. Lợi nhuận lớn nhất khi sản xuất $3$ nghìn sản phẩm. Chọn B.",
       "source_blocks": []
     },
     {
@@ -111,38 +210,38 @@
       "parts": [
         {
           "label": "a",
-          "content": "a) Hàm số có tiệm cận đứng $x = 1$.",
-          "solution": null
+          "content": "Hàm số có tiệm cận đứng $x = 1$.",
+          "solution": "ĐÚNG."
         },
         {
           "label": "b",
-          "content": "b) Hàm số có tiệm cận ngang $y = -2$.",
-          "solution": null
+          "content": "Hàm số có tiệm cận ngang $y = -2$.",
+          "solution": "SAI."
         },
         {
           "label": "c",
-          "content": "c) Hàm số đồng biến trên khoảng $(-\\infty; 1)$.",
-          "solution": null
+          "content": "Hàm số đồng biến trên khoảng $(-\\infty; 1)$.",
+          "solution": "SAI."
         },
         {
           "label": "d",
-          "content": "d) Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
-          "solution": null
+          "content": "Hàm số nghịch biến trên khoảng $(1; +\\infty)$.",
+          "solution": "ĐÚNG."
         }
       ],
       "images": [],
-      "solution": null,
+      "solution": "Khi $x$ tiến đến $1$ từ hai phía, hàm số tiến đến vô cực nên $x=1$ là tiệm cận đứng. Giới hạn tại hai đầu vô cực đều bằng $2$, nên tiệm cận ngang là $y=2$. Đạo hàm âm trên từng khoảng xác định nên hàm số nghịch biến trên mỗi khoảng.\n\nKết luận: a) đúng, b) sai, c) sai, d) đúng.",
       "source_blocks": []
     },
     {
       "section": "III",
       "number": "3",
       "type": "short_answer",
-      "content": "Cho hàm số $y = f(x)$ có bảng biến thiên như sau:\n\n\\[\n\\begin{array}{c|cccccc}\nx & -\\infty & & -1 & & 0 & & 1 & +\\infty \\\\\n\\hline\n$f'(x)$ & & + & 0 & - & \\parallel & + & 0 & - \\\\\n\\hline\n$f(x)$ & -\\infty & \\nearrow & 4 & \\searrow & -\\infty \\parallel +\\infty & \\nearrow & 3 & \\searrow & -\\infty\n\\end{array}\n\\]\n\nSố điểm tới hạn của hàm số là bao nhiêu?",
+      "content": "Cho hàm số $y = f(x)$ xác định trên ${\\mathbb{R}\\setminus\\{0\\}}$, có bảng biến thiên như sau:\n\\[\n\\scriptsize \\begin{array}{c|ccccccccc}\nx & -\\!\\infty & & -1 & & 0 & & 1 & & +\\!\\infty \\\\\n\\hline\nf' & & + & 0 & - & \\parallel & + & 0 & - & \\\\\n\\hline\nf & -\\!\\infty & \\!\\nearrow\\! & 4 & \\!\\searrow\\! & -\\infty\\!\\parallel\\!-\\infty & \\!\\nearrow\\! & 3 & \\!\\searrow\\! & -\\!\\infty\n\\end{array}\n\\]\nSố điểm tới hạn của hàm số là bao nhiêu?",
       "options": [],
       "parts": [],
       "images": [],
-      "solution": null,
+      "solution": "Đạo hàm bằng $0$ tại $x=-1$ và $x=1$. Trên các khoảng còn lại của miền xác định, đạo hàm luôn khác $0$. Vì $0$ nằm ngoài miền xác định nên chỉ có hai điểm tới hạn.\n\nKết quả: 2",
       "source_blocks": []
     }
   ]

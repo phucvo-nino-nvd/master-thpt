@@ -1,0 +1,127 @@
+{
+  "source_url": "tu-soan://de-demo-chua-loi-01",
+  "title": "Đề demo tự soạn: Chữa lỗi theo bước",
+  "grade": 12,
+  "questions": [
+    {
+      "section": "I",
+      "number": "1",
+      "type": "multiple_choice",
+      "content": "Giá trị nhỏ nhất của hàm số $f(x) = x^3 - 48x$ trên đoạn $[1; 7]$ bằng",
+      "options": [
+        {
+          "label": "A",
+          "content": "$-128$."
+        },
+        {
+          "label": "B",
+          "content": "$-47$."
+        },
+        {
+          "label": "C",
+          "content": "$7$."
+        },
+        {
+          "label": "D",
+          "content": "$128$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "$f'(x) = 3x^2 - 48 = 0$ khi $x = 4$ hoặc $x = -4$. Chỉ $x = 4$ thuộc đoạn $[1; 7]$.\n\nSo sánh $f(1) = -47$, $f(4) = 64 - 192 = -128$ và $f(7) = 343 - 336 = 7$. Giá trị nhỏ nhất là $-128$.\n\nChọn A.",
+      "source_blocks": []
+    },
+    {
+      "section": "I",
+      "number": "2",
+      "type": "multiple_choice",
+      "content": "Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x^2(x + 1)(x - 3)$ với mọi $x \\in \\mathbb{R}$. Số điểm cực trị của hàm số đã cho là",
+      "options": [
+        {
+          "label": "A",
+          "content": "$1$."
+        },
+        {
+          "label": "B",
+          "content": "$2$."
+        },
+        {
+          "label": "C",
+          "content": "$3$."
+        },
+        {
+          "label": "D",
+          "content": "$4$."
+        }
+      ],
+      "parts": [],
+      "images": [],
+      "solution": "$f'(x) = 0$ tại $x = -1$, $x = 0$ và $x = 3$. Đạo hàm đổi dấu tại $x = -1$ và $x = 3$ nhưng không đổi dấu tại $x = 0$ vì $x^2 \\ge 0$. Hàm số có hai điểm cực trị.\n\nChọn B.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "1",
+      "type": "true_false",
+      "content": "Trong không gian $Oxyz$, cho điểm $A(1; 0; 2)$ và mặt phẳng $(P): 2x - y + 2z - 5 = 0$. Xét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "$\\vec{n} = (2; -1; 2)$ là một vectơ pháp tuyến của $(P)$.",
+          "solution": "ĐÚNG. Đây là bộ hệ số của $x$, $y$, $z$."
+        },
+        {
+          "label": "b",
+          "content": "Điểm $A$ không thuộc $(P)$.",
+          "solution": "ĐÚNG. $2 \\cdot 1 - 0 + 2 \\cdot 2 - 5 = 1 \\ne 0$."
+        },
+        {
+          "label": "c",
+          "content": "Khoảng cách từ $A$ đến $(P)$ bằng $3$.",
+          "solution": "SAI. Khoảng cách bằng $\\frac{1}{3}$."
+        },
+        {
+          "label": "d",
+          "content": "Mặt phẳng $(Q): 2x - y + 2z + 1 = 0$ song song với $(P)$.",
+          "solution": "ĐÚNG. Hai phương trình có cùng bộ hệ số $(2; -1; 2)$ nhưng hệ số tự do là $-5$ và $1$, nên hai mặt phẳng phân biệt và song song."
+        }
+      ],
+      "images": [],
+      "solution": "Thay tọa độ $A$ vào vế trái được $1$. Vectơ pháp tuyến $(2; -1; 2)$ có độ dài $3$.\n\n$d(A, (P)) = \\frac{|2 \\cdot 1 - 0 + 2 \\cdot 2 - 5|}{\\sqrt{2^2 + (-1)^2 + 2^2}} = \\frac{1}{3}$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) đúng.",
+      "source_blocks": []
+    },
+    {
+      "section": "II",
+      "number": "2",
+      "type": "true_false",
+      "content": "Một trường khảo sát $200$ học sinh: $100$ bạn học thêm tiếng Anh, $50$ bạn chơi thể thao và $30$ bạn tham gia cả hai hoạt động. Chọn ngẫu nhiên một bạn trong nhóm khảo sát. Gọi $A$ là biến cố “Bạn được chọn học thêm tiếng Anh” và $B$ là biến cố “Bạn được chọn chơi thể thao”. Xét tính đúng sai của các mệnh đề sau:",
+      "options": [],
+      "parts": [
+        {
+          "label": "a",
+          "content": "$P(A) = 0{,}5$.",
+          "solution": "ĐÚNG. $\\frac{100}{200} = 0{,}5$."
+        },
+        {
+          "label": "b",
+          "content": "$P(A \\cap B) = 0{,}15$.",
+          "solution": "ĐÚNG. $\\frac{30}{200} = 0{,}15$."
+        },
+        {
+          "label": "c",
+          "content": "$P(A \\mid B) = 0{,}3$.",
+          "solution": "SAI. Trong $50$ bạn chơi thể thao có $30$ bạn học thêm tiếng Anh nên $P(A \\mid B) = \\frac{30}{50} = 0{,}6$."
+        },
+        {
+          "label": "d",
+          "content": "Trong số các bạn học thêm tiếng Anh, có $30\\%$ chơi thể thao.",
+          "solution": "ĐÚNG. $\\frac{30}{100} = 30\\%$."
+        }
+      ],
+      "images": [],
+      "solution": "$P(A) = \\frac{100}{200} = 0{,}5$ và $P(A \\cap B) = \\frac{30}{200} = 0{,}15$. $P(A \\mid B)$ chỉ xét $50$ bạn chơi thể thao nên bằng $\\frac{30}{50} = 0{,}6$. $P(B \\mid A)$ chỉ xét $100$ bạn học thêm tiếng Anh nên bằng $\\frac{30}{100} = 0{,}3$.\n\nKết luận: a) đúng, b) đúng, c) sai, d) đúng.",
+      "source_blocks": []
+    }
+  ]
+}

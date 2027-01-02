@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from fsrs import Card, Rating, Scheduler
 from itertools import groupby
+from sqlite3 import Connection
 from typing import Any
 
 import os
@@ -144,8 +147,9 @@ def process_attempt(
     question_type: str = "overall",
     user_id: str,
     class_id: str | None = None,
+    connection: Connection | None = None,
 ) -> list[dict]:
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         mappings = conn.execute(
             """
             SELECT knowledge_id
@@ -301,11 +305,12 @@ def record_error(
     error_type: str | None,
     confidence: float | None,
     user_id: str,
+    connection: Connection | None = None,
 ) -> list[dict]:
     if not error_type or confidence is None or confidence < ERROR_CONFIDENCE_THRESHOLD:
         return []
 
-    with get_connection() as conn:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         mappings = conn.execute(
             """
             SELECT knowledge_id
@@ -657,6 +662,7 @@ def placement_of(
     groups: Mapping[str, list[list[str]]],
     runs: Sequence[Mapping],
     knowledge_by_question: Mapping[str, list[str]],
+    keyed: set[str],
 ) -> dict:
     grade = GRADE
     probes = [run for run in placement_runs(runs) if run["exam_id"] == f"placement:{grade}" and run["answers"]]
@@ -670,10 +676,13 @@ def placement_of(
     if paths:
         return {"done": True, "grade": grade, "probe": None, "start": in_grade[0]}
 
-    probeable = [position for position in in_grade if question_count(groups[stations[position]["id"]])]
+    available = [pos for pos in in_grade if groups[stations[pos]["id"]]]
+    probeable = [pos for pos in available if keyed_only(groups[stations[pos]["id"]], keyed)]
 
     if probes:
         answers = probes[-1]["answers"]
+        if len(answers) < min(PLACEMENT_QUESTIONS, len(probeable)):
+            probeable = available
         failed = (
             position
             for position in probeable
@@ -699,11 +708,12 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
     path, groups = quest_groups()
     stations = [station for stage in path for station in stage["stations"]]
     guest_station = stations[0]["id"] if stations else None
-    tested = {**groups, guest_station: keyed_only(groups[guest_station], keyed_questions())} if guest_station else groups
+    keyed = keyed_questions()
+    tested = {**groups, guest_station: keyed_only(groups[guest_station], keyed)} if guest_station else groups
     knowledge_by_question = knowledge_of(sorted({
         answer["question_id"] for run in runs for answer in run["answers"]
     }))
-    placement = placement_of(stations, groups, runs, knowledge_by_question)
+    placement = placement_of(stations, groups, runs, knowledge_by_question, keyed)
     won = {
         run["exam_id"]
         for run in runs
@@ -772,7 +782,9 @@ def quest(runs: Sequence[Mapping], user_id: str | None = None) -> dict:
     }
 
 
-def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None) -> dict | None:
+def quest_test(
+    item_id: str, runs: Sequence[Mapping], user_id: str | None = None, *, eligible: set[str] | None = None,
+) -> dict | None:
     state = quest(runs, user_id=user_id)
     placement = state["placement"]
     obstacle = state["obstacle"]
@@ -796,6 +808,8 @@ def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None
         return None
 
     keyed = keyed_questions()
+    if eligible is not None:
+        keyed = keyed.intersection(eligible)
     path, groups = quest_groups()
     last_seen = {
         answer["question_id"]: answer["answered_at"]
@@ -811,6 +825,10 @@ def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None
             if station["grade"] == placement["grade"]
             and (queue := station_questions(keyed_only(groups[station["id"]], keyed)))
         ]
+        if eligible is not None:
+            counts = Counter(qid for _, queue in queues for qid in queue)
+            for _, queue in queues:
+                queue.sort(key=counts.get)
         picked = pick_questions([queue for _, queue in queues], min(PLACEMENT_QUESTIONS, len(queues)), last_seen)
 
         return {
@@ -819,8 +837,8 @@ def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None
             "grade": placement["grade"],
             "question_ids": picked,
             "stations": {
-                question_id: next(name for name, queue in queues if question_id in queue)
-                for question_id in picked
+                qid: name if qid in queue else next(n for n, group in queues if qid in group)
+                for qid, (name, queue) in zip(picked, queues)
             },
         }
 
@@ -1210,19 +1228,9 @@ def crawl_requests(
     ][:CRAWL_NODES]
 
 
-def run_learner(
-    *,
-    knowledge_id: str | None = None,
-    attempts: Sequence[dict[str, Any]] = (),
-    user_id: str | None = None,
-) -> dict:
-    if not user_id:
-        return {
-            "knowledge_states": [],
-            "error_states": [],
-            "recommendation": None,
-        }
-
+def apply_attempts(
+    attempts: Sequence[dict[str, Any]], *, user_id: str, connection: Connection,
+) -> tuple[list[dict], list[dict]]:
     error_states = []
     for attempt in attempts:
         diagnosis = attempt.get("diagnosis") or {}
@@ -1237,6 +1245,7 @@ def run_learner(
                 error_type=diagnosis.get("error_type"),
                 confidence=diagnosis.get("confidence"),
                 user_id=user_id,
+                connection=connection,
             )
         )
 
@@ -1250,8 +1259,28 @@ def run_learner(
                 question_type=attempt.get("type", "overall"),
                 user_id=user_id,
                 class_id=attempt.get("class_id"),
+                connection=connection,
             )
         )
+
+    return updated_states, error_states
+
+
+def run_learner(
+    *,
+    knowledge_id: str | None = None,
+    attempts: Sequence[dict[str, Any]] = (),
+    user_id: str | None = None,
+) -> dict:
+    if not user_id:
+        return {
+            "knowledge_states": [],
+            "error_states": [],
+            "recommendation": None,
+        }
+
+    with get_connection() as conn:
+        updated_states, error_states = apply_attempts(attempts, user_id=user_id, connection=conn)
 
     target_id = knowledge_id
 
@@ -1269,8 +1298,8 @@ def run_learner(
     }
 
 
-def delete_user_knowledge(user_id: str) -> None:
-    with get_connection() as conn:
+def delete_user_knowledge(user_id: str, *, connection: Connection | None = None) -> None:
+    with nullcontext(connection) if connection is not None else get_connection() as conn:
         conn.execute("DELETE FROM knowledge_state WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM mastery_history WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM error_state WHERE user_id = ?", (user_id,))

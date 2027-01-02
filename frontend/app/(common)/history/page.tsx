@@ -2,7 +2,7 @@
 
 import { useAuth } from '@clerk/clerk-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAccount } from '@/components/account-provider';
 import { CamelLoading } from '@/components/camel-loading';
 import page from '@/components/page.module.css';
@@ -12,7 +12,7 @@ import { ProcessingCard } from '@/components/processing-widget';
 import { Rail } from '@/components/rail';
 import { useLoad, useMounted } from '@/lib/api';
 import { STREAK_MILESTONES, VIETNAM_TIMEZONE, WEEKDAYS, calendarToday, dayKey, score, weekdayIndex } from '@/lib/format';
-import { historyTitle } from '@/lib/history';
+import { historyLoader, historyTitle } from '@/lib/history';
 import { readPending, saveSession } from '@/lib/pending';
 import { HistoryMode, KnowledgeGraph, Quest, getClasses, getDocuments, getHistoryList, getKnowledgeGraph, getQuest } from '@/shared/api/client';
 import s from './history.module.css';
@@ -102,7 +102,8 @@ export default function HistoryPage() {
 	const { result, snapshot } = useProcessing();
 	const mounted = useMounted();
 	const [revision, setRevision] = useState(0);
-	const { data: history, loading, error } = useLoad(getHistoryList, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
+	const loader = useMemo(() => historyLoader(getHistoryList), [userId]);
+	const { data: history, loading, error } = useLoad(loader.read, [], [revision, result?.history_id, snapshot?.grading.result?.history_id]);
 	const { data: documents } = useLoad(getDocuments, []);
 	const hasClassWork = history.some(attempt => attempt.exam_id.startsWith('assignment:'));
 	const { data: classes } = useLoad(() => hasClassWork ? getClasses() : Promise.resolve([]), [], [hasClassWork, result?.history_id]);
@@ -118,18 +119,30 @@ export default function HistoryPage() {
 
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
-		const refresh = () => {
+		let left = false;
+		const leave = () => {
 			clearTimeout(timer);
-			if (!document.hidden) timer = setTimeout(() => setRevision(value => value + 1), 100);
+			left = true;
+		};
+		const refresh = () => {
+			if (document.hidden) return leave();
+			clearTimeout(timer);
+			if (loader.pending && !left) return;
+			timer = setTimeout(() => {
+				left = false;
+				setRevision(value => value + 1);
+			}, 100);
 		};
 		document.addEventListener('visibilitychange', refresh);
 		window.addEventListener('focus', refresh);
+		window.addEventListener('blur', leave);
 		return () => {
 			clearTimeout(timer);
 			document.removeEventListener('visibilitychange', refresh);
 			window.removeEventListener('focus', refresh);
+			window.removeEventListener('blur', leave);
 		};
-	}, []);
+	}, [loader]);
 
 	const titles = new Map([...(graph?.nodes ?? []).map((node): [string, string] => [node.id, node.label]), ...documents.map((doc): [string, string] => [doc.id, doc.title])]);
 
@@ -193,7 +206,12 @@ export default function HistoryPage() {
 						))}
 					</div>
 
-					{error && <div className={page.error}>{error}</div>}
+					{error && (
+						<div className={page.error} role="alert">
+							{history.length > 0 && 'Lịch sử có thể chưa cập nhật. '}{error}{' '}
+							<button type="button" className={s.retry} onClick={() => !loader.pending && setRevision(value => value + 1)}>Tải lại</button>
+						</div>
+					)}
 
 					<div className={s.list}>
 						{groups.map(([attempt, ...older]) => {
@@ -234,7 +252,7 @@ export default function HistoryPage() {
 							);
 						})}
 
-						{list.length === 0 && <div className={page.empty}>Chưa có bài nào ở đây. Làm xong bài đầu tiên là lịch sử hiện ngay.</div>}
+						{!error && list.length === 0 && <div className={page.empty}>Chưa có bài nào ở đây. Làm xong bài đầu tiên là lịch sử hiện ngay.</div>}
 					</div>
 				</div>
 			</main>

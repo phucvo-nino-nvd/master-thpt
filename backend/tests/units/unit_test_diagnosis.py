@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
+from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from langsmith import tracing_context
 from typesafe_sdk import TypeSafeError
@@ -68,6 +70,12 @@ def case(database_paths, monkeypatch):
         yield client, {"history_id": history_id, "transcripts": [EXPLANATION]}, model, creds
 
 
+def test_example_config_requires_opt_in_for_student_traces():
+    config = dotenv_values(Path(__file__).resolve().parents[3] / ".env.example")
+    assert config["LANGSMITH_TRACING"] == "false"
+    assert not any(config.get(key) == "true" for key in ("LANGSMITH_TRACING_V2", "LANGCHAIN_TRACING_V2"))
+
+
 def test_explanation_targets_prerequisite_without_regrading(case):
     client, payload, model, _ = case
 
@@ -89,6 +97,9 @@ def test_explanation_targets_prerequisite_without_regrading(case):
     with db.get_connection() as conn:
         assert conn.execute("SELECT SUM(attempts) FROM knowledge_state").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM error_state").fetchone()[0] == 0
+    for database in (history_db, db):
+        with database.get_connection() as conn:
+            assert all(EXPLANATION["transcript"] not in line for line in conn.iterdump())
 
 
 @pytest.mark.parametrize("requested", [False, True])
@@ -173,10 +184,10 @@ def test_grade_stocks_only_wrong_topics_without_waiting_for_voice(case, monkeypa
     with db.get_connection() as conn:
         conn.execute("UPDATE knowledge_state SET mastery = 0 WHERE knowledge_id = 'TICH_PHAN'")
         conn.execute("UPDATE knowledge_state SET mastery = 0.6 WHERE knowledge_id = 'LOGARIT'")
-    monkeypatch.setattr(router, "find_item", lambda qid: Item(
+    monkeypatch.setattr(router, "items_of", lambda ids: [Item(
         id=qid, source_url="test", source_title="Toán", number=qid,
         type="multiple_choice", content="Tính giá trị.", solution="Chọn A.",
-    ))
+    ).model_dump() for qid in ids])
     monkeypatch.setattr(router.main, "evaluate", key_evaluation)
     model.system_one = lambda **kw: result("LOGARIT")
     body = {"exam_id": "exam", "answers": [

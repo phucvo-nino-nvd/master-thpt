@@ -10,3 +10,23 @@ export function historyTitle(examId: string, titles: ReadonlyMap<string, string>
 	if (!spot) return fallback;
 	return examId.startsWith(OBSTACLE_PREFIX) ? `Bom ôn tập: ${spot.item.name}` : fullName(spot);
 }
+
+export function historyLoader<T>(load: () => Promise<T>) {
+	let current: Promise<T> | undefined;
+	let queued: Promise<T> | undefined;
+
+	function start() {
+		queued = undefined;
+		current = load().finally(() => { current = undefined; });
+		return current;
+	}
+
+	return {
+		get pending() { return !!current; },
+		read() {
+			if (!current) return start();
+			queued ??= current.then(start, start);
+			return queued;
+		},
+	};
+}

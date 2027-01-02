@@ -13,6 +13,8 @@ import sqlite3
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT_DIR / "artifacts" / "history" / "history.db"
 init_lock = Lock()
+DELETED_ACCOUNT = "account deleted"
+deleted_users: set[str] = set()
 
 
 def get_connection() -> sqlite3.Connection:
@@ -21,6 +23,13 @@ def get_connection() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
 
     return conn
+
+
+def begin_write(conn: sqlite3.Connection, user_id: str | None) -> None:
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if user_id in deleted_users:
+        raise sqlite3.IntegrityError(DELETED_ACCOUNT)
 
 
 def init_db() -> None:

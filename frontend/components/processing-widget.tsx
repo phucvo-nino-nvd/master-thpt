@@ -18,6 +18,7 @@ import t from '@/features/exams/tutor.module.css';
 const PHASES = {
 	grading: [0, 'Đang chấm bài'], finding: [1, 'Đang tìm nguồn'], approval: [2, 'Chờ duyệt nguồn'],
 	parsing: [2, 'Đang chuẩn hóa'], authoring: [2, 'Đang tạo bài'], indexing: [3, 'Đang cập nhật kho'], idle: [-1, 'Không có tác vụ'],
+	busy: [-1, 'Hệ thống đang bận'],
 } as const;
 
 function ProgressBar({ reached, error }: { reached: number; error: boolean }) {
@@ -38,13 +39,14 @@ export function ProcessingCard() {
 	const urls = sources.filter((source) => selected.includes(source.url)).map((source) => source.url);
 	const phase = processingPhase(snapshot, submitting);
 	const [step, label] = PHASES[phase];
-	const reached = step < 0 ? result ? 4 : 0 : step + 1;
+	const reached = step < 0 ? phase === 'idle' && result ? 4 : 0 : step + 1;
 	const active = !['idle', 'approval'].includes(phase);
 	const title = error ? 'Cần kiểm tra trạng thái' : busy && !active ? 'Đang gửi yêu cầu' : phase === 'idle' && result ? 'Đã chấm bài' : label;
 	const note = remaining ? `Còn ${remaining} nguồn đã chọn` : sources.length ? `${sources.length} nguồn chờ duyệt` : snapshot?.practice.total ? `Lượt ${snapshot.practice.step}/${snapshot.practice.total}` : result ? 'Kết quả đã lưu' : snapshot ? snapshot.ingest.manual ? 'Thủ công' : 'Tự động' : 'Đang tải trạng thái';
 
 	useEffect(() => { if (all.current) all.current.indeterminate = urls.length > 0 && urls.length < sources.length; }, [urls.length, sources.length, open]);
 	useEffect(() => { setSelected([]); setOpen(false); }, [enabled]);
+	useEffect(() => { if (retry) setOpen(true); }, [!!retry]);
 
 	if (!enabled) return null;
 
@@ -92,7 +94,7 @@ export function ProcessingCard() {
 }
 
 export function AuthorDock() {
-	const { snapshot, submitting, error, busy, enabled, request } = useProcessing();
+	const { snapshot, submitting, error, busy, enabled, request, retry } = useProcessing();
 	const pathname = usePathname();
 	const [composing, setComposing] = useState(false);
 	const [query, setQuery] = useState('');
@@ -151,6 +153,9 @@ export function AuthorDock() {
 
 	return (
 		<div ref={root} className={s.widget}>
+			{retry && !composing && <div className={s.fallback}>
+				<div role="alert" className={s.error}>{error}<button onClick={retry}>Nộp lại</button></div>
+			</div>}
 			{pending && !pro && <PlanSheet title="Tạo đề thi dành cho gói Pro" onClose={() => setPending('')} run={(task) => task().catch(() => {})} />}
 			{composing && <section id="author-panel" className={s.panel} aria-labelledby="author-title">
 				<div className={s.head}>

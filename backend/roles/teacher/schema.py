@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
-ChatPrompt = Annotated[str, Field(pattern=r"\S", max_length=16000)]
+CHAT_PROMPT_LIMIT = 16000
 CHAT_RESPONSE_LIMIT = 64000
+ChatPrompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=CHAT_PROMPT_LIMIT)]
 
 
 class HintRequest(BaseModel):
@@ -27,6 +28,16 @@ class TTSRequest(BaseModel):
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
+
+    @model_validator(mode="after")
+    def validate_content(self):
+        limit = CHAT_RESPONSE_LIMIT
+        if self.role == "user":
+            self.content = self.content.strip()
+            limit = CHAT_PROMPT_LIMIT
+        if not self.content.strip() or len(self.content) > limit:
+            raise ValueError(f"Tin nhắn phải có nội dung và dài tối đa {limit} ký tự.")
+        return self
 
 
 class ChatRequest(BaseModel):
