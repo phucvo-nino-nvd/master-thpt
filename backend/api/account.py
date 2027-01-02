@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import json
 
-from history.db import get_connection, init_db
+from history.db import get_connection
 from history.main import runs_of
 from roles.learner.db import attach_to
 from roles.learner.service import knowledge_of, passed, quest_groups
@@ -26,15 +26,6 @@ XP_PER_EXAM = 20
 XP_PER_COMBO = 30
 SECONDS_PER_QUESTION = 90
 COMBO_TARGET = 3
-ANSWERED = """(
-    (json_type(q.student_answer) = 'text' AND TRIM(json_extract(q.student_answer, '$')) != '')
-    OR (json_type(q.student_answer) = 'array' AND json_array_length(q.student_answer) > 0)
-)"""
-CLASS_SQL = """
-    SELECT c.id, c.name, c.grade,
-           COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), c.teacher_name) AS teacher_name
-    FROM classes c JOIN account_profile p ON p.user_id = c.teacher_id
-"""
 
 
 def cups_of(user_id: str) -> int:
@@ -47,8 +38,6 @@ def cups_of(user_id: str) -> int:
 
 
 def profile_of(user_id: str) -> AccountUpdate:
-    init_db()
-
     with get_connection() as conn:
         row = conn.execute("SELECT data FROM account_profile WHERE user_id = ?", (user_id,)).fetchone()
 
@@ -75,8 +64,11 @@ def account_of(user_id: str, plan: Literal["free", "pro"] = "free") -> Account:
     if not user_id:
         raise ValueError("Missing account owner")
 
-    init_db()
     today = datetime.now(VIETNAM).date()
+    answered = """(
+        (json_type(q.student_answer) = 'text' AND TRIM(json_extract(q.student_answer, '$')) != '')
+        OR (json_type(q.student_answer) = 'array' AND json_array_length(q.student_answer) > 0)
+    )"""
 
     with get_connection() as conn:
         conn.execute("INSERT OR IGNORE INTO account_profile (user_id) VALUES (?)", (user_id,))
@@ -90,7 +82,7 @@ def account_of(user_id: str, plan: Literal["free", "pro"] = "free") -> Account:
             JOIN history h ON h.id = q.history_id
             WHERE h.user_id = ?
               AND DATE(q.answered_at, '+7 hours') <= ?
-              AND {ANSWERED}
+              AND {answered}
             GROUP BY day
             ORDER BY day
             """,
@@ -103,7 +95,7 @@ def account_of(user_id: str, plan: Literal["free", "pro"] = "free") -> Account:
             JOIN history h ON h.id = q.history_id
             WHERE h.user_id = ?
               AND DATE(q.answered_at, '+7 hours') <= ?
-              AND {ANSWERED}
+              AND {answered}
             ORDER BY q.answered_at, q.rowid
             """,
             (user_id, today.isoformat()),
@@ -114,7 +106,7 @@ def account_of(user_id: str, plan: Literal["free", "pro"] = "free") -> Account:
             FROM history h
             WHERE h.user_id = ? AND h.mode = 'exam'
               AND EXISTS (SELECT 1 FROM history_question q WHERE q.history_id = h.id)
-              AND NOT EXISTS (SELECT 1 FROM history_question q WHERE q.history_id = h.id AND NOT {ANSWERED})
+              AND NOT EXISTS (SELECT 1 FROM history_question q WHERE q.history_id = h.id AND NOT {answered})
             """,
             (user_id,),
         ).fetchone()[0]
@@ -170,7 +162,6 @@ def save_account(user_id: str, request: AccountUpdate) -> None:
     if not user_id:
         raise ValueError("Missing account owner")
 
-    init_db()
     patch = request.model_dump(exclude_unset=True)
     with get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -190,7 +181,10 @@ def classes_of(user_id: str, profile: AccountUpdate) -> list[dict]:
     with get_connection() as conn:
         conn.execute("BEGIN")
         if profile.role == "student":
-            rows = conn.execute(CLASS_SQL + """
+            rows = conn.execute("""
+                SELECT c.id, c.name, c.grade,
+                       COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), c.teacher_name) AS teacher_name
+                FROM classes c JOIN account_profile p ON p.user_id = c.teacher_id
                 JOIN class_members m ON m.class_id = c.id
                 WHERE m.student_id = ? ORDER BY m.rowid DESC
             """, (user_id,))
@@ -236,6 +230,100 @@ def class_grade(user_id: str, class_id: str) -> int | None:
     return row["grade"] if row else None
 
 
+def class_scores(conn: Connection, class_id: str, *, assignment_id: str | None = None, weeks: list[date] | None = None):
+    rows = conn.execute(
+        """
+        SELECT m.id, h.id AS history_id, h.exam_id, date(h.created_at, '+7 hours') AS day,
+               SUM(q.score) AS earned, SUM(q.max_score) AS maximum
+        FROM class_assignments a
+        JOIN history h ON h.exam_id = a.id AND h.mode = 'exam'
+        JOIN class_members m ON m.class_id = a.class_id AND m.student_id = h.user_id
+        JOIN history_question q ON q.history_id = h.id
+        WHERE a.class_id = :class_id AND (:assignment IS NULL OR a.id = :assignment)
+          AND (:first IS NULL OR (h.created_at >= datetime(:first, '-7 hours')
+               AND h.created_at < datetime(:last, '+7 days', '-7 hours')))
+        GROUP BY h.id HAVING COUNT(*) = a.count
+        ORDER BY h.created_at, h.rowid
+        """,
+        {
+            "class_id": class_id, "assignment": assignment_id,
+            "first": weeks[0].isoformat() if weeks else None, "last": weeks[-1].isoformat() if weeks else None,
+        },
+    )
+    for row in rows:
+        score = score_on_ten(row["earned"], row["maximum"]) if row["maximum"] else round(row["earned"], 2)
+        yield row, score
+
+
+def assignment_results(user_id: str, class_id: str, assignment_id: str, grading: set[str]) -> dict | None:
+    with get_connection() as conn:
+        conn.execute("BEGIN")
+        work = conn.execute(
+            """
+            SELECT 1 FROM class_assignments a JOIN classes c ON c.id = a.class_id
+            WHERE c.teacher_id = ? AND c.id = ? AND a.id = ?
+            """,
+            (user_id, class_id, assignment_id),
+        ).fetchone()
+        if not work:
+            return None
+        scores = {row["id"]: score for row, score in class_scores(conn, class_id, assignment_id=assignment_id)}
+        members = conn.execute(
+            """
+            SELECT m.id, m.student_id, COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), m.student_name) AS name
+            FROM class_members m JOIN account_profile p ON p.user_id = m.student_id
+            WHERE m.class_id = ? ORDER BY m.rowid DESC
+            """,
+            (class_id,),
+        )
+        students = []
+        for member in members:
+            active = member["student_id"] in grading
+            score = None if active else scores.get(member["id"])
+            status = "grading" if active else "graded" if score is not None else "missing"
+            students.append({"id": member["id"], "name": member["name"], "status": status, "score": score})
+
+    marks = [s["score"] for s in students if s["score"] is not None]
+    pending = sum(s["status"] == "grading" for s in students)
+    submitted = len(marks) + pending
+    return {
+        "total": len(students), "submitted": submitted, "grading": pending,
+        "graded": len(marks), "missing": len(students) - submitted,
+        "average": round(fmean(marks), 2) if marks else None, "students": students,
+    }
+
+
+def topic_evidence(conn: Connection, attempts: dict[tuple[str, str], str]) -> dict:
+    by_history = {history_id: pair for pair, history_id in attempts.items()}
+    rows = conn.execute(
+        """
+        SELECT q.history_id, k.knowledge_id, SUM(1 - q.correct) AS wrong, COUNT(*) AS total
+        FROM json_each(?) run
+        JOIN history_question q ON q.history_id = run.value
+        JOIN learner.question_knowledge k ON k.question_id = q.question_id
+        WHERE (
+            (json_type(q.student_answer) = 'text' AND json_array_length(q.part_correct) = 0
+             AND trim(json_extract(q.student_answer, '$'), ' ,' || char(9, 10, 13)) != '')
+            OR (json_array_length(q.student_answer) > 0
+                AND json_array_length(q.student_answer) = json_array_length(q.part_correct)
+                AND NOT EXISTS (SELECT 1 FROM json_each(q.student_answer) WHERE type NOT IN ('true', 'false')))
+          )
+        GROUP BY q.history_id, k.knowledge_id
+        ORDER BY run.key DESC
+        """,
+        (json.dumps(list(by_history)),),
+    )
+    evidence = defaultdict(dict)
+    for row in rows:
+        member, assignment = by_history[row["history_id"]]
+        entry = evidence[row["knowledge_id"]].setdefault(member, {"wrong": 0, "total": 0, "assignments": []})
+        entry["total"] += row["total"]
+        if row["wrong"]:
+            entry["wrong"] += row["wrong"]
+            entry["assignments"].append(assignment)
+    return evidence
+
+
 def class_dashboard(user_id: str, class_id: str, monday: date | None) -> dict | None:
     if monday is None:
         today = datetime.now(VIETNAM).date()
@@ -243,6 +331,7 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None) -> dict | 
     dates = [monday - timedelta(weeks=i) for i in reversed(range(6))]
     weeks = [day.strftime("%G-W%V") for day in dates]
     scores = defaultdict(dict)
+    attempts = {}
     levels = defaultdict(lambda: defaultdict(list))
     topics = defaultdict(list)
 
@@ -251,25 +340,13 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None) -> dict | 
         conn.execute("BEGIN")
         if not conn.execute("SELECT 1 FROM classes WHERE id = ? AND teacher_id = ?", (class_id, user_id)).fetchone():
             return None
-        rows = conn.execute(
-            """
-            SELECT m.id, h.exam_id, date(h.created_at, '+7 hours') AS day,
-                   SUM(q.score) AS earned, SUM(q.max_score) AS maximum
-            FROM class_assignments a
-            JOIN history h ON h.exam_id = a.id AND h.mode = 'exam'
-            JOIN class_members m ON m.class_id = a.class_id AND m.student_id = h.user_id
-            JOIN history_question q ON q.history_id = h.id
-            WHERE a.class_id = ? AND h.created_at >= datetime(?, '-7 hours')
-              AND h.created_at < datetime(?, '+7 days', '-7 hours')
-            GROUP BY h.id HAVING COUNT(*) = a.count
-            ORDER BY h.created_at, h.rowid
-            """,
-            (class_id, dates[0].isoformat(), monday.isoformat()),
-        )
-        for row in rows:
+        for row, score in class_scores(conn, class_id, weeks=dates):
             week = date.fromisoformat(row["day"]).strftime("%G-W%V")
-            score = score_on_ten(row["earned"], row["maximum"]) if row["maximum"] else round(row["earned"], 2)
-            scores[week][row["id"], row["exam_id"]] = score
+            pair = (row["id"], row["exam_id"])
+            scores[week][pair] = score
+            if week == weeks[-1]:
+                attempts[pair] = row["history_id"]
+        evidence = topic_evidence(conn, attempts)
 
         rows = conn.execute(
             """
@@ -300,12 +377,19 @@ def class_dashboard(user_id: str, class_id: str, monday: date | None) -> dict | 
         marks_by_student[member].append(score)
     skills_by_student = levels[weeks[-1]]
     names = node_names()
+    summaries = []
+    for key in sorted(topics.keys() | evidence.keys()):
+        values = topics[key]
+        answers = evidence[key]
+        summaries.append({
+            "id": key, "name": names.get(key, key), "count": len(values),
+            "mastery": round(100 * fmean(values)) if values else None,
+            "answered": len(answers),
+            "mistakes": {member: entry for member, entry in answers.items() if entry["wrong"]},
+        })
+    summaries.sort(key=lambda t: (-len(t["mistakes"]), t["mastery"] is None, t["mastery"]))
     return {
-        "class_id": class_id, "weekly": weekly,
-        "topics": [
-            {"id": key, "name": names.get(key, key), "mastery": round(100 * fmean(values)), "count": len(values)}
-            for key, values in topics.items()
-        ],
+        "class_id": class_id, "weekly": weekly, "topics": summaries,
         "students": {
             member: {
                 "score": round(fmean(marks_by_student[member]), 2) if member in marks_by_student else None,
@@ -335,7 +419,6 @@ def save_assignment(
 
 
 def assignment_of(user_id: str, assignment_id: str, *, review: bool = False) -> dict | None:
-    init_db()
     with get_connection() as conn:
         row = conn.execute(
             """
@@ -392,7 +475,15 @@ def invited_class(user_id: str, code: str, student_name: str | None = None) -> d
     with get_connection() as conn:
         if student_name is not None:
             conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute(CLASS_SQL + " WHERE c.invite_code = ?", (code.upper(),)).fetchone()
+        row = conn.execute(
+            """
+            SELECT c.id, c.name, c.grade,
+                   COALESCE(NULLIF(json_extract(p.data, '$.name'), ''), c.teacher_name) AS teacher_name
+            FROM classes c JOIN account_profile p ON p.user_id = c.teacher_id
+            WHERE c.invite_code = ?
+            """,
+            (code.upper(),),
+        ).fetchone()
         if not row:
             return None
         if student_name is None:

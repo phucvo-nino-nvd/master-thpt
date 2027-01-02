@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
@@ -29,6 +30,7 @@ import os
 import re
 import time
 
+from roles.learner import db as learner_db
 from roles.learner.main import diagnose_transcripts
 from roles.learner.schema import DiagnosisRequest
 from roles.learner.service import GRADE, MIN_QUESTIONS, delete_user_knowledge, due_reviews, get_knowledge_graph, knowledge_of, learning_path, pending_of, placement_runs, questions_of, quest, quest_test, recurring_error, skip_review, stages, stocked_count
@@ -41,13 +43,13 @@ from roles.teacher.voice import synthesize
 from roles.tagger.main import node_names
 from common.schema import Evaluation
 from common.utils import normalized
-from history.db import feedback_key
+from history import db as history_db
 from history.main import attempted_exam_ids, delete_user_history, drop_doc, runs_of, get_answer, get_history, list_history, mistake_note, queued_docs, save_answer, save_chat_feedback, seconds_per_question, solved_question_ids, start_history, streak, wrong_feedback
 from history.schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryRequest
 from knowledge.bank.main import GENERATED_PREFIX, Item, document_to_items, items_of, load_items
 from knowledge.graph.convert import node_map
 from main import approve, author_practice, grade, grade_by_key, stock_practice
-from .account import account_of, assignment_of, class_dashboard, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
+from .account import account_of, assignment_of, assignment_results, class_dashboard, class_grade, classes_of, create_class, invited_class, profile_of, remove_class_member, rotate_invite, save_account, save_assignment, settings_of
 from .schema import Account, AccountUpdate, AssignmentRequest, CheckRequest, ClassInvite, ClassJoin, ClassRequest, DocumentItem, GradingStatus, PracticeRequest, PracticeStatus, PracticeUpdate, SubmitRequest, SubmitResponse
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -371,7 +373,14 @@ def signed_by_clerk(headers: dict, body: bytes) -> bool:
     return any(hmac.compare_digest(expected, signature.partition(",")[2]) for signature in headers.get("svix-signature", "").split())
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    history_db.init_db()
+    learner_db.init_db()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 clerk_bearer = ClerkHTTPBearer(
@@ -608,6 +617,18 @@ def post_assignment(
     if not work:
         raise HTTPException(404, "Không tìm thấy lớp của bạn.")
     return work
+
+
+@app.get("/api/classes/{class_id}/assignments/{assignment_id}/results")
+def get_assignment_results(
+    class_id: str, assignment_id: str, creds: HTTPAuthorizationCredentials = Depends(clerk_guard),
+) -> dict:
+    user_id, _ = class_user(creds, "teacher")
+    grading = {student for student, exam in main.grading.copy().items() if exam == assignment_id}
+    results = assignment_results(user_id, class_id, assignment_id, grading)
+    if results is None:
+        raise HTTPException(404, "Không tìm thấy phiếu trong lớp.")
+    return results
 
 
 @app.delete("/api/classes/{class_id}/members/{member_id}", status_code=204)
@@ -920,7 +941,7 @@ def get_teacher_questions(
 
 def reply_id_of(user_id: str, question_id: str, prompt: str, response: str, nonce: str) -> str:
     payload = json.dumps([nonce, user_id, question_id, prompt, response, TEACHER_MODEL]).encode()
-    return nonce + hmac.digest(feedback_key(), payload, "sha256").hex()
+    return nonce + hmac.digest(history_db.feedback_key(), payload, "sha256").hex()
 
 
 @app.post("/api/teacher/chat")

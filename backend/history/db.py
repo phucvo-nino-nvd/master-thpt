@@ -1,29 +1,31 @@
 from __future__ import annotations
 
+from contextlib import closing
 from functools import cache
 from pathlib import Path
 from secrets import token_bytes
+from threading import Lock
 
 import sqlite3
 
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DB_PATH = ROOT_DIR / "artifacts" / "history" / "history.db"
+init_lock = Lock()
 
 
 def get_connection() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
 
     return conn
 
 
 def init_db() -> None:
-    with get_connection() as conn:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with init_lock, closing(get_connection()) as conn, conn:
+        conn.execute("PRAGMA journal_mode=WAL")
         queue = {row["name"] for row in conn.execute("PRAGMA table_info(crawl_queue)")}
         if queue and "user_id" not in queue:
             conn.execute("DROP TABLE crawl_queue")
@@ -98,6 +100,12 @@ def init_db() -> None:
                 CHECK (correct IN (0, 1))
             );
 
+            CREATE TABLE IF NOT EXISTS history_stock (
+                history_id TEXT NOT NULL REFERENCES history(id) ON DELETE CASCADE,
+                knowledge_id TEXT NOT NULL,
+                PRIMARY KEY (history_id, knowledge_id)
+            );
+
             CREATE TABLE IF NOT EXISTS chat_feedback_key (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 secret BLOB NOT NULL
@@ -142,7 +150,6 @@ def init_db() -> None:
 
 @cache
 def feedback_key() -> bytes:
-    init_db()
     with get_connection() as conn:
         conn.execute("INSERT OR IGNORE INTO chat_feedback_key VALUES (1, ?)", (token_bytes(32),))
         return conn.execute("SELECT secret FROM chat_feedback_key WHERE id = 1").fetchone()[0]

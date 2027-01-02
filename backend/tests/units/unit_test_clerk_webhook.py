@@ -26,10 +26,9 @@ def rows(path, table: str) -> list[str]:
         return sorted(row[0] for row in conn.execute(f"SELECT user_id FROM {table}"))
 
 
-def test_deleted_clerk_user_loses_all_their_data(tmp_path, monkeypatch):
-    monkeypatch.setattr(history_db, "DB_PATH", tmp_path / "history.db")
-    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
+def test_deleted_clerk_user_loses_all_their_data(database_paths, monkeypatch):
     monkeypatch.setattr(router, "CLERK_WEBHOOK_SECRET", SECRET)
+    history_db.init_db()
     learner_db.init_db()
 
     for user_id in ("gone", "kept"):

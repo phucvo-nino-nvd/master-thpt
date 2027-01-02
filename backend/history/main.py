@@ -16,7 +16,7 @@ from common.schema import Evaluation
 from knowledge.bank.main import Item, load_items
 from roles.teacher.rubric import MAX_POINTS, maximum_score, score_on_ten
 from roles.teacher.schema import ChatFeedback
-from .db import get_connection, init_db
+from .db import get_connection
 from .schema import HistoryCreated, HistoryDetail, HistoryItem, HistoryQuestion, Mode
 
 
@@ -98,8 +98,6 @@ def start_history(
     history_id: str | None = None,
     answers: Iterable[tuple[str, str | list[bool | None], Evaluation, float]] = (),
 ) -> HistoryCreated:
-    init_db()
-
     history_id = history_id or str(uuid4())
 
     with get_connection() as conn:
@@ -125,9 +123,6 @@ def save_answer(
     max_score: float | None = None,
     connection: Connection | None = None,
 ) -> None:
-    if connection is None:
-        init_db()
-
     with nullcontext(connection) if connection is not None else get_connection() as conn:
         conn.execute(
             """
@@ -165,8 +160,6 @@ def save_answer(
 
 
 def list_history(*, user_id: str | None = None) -> list[HistoryItem]:
-    init_db()
-
     with get_connection() as conn:
         query = SUMMARY_SQL + "GROUP BY history.id ORDER BY history.created_at DESC"
         params: tuple[str, ...] = ()
@@ -188,8 +181,6 @@ def get_history(
     *,
     user_id: str | None = None,
 ) -> HistoryDetail | None:
-    init_db()
-
     with get_connection() as conn:
         query = SUMMARY_SQL + "WHERE history.id = ? GROUP BY history.id"
         params: tuple[str, ...] = (history_id,)
@@ -219,8 +210,6 @@ def get_history(
 
 
 def attempted_exam_ids(*, user_id: str | None = None) -> set[str]:
-    init_db()
-
     with get_connection() as conn:
         query = "SELECT DISTINCT exam_id FROM history"
         params: tuple[str, ...] = ()
@@ -234,8 +223,6 @@ def attempted_exam_ids(*, user_id: str | None = None) -> set[str]:
 
 
 def solved_question_ids(*, user_id: str | None = None) -> set[str]:
-    init_db()
-
     with get_connection() as conn:
         query = """
             SELECT question_id
@@ -254,8 +241,6 @@ def solved_question_ids(*, user_id: str | None = None) -> set[str]:
 
 
 def runs_of(*, user_id: str | None = None) -> list[dict]:
-    init_db()
-
     with get_connection() as conn:
         query = """
             SELECT
@@ -294,8 +279,6 @@ def runs_of(*, user_id: str | None = None) -> list[dict]:
 
 
 def streak(*, user_id: str | None = None) -> int:
-    init_db()
-
     with get_connection() as conn:
         today = conn.execute("SELECT DATE('now', 'localtime') AS day").fetchone()["day"]
         query = """
@@ -348,8 +331,6 @@ def batches_of(rows: list[Row]) -> list[CrawlerResponse]:
 
 
 def queue_docs(crawled: CrawlerResponse, user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         conn.executemany(
             """
@@ -365,8 +346,6 @@ def queue_docs(crawled: CrawlerResponse, user_id: str) -> None:
 
 
 def queued_docs(user_id: str) -> list[CrawlerResponse]:
-    init_db()
-
     with get_connection() as conn:
         rows = conn.execute(
             """
@@ -382,8 +361,6 @@ def queued_docs(user_id: str) -> list[CrawlerResponse]:
 
 
 def drop_doc(url: str, user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         conn.execute(
             """
@@ -395,8 +372,6 @@ def drop_doc(url: str, user_id: str) -> None:
 
 
 def take_doc(url: str, user_id: str) -> list[CrawlerResponse]:
-    init_db()
-
     with get_connection() as conn:
         rows = conn.execute(
             """
@@ -416,8 +391,6 @@ def get_answer(
     *,
     user_id: str | None = None,
 ) -> HistoryQuestion | None:
-    init_db()
-
     with get_connection() as conn:
         query = """
             SELECT question_id, student_answer, correct, part_correct, score, feedback
@@ -449,8 +422,6 @@ def wrong_feedback(question_ids: list[str], *, user_id: str | None = None) -> li
     if not question_ids:
         return []
 
-    init_db()
-
     placeholders = ", ".join("?" * len(question_ids))
     query = f"""
         SELECT history_question.feedback
@@ -471,8 +442,6 @@ def wrong_feedback(question_ids: list[str], *, user_id: str | None = None) -> li
 
 
 def seconds_per_question(*, user_id: str | None = None) -> float | None:
-    init_db()
-
     query = """
         SELECT SUM(duration_seconds) AS seconds, SUM(answered) AS answered
         FROM (
@@ -494,8 +463,6 @@ def seconds_per_question(*, user_id: str | None = None) -> float | None:
 
 
 def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         if feedback.rating is None:
             conn.execute("DELETE FROM chat_feedback WHERE user_id = ? AND reply_id = ?", (user_id, feedback.reply_id))
@@ -516,8 +483,6 @@ def save_chat_feedback(user_id: str, feedback: ChatFeedback, model: str) -> None
 
 
 def delete_user_history(user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         conn.execute("DELETE FROM history_question WHERE history_id IN (SELECT id FROM history WHERE user_id = ?)", (user_id,))
         conn.execute("DELETE FROM history WHERE user_id = ?", (user_id,))

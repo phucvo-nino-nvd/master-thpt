@@ -21,7 +21,7 @@ from knowledge.graph.query import (
     get_prerequisites,
 )
 from roles.teacher.rubric import answer_of
-from .db import get_connection, init_db
+from .db import get_connection
 from .mastery import INITIAL_MASTERY, update_mastery
 
 
@@ -92,8 +92,6 @@ def status(mastery: float | None) -> str:
 
 
 def get_knowledge_graph(user_id: str | None = None) -> dict:
-    init_db()
-
     mastery_by_id = {}
     if user_id:
         with get_connection() as conn:
@@ -887,8 +885,6 @@ def quest_test(item_id: str, runs: Sequence[Mapping], user_id: str | None = None
 
 
 def learning_path(user_id: str | None = None) -> list[dict]:
-    init_db()
-
     mastery_by_id = {}
     if user_id:
         with get_connection() as conn:
@@ -990,8 +986,6 @@ def questions_of(knowledge_ids: Sequence[str]) -> dict[str, list[str]]:
     if not knowledge_ids:
         return {}
 
-    init_db()
-
     placeholders = ", ".join("?" * len(knowledge_ids))
 
     with get_connection() as conn:
@@ -1016,8 +1010,6 @@ def questions_of(knowledge_ids: Sequence[str]) -> dict[str, list[str]]:
 def knowledge_of(question_ids: Sequence[str]) -> dict[str, list[str]]:
     if not question_ids:
         return {}
-
-    init_db()
 
     placeholders = ", ".join("?" * len(question_ids))
 
@@ -1231,8 +1223,6 @@ def run_learner(
             "recommendation": None,
         }
 
-    init_db()
-
     error_states = []
     for attempt in attempts:
         diagnosis = attempt.get("diagnosis") or {}
@@ -1280,8 +1270,6 @@ def run_learner(
 
 
 def delete_user_knowledge(user_id: str) -> None:
-    init_db()
-
     with get_connection() as conn:
         conn.execute("DELETE FROM knowledge_state WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM mastery_history WHERE user_id = ?", (user_id,))

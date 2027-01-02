@@ -6,6 +6,7 @@ import json
 
 from api.router import PRACTICE_DURATION, exam_of
 from knowledge.bank.main import items_of
+from roles.learner.db import init_db
 from roles.learner.service import GRADE, quest, quest_test
 
 
@@ -31,6 +32,7 @@ def write(name: str, test: dict | None) -> None:
 
 
 def main() -> None:
+    init_db()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     write(f"{GRADE}-placement", quest_test(f"placement:{GRADE}", []))

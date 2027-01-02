@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios';
 import { MathText } from '@/features/exams/components/math-text';
 import { useLoad } from '@/lib/api';
 import { dayKey } from '@/lib/format';
-import { assignWorksheet, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
+import { assignWorksheet, getAssignmentResults, getDocuments, type ClassAssignment, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { classroom, fold, type Question } from './sample';
 import { Dialog, Face, Icon, fmt } from './ui';
@@ -85,6 +85,56 @@ function TopicPicker({ label, topics, selected, disabled, onPick }: {
 	</>;
 }
 
+const resultLabels = { total: 'Sĩ số', submitted: 'Đã nộp', grading: 'Đang chấm', graded: 'Đã có điểm', missing: 'Chưa nộp' };
+type ResultFilter = keyof typeof resultLabels;
+
+function WorkResults({ room, work, close }: { room: TeacherClass; work: ClassAssignment; close: () => void }) {
+	const [filter, setFilter] = useState<ResultFilter>('total');
+	const [version, setVersion] = useState(0);
+	const { data, loading, error } = useLoad(() => getAssignmentResults(room.id, work.id), null, [room.id, work.id, version]);
+
+	useEffect(() => {
+		const refresh = () => setVersion(v => v + 1);
+		window.addEventListener('focus', refresh);
+		const timer = data?.grading && !error ? window.setTimeout(refresh, 4000) : undefined;
+		return () => {
+			window.removeEventListener('focus', refresh);
+			window.clearTimeout(timer);
+		};
+	}, [data, error]);
+
+	const students = data?.students.filter(s => filter === 'total' || (filter === 'submitted' ? s.status !== 'missing' : s.status === filter));
+	return (
+		<Dialog title={work.title} onClose={close}>
+			<div className={s.between}>
+				<strong>Lớp {room.name}</strong>
+				<button className={s.link} onClick={() => setVersion(v => v + 1)}><Icon name="refresh" /> Làm mới</button>
+			</div>
+			{loading ? <p role="status">Đang tải kết quả…</p> : error ? <p role="alert">{error}</p> : data && <>
+				<div className={s.workMeta}>
+					<p aria-live="polite">{data.average === null ? 'Chưa có bài được chấm điểm.' :
+						<>Điểm trung bình <strong>{fmt(data.average)}/10</strong> trên {data.graded} bài có điểm.</>}</p>
+					<div className={`${s.group} ${s.wrap}`} role="group" aria-label="Lọc học sinh theo trạng thái">
+						{(Object.keys(resultLabels) as ResultFilter[]).map(key => (
+							<button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+								{resultLabels[key]} <strong>{data[key]}{key === 'submitted' && `/${data.total}`}</strong>
+							</button>
+						))}
+					</div>
+				</div>
+				{students?.map(student => (
+					<div className={s.workStatus} key={student.id}>
+						<span>{student.name}</span>
+						<small>{resultLabels[student.status]}</small>
+						<span className={s.num}>{fmt(student.score)}</span>
+					</div>
+				))}
+				{!students?.length && <p role="status">{data.total ? 'Không có học sinh ở trạng thái này.' : 'Lớp chưa có học sinh.'}</p>}
+			</>}
+		</Dialog>
+	);
+}
+
 function WorkStatus({ work, close }: { work: Assignment; close: () => void }) {
 	const pending = work.results.filter(r => r.score === null);
 	const submitted = work.results.filter(r => r.score !== null);
@@ -132,7 +182,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 	const [mine, setMine] = useState<Question[]>([]);
 	const [assignments, setAssignments] = useState(previous);
 	const [sent, setSent] = useState(false);
-	const [status, setStatus] = useState<Assignment | null>(null);
+	const [status, setStatus] = useState<Assignment | string | null>(null);
 	const [editing, setEditing] = useState<number | 'new' | 'upload' | null>(null);
 	const [draft, setDraft] = useState(blank);
 	const [notice, setNotice] = useState('');
@@ -155,7 +205,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 		setSendError('');
 		setMissing(undefined);
 	}, [request, room?.id, draft.worksheet]);
-	useEffect(() => { setSent(false); }, [room?.id]);
+	useEffect(() => { setSent(false); setStatus(null); }, [room?.id]);
 
 	useEffect(() => {
 		if (!notice) return;
@@ -177,6 +227,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 	const matches = audience === 'Chọn học sinh' ? findStudents(search) : [];
 
 	const sentCount = room ? room.assignments?.length ?? 0 : assignments.length;
+	const selected = room?.assignments?.find(work => work.id === status);
 	const incomplete = missing?.tags.some(tags => !tags.length);
 
 	function toggleTopic(index: number, id: string) {
@@ -286,10 +337,11 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 			{sent ? (
 				<section className={s.assignmentList}>
 					{room ? room.assignments?.map(work => (
-						<div key={work.id} className={s.workItem}>
+						<button key={work.id} className={s.workItem} onClick={() => setStatus(work.id)}>
 							<span><strong>{work.title}</strong><small>Lớp {room.name}</small></span>
-							<span>{work.count} câu</span><span>{work.duration} phút</span>
-						</div>
+							<span className={s.due}>{work.count} câu · {work.duration} phút</span>
+							<span>Xem kết quả</span><Icon name="right" />
+						</button>
 					)) : assignments.map((work, index) => {
 						const count = work.results.filter(r => r.score !== null).length;
 						return (
@@ -345,7 +397,7 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 						</div>
 						{!missing && sendError && <p className={s.err} role="alert">{sendError}</p>}
 						<div className={`${s.between} ${s.assignFoot}`}>
-							<small>{room.students.length ? 'Học sinh sẽ thấy đề trong mục Lớp học.' : 'Lớp chưa có học sinh. Các em sẽ thấy đề khi tham gia.'}</small>
+							{!room.students.length && <small>Lớp chưa có học sinh. Các em sẽ thấy đề khi tham gia.</small>}
 							<button type="submit" className={`${s.btn} ${s.primary}`} disabled={!sheet || sending}>
 								{sending ? 'Đang giao…' : 'Giao bài'} <Icon name="arrow" />
 							</button>
@@ -417,7 +469,8 @@ export function Assignments({ request, onDirty, classes, room, onRoomChange, onA
 					</>}
 				</form>
 			)}
-			{status && <WorkStatus work={status} close={() => setStatus(null)} />}
+			{selected && room && <WorkResults key={selected.id} room={room} work={selected} close={() => setStatus(null)} />}
+			{status && typeof status !== 'string' && <WorkStatus work={status} close={() => setStatus(null)} />}
 			{room && sheet && missing && <Dialog title="Bổ sung chuyên đề" onClose={() => { if (!pending.current) setMissing(undefined); }}>
 				<form className={s.classForm} onSubmit={assign}>
 					<p>Chọn ít nhất một chuyên đề cho mỗi câu dưới đây trước khi giao cho lớp {room.name}.</p>

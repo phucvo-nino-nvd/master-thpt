@@ -349,13 +349,6 @@ def stock_practice(
     with practice_progress(concept) as running:
         if history_id and knowledge_id:
             with get_connection() as conn:
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS history_stock (
-                        history_id TEXT NOT NULL REFERENCES history(id) ON DELETE CASCADE,
-                        knowledge_id TEXT NOT NULL,
-                        PRIMARY KEY (history_id, knowledge_id)
-                    )
-                """)
                 if not conn.execute("""
                     SELECT 1 FROM history h
                     WHERE h.id = ? AND h.user_id = ? AND h.mode = 'exam'

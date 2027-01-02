@@ -38,12 +38,11 @@ def result(concept, confidence=0.95, *, needs_verification=False):
 
 
 @pytest.fixture
-def case(tmp_path, monkeypatch):
+def case(database_paths, monkeypatch):
     monkeypatch.setattr(router, "graded", {})
     monkeypatch.setattr(router.main, "crawl_requests", Mock(return_value=[]))
     monkeypatch.setattr(router.main, "source_urls", lambda: [])
-    monkeypatch.setattr(history_db, "DB_PATH", tmp_path / "history.db")
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "learner.db")
+    history_db.init_db()
     db.init_db()
     history_id = history.start_history("exam", "exam", user_id="me").history_id
     for qid in ("q1", "q2", "q3", "correct"):

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 import json
 import socket
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,15 +23,12 @@ class FixedClock(datetime):
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def client(database_paths, monkeypatch):
     def blocked(*args, **kwargs):
         raise AssertionError("Network calls are forbidden")
 
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket, "create_connection", blocked)
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "history.db")
-    monkeypatch.setattr(learner_db, "DB_PATH", tmp_path / "learner.db")
-    learner_db.init_db()
     db.feedback_key.cache_clear()
     monkeypatch.setattr(account, "datetime", FixedClock)
 
@@ -45,7 +43,6 @@ def client(tmp_path, monkeypatch):
 
 
 def answer(user_id, history_id, question_id, when, value="A", correct=True):
-    db.init_db()
     with db.get_connection() as conn:
         conn.execute(
             "INSERT OR IGNORE INTO history (id, user_id, exam_id, mode, created_at) VALUES (?, ?, 'exam', 'exam', ?)",
@@ -59,6 +56,31 @@ def answer(user_id, history_id, question_id, when, value="A", correct=True):
             """,
             (history_id, question_id, json.dumps(value), correct, when),
         )
+
+
+def test_database_setup_finishes_before_requests(client, monkeypatch):
+    http, _ = client
+    assert db.DB_PATH.is_file() and learner_db.DB_PATH.is_file()
+    statements = []
+    connect = sqlite3.connect
+
+    def traced(*args, **kwargs):
+        conn = connect(*args, **kwargs)
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+    with db.get_connection() as conn:
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert conn.execute("SELECT COUNT(*) FROM history_stock").fetchone()[0] == 0
+    with learner_db.get_connection() as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A", "grade": 12, "teacher_name": "An"}).json()
+    for path in ("/api/me", "/api/history", f"/api/classes/{room['id']}/dashboard"):
+        assert http.get(path).status_code == 200
+    assert not any(sql.strip().upper().startswith(("CREATE ", "ALTER ", "PRAGMA JOURNAL_MODE=")) for sql in statements)
 
 
 def test_new_account_has_empty_activity_and_complete_defaults(client):
@@ -234,7 +256,9 @@ def test_class_dashboard_uses_latest_grades_and_class_mastery_per_vietnam_week(c
         {"week": "2026-W39", "date": "2026-09-21", "score": 0, "graded": 1, "mastery": 20},
         {"week": "2026-W40", "date": "2026-09-28", "score": 8, "graded": 1, "mastery": 70},
     ]
-    assert data["topics"] == [{"id": "DAO_HAM", "name": "Đạo hàm", "mastery": 70, "count": 1}]
+    assert data["topics"] == [{
+        "id": "DAO_HAM", "name": "Đạo hàm", "mastery": 70, "count": 1, "answered": 0, "mistakes": {},
+    }]
     assert data["students"] == {member: {"score": 8, "mastery": 70}}
     past = http.get(path + "?week=2026-W39").json()
     assert past["weekly"][-1] == data["weekly"][-2]
@@ -246,6 +270,147 @@ def test_class_dashboard_uses_latest_grades_and_class_mastery_per_vietnam_week(c
     assert gap["students"] == {} and gap["topics"] == []
     assert gap["weekly"][-1] == {"week": "2026-W41", "date": "2026-10-05", "score": None, "graded": 0, "mastery": None}
     assert http.get(path + "?week=2026-W40").json() == data
+
+
+def test_topic_evidence_counts_students_once_per_week_and_only_complete_answers(client):
+    from common.schema import Evaluation
+    from history.main import start_history
+
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    first, second = [
+        http.post("/api/classes", json={"name": name, "grade": 12, "teacher_name": "An"}).json()
+        for name in ("12A", "12B")
+    ]
+    for name in ("Mai", "Minh", "Nam"):
+        account.invited_class(name.lower(), first["invite_code"], name)
+    account.invited_class("mai", second["invite_code"], "Mai")
+    room = next(c for c in http.get("/api/classes").json() if c["id"] == first["id"])
+    members = {s["name"]: s["id"] for s in room["students"]}
+    for room, sheet in [(first, "a"), (first, "b"), (second, "c")]:
+        exam = "assignment:" + sheet
+        account.save_assignment(
+            "user-a", room["id"], exam, "Phiếu", 15, [{"id": "shared"}, {"id": exam + ":2"}],
+            {"shared": ["DAO_HAM", "LOGARIT"], exam + ":2": ["LOGARIT"]},
+        )
+
+    def submit(user, sheet, choice, parts, when="2026-09-27 17:00:00", mode="exam"):
+        exam = "assignment:" + sheet
+        attempt = start_history(exam, mode, user_id=user, answers=[
+            ("shared", choice, Evaluation(correct=choice == "B", score=0, feedback="private"), 1),
+            (exam + ":2", parts, Evaluation(
+                correct=parts == [False, False], score=0, feedback="", part_correct=[v is False for v in parts],
+            ), 1),
+        ])
+        with db.get_connection() as conn:
+            conn.execute("UPDATE history SET created_at = ? WHERE id = ?", (when, attempt.history_id))
+
+    submit("mai", "a", "B", [False, False], "2026-09-27 16:59:59")
+    submit("mai", "a", "B", [False, False])
+    submit("mai", "a", "A", [False, False])
+    submit("mai", "b", "A", [True, None])
+    submit("minh", "a", "B", [True, False])
+    submit("nam", "a", "  ", [None, None])
+    submit("mai", "c", "A", [True, True])
+    submit("minh", "b", "A", [True, True], mode="practice")
+
+    path = f"/api/classes/{first['id']}/dashboard"
+    data = http.get(path).json()
+    assert data["weekly"][-1]["graded"] == 4
+    log, derivative = data["topics"]
+    assert log["id"] == "LOGARIT" and log["answered"] == 2 and log["mastery"] is None
+    assert log["mistakes"] == {
+        members["Mai"]: {"wrong": 2, "total": 3, "assignments": ["assignment:b", "assignment:a"]},
+        members["Minh"]: {"wrong": 1, "total": 2, "assignments": ["assignment:a"]},
+    }
+    assert derivative["id"] == "DAO_HAM" and derivative["answered"] == 2
+    assert derivative["mistakes"] == {members["Mai"]: {"wrong": 2, "total": 2, "assignments": ["assignment:b", "assignment:a"]}}
+    assert "private" not in json.dumps(data)
+    assert http.get(path).json() == data
+    past = http.get(path + "?week=2026-W39").json()
+    assert len(past["topics"]) == 2 and all(t["answered"] == 1 and not t["mistakes"] for t in past["topics"])
+    creds.decoded = {"sub": "mai"}
+    assert http.get(path).status_code == 403
+    account.save_account("user-b", AccountUpdate(role="teacher"))
+    creds.decoded = {"sub": "user-b"}
+    assert http.get(path).status_code == 404
+
+
+def test_assignment_results_require_owner_and_matching_class(client):
+    http, creds = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    first, second = [
+        http.post("/api/classes", json={"name": name, "grade": 12, "teacher_name": "An"}).json()
+        for name in ("12A1", "12A2")
+    ]
+    account.save_assignment("user-a", first["id"], "assignment:a", "Phiếu", 15, [{"id": "q1"}], {})
+    path = f"/api/classes/{first['id']}/assignments/assignment:a/results"
+    assert http.get(path).json() == {
+        "total": 0, "submitted": 0, "grading": 0, "graded": 0, "missing": 0, "average": None, "students": [],
+    }
+    assert http.get(f"/api/classes/{second['id']}/assignments/assignment:a/results").status_code == 404
+    account.invited_class("student", first["invite_code"], "Mai")
+    creds.decoded = {"sub": "student"}
+    assert http.get(path).status_code == 403
+    account.save_account("user-b", AccountUpdate(role="teacher"))
+    creds.decoded = {"sub": "user-b"}
+    assert http.get(path).status_code == 404
+
+
+def test_assignment_results_count_each_student_once_through_regrading(client, monkeypatch):
+    import main
+    from common.schema import Evaluation
+    from history.main import start_history
+
+    http, _ = client
+    account.save_account("user-a", AccountUpdate(role="teacher"))
+    room = http.post("/api/classes", json={"name": "12A1", "grade": 12, "teacher_name": "An"}).json()
+    for name in ("Mai", "Minh", "Nam"):
+        account.invited_class(name.lower(), room["invite_code"], name)
+    members = {s["name"]: s for s in http.get("/api/classes").json()[0]["students"]}
+    exam_id = "assignment:a"
+    questions = [{"id": f"{exam_id}:{i}"} for i in (1, 2)]
+    account.save_assignment("user-a", room["id"], exam_id, "Phiếu", 15, questions, {})
+    path = f"/api/classes/{room['id']}/assignments/{exam_id}/results"
+
+    def submit(student, *scores, mode="exam"):
+        start_history(exam_id, mode, user_id=student, answers=[
+            (q["id"], "A", Evaluation(score=score, correct=score == maximum, feedback=""), maximum)
+            for q, score, maximum in zip(questions, scores, (1, 0.25))
+        ])
+
+    def results():
+        data = http.get(path).json()
+        data["students"].sort(key=lambda s: s["name"])
+        return data
+
+    submit("mai", 1, 0)
+    submit("nam", 1, 0.25, mode="practice")
+    submit("nam", 1)
+    monkeypatch.setitem(main.grading, "nam", "assignment:b")
+    monkeypatch.setitem(main.grading, "minh", exam_id)
+    pending = results()
+    assert pending == {
+        "total": 3, "submitted": 2, "grading": 1, "graded": 1, "missing": 1, "average": 8,
+        "students": [
+            {**members["Mai"], "status": "graded", "score": 8},
+            {**members["Minh"], "status": "grading", "score": None},
+            {**members["Nam"], "status": "missing", "score": None},
+        ],
+    }
+    submit("minh", 0.5, 0.25)
+    monkeypatch.delitem(main.grading, "minh")
+    graded = results()
+    assert (graded["submitted"], graded["grading"], graded["graded"], graded["average"]) == (2, 0, 2, 7)
+    assert {**members["Minh"], "status": "graded", "score": 6} in graded["students"]
+    assert results() == graded
+    monkeypatch.setitem(main.grading, "minh", exam_id)
+    assert results() == pending
+    submit("minh", 0, 0)
+    monkeypatch.delitem(main.grading, "minh")
+    retry = results()
+    assert (retry["submitted"], retry["graded"], retry["average"]) == (2, 2, 4)
+    assert {**members["Minh"], "status": "graded", "score": 0} in retry["students"]
 
 
 def test_classes_follow_profile_deletion_without_touching_other_users(client):
@@ -333,6 +498,7 @@ def test_class_worksheet_is_private_and_reveals_answers_only_on_review(client, m
     week = datetime.fromisoformat(history["created_at"]).astimezone(account.VIETNAM).strftime("%G-W%V")
     dashboard = http.get(f"/api/classes/{room['id']}/dashboard", params={"week": week}).json()
     assert dashboard["weekly"][-1]["score"] == 10
+    assert len(dashboard["topics"]) == 3 and all(t["answered"] == 1 and not t["mistakes"] for t in dashboard["topics"])
     creds.decoded = {"sub": "student"}
     review = http.get(url, params={"history_id": result["history_id"]}).json()
     assert {q["type"]: q["answer"] for q in review["questions"]} == keys
@@ -602,7 +768,6 @@ def test_chat_feedback_tracks_only_the_rated_reply_and_owner(client, monkeypatch
 
     http, creds = client
     creds.decoded["pla"] = "u:pro"
-    db.init_db()
     monkeypatch.setattr(router, "find_item", lambda qid: SimpleNamespace(id=qid, type="short_answer", content="Tính tổng.", options=[], parts=[], solution=""))
     monkeypatch.setattr(teacher, "streamed", lambda _: iter([{"type": "content", "content": text} for text in ("Cộng ", "lại.")]))
     path = "/api/teacher/feedback"
@@ -835,7 +1000,6 @@ def test_teacher_questions_use_shared_tags_and_ignore_solved_history(client, tmp
 @pytest.mark.parametrize("enabled", [False, True])
 def test_legacy_stt_setting_is_ignored(client, enabled):
     http, _ = client
-    db.init_db()
     with db.get_connection() as conn:
         conn.execute(
             "INSERT INTO account_profile (user_id, data) VALUES ('user-a', ?)",

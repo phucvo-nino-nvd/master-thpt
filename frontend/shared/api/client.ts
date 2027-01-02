@@ -188,6 +188,11 @@ export const getAccount = () => get<Account>('/me');
 export const updateAccount = (body: AccountUpdate) => api.patch<Account>('/me', body).then((res) => res.data);
 
 export type ClassAssignment = { id: string; title: string; duration: number; count: number };
+export type AssignmentResults = {
+	total: number; submitted: number; grading: number; graded: number; missing: number;
+	average: number | null;
+	students: (ClassMember & { status: 'grading' | 'graded' | 'missing'; score: number | null })[];
+};
 export type Classroom = { id: string; name: string; grade: number; teacher_name: string; assignments?: ClassAssignment[] };
 export type ClassMember = { id: string; name: string };
 export type TeacherClass = Classroom & { invite_code: string; students: ClassMember[] };
@@ -195,7 +200,10 @@ type ClassResult = { score: number | null; mastery: number | null };
 export type ClassDashboard = {
 	class_id: string;
 	weekly: (ClassResult & { week: string; date: string; graded: number })[];
-	topics: { id: string; name: string; mastery: number; count: number }[];
+	topics: {
+		id: string; name: string; mastery: number | null; count: number; answered: number;
+		mistakes: Record<string, { wrong: number; total: number; assignments: string[] }>;
+	}[];
 	students: Record<string, ClassResult>;
 };
 
@@ -203,6 +211,8 @@ export const getClasses = () => get<Classroom[]>('/classes');
 export const getTeacherClasses = () => get<TeacherClass[]>('/classes');
 export const getClassDashboard = (id: string, week?: string) =>
 	get<ClassDashboard>(`/classes/${encodeURIComponent(id)}/dashboard`, { week });
+export const getAssignmentResults = (classId: string, assignmentId: string) =>
+	get<AssignmentResults>(`/classes/${encodeURIComponent(classId)}/assignments/${encodeURIComponent(assignmentId)}/results`);
 export const assignWorksheet = (id: string, sheet: ({ document_id: string } | { title: string; duration: number; questions: object[] }) & { tags?: string[][] }) =>
 	post<ClassAssignment>(`/classes/${encodeURIComponent(id)}/assignments`, sheet);
 export const createClass = (name: string, grade: number, teacher_name: string) =>
