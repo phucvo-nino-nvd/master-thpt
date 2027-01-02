@@ -191,9 +191,18 @@ export type ClassAssignment = { id: string; title: string; duration: number; cou
 export type Classroom = { id: string; name: string; grade: number; teacher_name: string; assignments?: ClassAssignment[] };
 export type ClassMember = { id: string; name: string };
 export type TeacherClass = Classroom & { invite_code: string; students: ClassMember[] };
+type ClassResult = { score: number | null; mastery: number | null };
+export type ClassDashboard = {
+	class_id: string;
+	weekly: (ClassResult & { week: string; date: string; graded: number })[];
+	topics: { id: string; name: string; mastery: number; count: number }[];
+	students: Record<string, ClassResult>;
+};
 
 export const getClasses = () => get<Classroom[]>('/classes');
 export const getTeacherClasses = () => get<TeacherClass[]>('/classes');
+export const getClassDashboard = (id: string, week?: string) =>
+	get<ClassDashboard>(`/classes/${encodeURIComponent(id)}/dashboard`, { week });
 export const assignWorksheet = (id: string, sheet: ({ document_id: string } | { title: string; duration: number; questions: object[] }) & { tags?: string[][] }) =>
 	post<ClassAssignment>(`/classes/${encodeURIComponent(id)}/assignments`, sheet);
 export const createClass = (name: string, grade: number, teacher_name: string) =>

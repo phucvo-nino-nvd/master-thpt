@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
 from secrets import choice
 from sqlite3 import Connection
+from statistics import fmean
 from typing import Literal
 from uuid import uuid4
 
@@ -10,8 +12,10 @@ import json
 
 from history.db import get_connection, init_db
 from history.main import runs_of
+from roles.learner.db import attach_to
 from roles.learner.service import knowledge_of, quest_groups, run_passed
-from roles.tagger.main import save_tags
+from roles.tagger.main import node_names, save_tags
+from roles.teacher.rubric import score_on_ten
 from .schema import Account, AccountSettings, AccountUpdate, ActivityDay, ClassRequest, DailyTask
 
 
@@ -230,6 +234,86 @@ def class_grade(user_id: str, class_id: str) -> int | None:
     with get_connection() as conn:
         row = conn.execute("SELECT grade FROM classes WHERE id = ? AND teacher_id = ?", (class_id, user_id)).fetchone()
     return row["grade"] if row else None
+
+
+def class_dashboard(user_id: str, class_id: str, monday: date | None) -> dict | None:
+    if monday is None:
+        today = datetime.now(VIETNAM).date()
+        monday = today - timedelta(days=today.weekday())
+    dates = [monday - timedelta(weeks=i) for i in reversed(range(6))]
+    weeks = [day.strftime("%G-W%V") for day in dates]
+    scores = defaultdict(dict)
+    levels = defaultdict(lambda: defaultdict(list))
+    topics = defaultdict(list)
+
+    with get_connection() as conn:
+        attach_to(conn)
+        conn.execute("BEGIN")
+        if not conn.execute("SELECT 1 FROM classes WHERE id = ? AND teacher_id = ?", (class_id, user_id)).fetchone():
+            return None
+        rows = conn.execute(
+            """
+            SELECT m.id, h.exam_id, date(h.created_at, '+7 hours') AS day,
+                   SUM(q.score) AS earned, SUM(q.max_score) AS maximum
+            FROM class_assignments a
+            JOIN history h ON h.exam_id = a.id AND h.mode = 'exam'
+            JOIN class_members m ON m.class_id = a.class_id AND m.student_id = h.user_id
+            JOIN history_question q ON q.history_id = h.id
+            WHERE a.class_id = ? AND h.created_at >= datetime(?, '-7 hours')
+              AND h.created_at < datetime(?, '+7 days', '-7 hours')
+            GROUP BY h.id HAVING COUNT(*) = a.count
+            ORDER BY h.created_at, h.rowid
+            """,
+            (class_id, dates[0].isoformat(), monday.isoformat()),
+        )
+        for row in rows:
+            week = date.fromisoformat(row["day"]).strftime("%G-W%V")
+            score = score_on_ten(row["earned"], row["maximum"]) if row["maximum"] else round(row["earned"], 2)
+            scores[week][row["id"], row["exam_id"]] = score
+
+        rows = conn.execute(
+            """
+            SELECT m.id, h.week, h.knowledge_id, h.mastery
+            FROM class_members m JOIN learner.mastery_history h
+              ON h.class_id = m.class_id AND h.user_id = m.student_id
+            WHERE m.class_id = ? AND h.week BETWEEN ? AND ?
+            """,
+            (class_id, weeks[0], weeks[-1]),
+        )
+        for row in rows:
+            levels[row["week"]][row["id"]].append(row["mastery"])
+            if row["week"] == weeks[-1]:
+                topics[row["knowledge_id"]].append(row["mastery"])
+
+    weekly = []
+    for week, day in zip(weeks, dates):
+        marks = scores[week].values()
+        skills = levels[week].values()
+        weekly.append({
+            "week": week, "date": day.isoformat(), "graded": len(marks),
+            "score": round(fmean(marks), 2) if marks else None,
+            "mastery": round(100 * fmean(map(fmean, skills))) if skills else None,
+        })
+
+    marks_by_student = defaultdict(list)
+    for (member, _), score in scores[weeks[-1]].items():
+        marks_by_student[member].append(score)
+    skills_by_student = levels[weeks[-1]]
+    names = node_names()
+    return {
+        "class_id": class_id, "weekly": weekly,
+        "topics": [
+            {"id": key, "name": names.get(key, key), "mastery": round(100 * fmean(values)), "count": len(values)}
+            for key, values in topics.items()
+        ],
+        "students": {
+            member: {
+                "score": round(fmean(marks_by_student[member]), 2) if member in marks_by_student else None,
+                "mastery": round(100 * fmean(skills_by_student[member])) if member in skills_by_student else None,
+            }
+            for member in marks_by_student.keys() | skills_by_student.keys()
+        },
+    }
 
 
 def save_assignment(

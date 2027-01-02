@@ -6,7 +6,7 @@ import { Fragment, useEffect, useId, useState, type CSSProperties, type FormEven
 import { useAccount } from '@/components/account-provider';
 import { ChevronUpIcon, LogoutIcon } from '@/components/icons';
 import { useLoad } from '@/lib/api';
-import { createClass, getTeacherClasses, MOCK_ACCOUNT, removeMember, renewInvite, type ClassMember, type TeacherClass } from '@/shared/api/client';
+import { createClass, getClassDashboard, getTeacherClasses, MOCK_ACCOUNT, removeMember, renewInvite, type ClassDashboard, type ClassMember, type TeacherClass } from '@/shared/api/client';
 import { getApiErrorMessage } from '@/shared/api/error-message';
 import { Assignments, type Selection } from './assignments';
 import { classroom, fold, type Student } from './sample';
@@ -26,42 +26,51 @@ type View = 'home' | 'classes' | 'assign' | 'score' | keyof typeof filters;
 type Action = View | 'topics' | 'errors' | 'report';
 const { className, avgs, cases, categories, dates, findStudents, needs, roster, suggestions, topicStudents, topics, weakOrder, weekly } = classroom;
 const latest = weekly.at(-1);
+const weekDate = (date: string) => date.split('-').reverse().join('/');
+const percent = (value: number | null | undefined) => value == null ? '—' : value + '%';
 
-function Trend({ values, mastery, small = false }: { values: number[]; mastery: boolean; small?: boolean }) {
+function Trend({ values, mastery, small = false, labels = dates.slice(-values.length) }: {
+	values: (number | null)[]; mastery: boolean; small?: boolean; labels?: string[];
+}) {
 	const id = useId();
-	const min = small ? Math.min(...values) - 2 : mastery ? 40 : 5;
-	const max = small ? Math.max(...values) + 1 : mastery ? 80 : 8.5;
-	const dx = 100 / (values.length - 1);
-	const y = values.map(v => 100 * (max - v) / (max - min));
-	const path = y.slice(1).reduce((line, h, i) =>
-		`${line} C${(i + 0.48) * dx} ${y[i]} ${(i + 0.52) * dx} ${h} ${(i + 1) * dx} ${h}`, `M0 ${y[0]}`);
-	const labels = values.map(v => mastery ? v + '%' : fmt(v));
+	const points = values.filter(v => v !== null);
+	if (!points.length) return <p className={s.subtitle}>Chưa có dữ liệu trong khoảng thời gian này.</p>;
+	const min = small ? Math.min(...points) - 2 : Math.min(mastery ? 40 : 5, ...points);
+	const max = small ? Math.max(...points) + 1 : Math.max(mastery ? 80 : 8.5, ...points);
+	const dx = 100 / Math.max(1, values.length - 1);
+	const y = values.map(v => v === null ? null : 100 * (max - v) / (max - min));
+	const captions = values.map((v, i) => `${labels[i]} · ${v === null ? 'Chưa có dữ liệu' : mastery ? v + '%' : fmt(v)}`);
 	const chart = (
 		<svg className={small ? s.spark : undefined} viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
-			aria-label={`${mastery ? 'Mức thành thạo' : 'Điểm trung bình'} theo tuần · ${labels.join(', ')}`}>
+			aria-label={`${mastery ? 'Mức thành thạo' : 'Điểm trung bình'} theo tuần · ${captions.join(', ')}`}>
 			<defs>
 				<linearGradient id={id} x2="0" y2="1">
 					<stop stopColor="var(--blue)" stopOpacity=".21" />
 					<stop offset="1" stopColor="var(--blue)" stopOpacity=".01" />
 				</linearGradient>
 			</defs>
-			<path d={`${path}V100H0Z`} fill={`url(#${id})`} />
-			<path d={path} fill="none" stroke="var(--blue)" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />
+			{y.slice(1).map((h, i) => {
+				if (h === null || y[i] === null) return null;
+				const path = `M${i * dx} ${y[i]} C${(i + 0.48) * dx} ${y[i]} ${(i + 0.52) * dx} ${h} ${(i + 1) * dx} ${h}`;
+				return <g key={i}>
+					<path d={`${path}V100H${i * dx}Z`} fill={`url(#${id})`} />
+					<path d={path} fill="none" stroke="var(--blue)" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />
+				</g>;
+			})}
 		</svg>
 	);
 	if (small) return chart;
 	return (
 		<div className={s.plot}>
 			{chart}
-			{labels.map((value, i) => {
-				const date = dates[dates.length - values.length + i];
+			{labels.map((date, i) => {
 				const edge = i === 0 ? s.first : i === values.length - 1 ? s.last : '';
 				const left = dx * i + '%';
 				return (
 					<Fragment key={date}>
-						<div className={`${s.point} ${edge}`} style={{ left, top: y[i] + '%' }} tabIndex={0} aria-label={`${date} · ${value}`}>
-							<i /><span>{date} · {value}</span>
-						</div>
+						{y[i] !== null && <div className={`${s.point} ${edge}`} style={{ left, top: y[i] + '%' }} tabIndex={0} aria-label={captions[i]}>
+							<i style={y[i - 1] == null && y[i + 1] == null ? { opacity: 1 } : undefined} /><span>{captions[i]}</span>
+						</div>}
 						{edge && <span className={`${s.tick} ${edge}`} style={{ left }}>{date}</span>}
 					</Fragment>
 				);
@@ -72,7 +81,7 @@ function Trend({ values, mastery, small = false }: { values: number[]; mastery: 
 
 function Shortlist({ students, onOpen, rows }: {
 	students?: boolean; onOpen: () => void;
-	rows: { label: string; value: string; fill: number; open: () => void }[];
+	rows: { id?: string; label: string; value: string; fill: number; open: () => void }[];
 }) {
 	const [expanded, setExpanded] = useState(false);
 	return (
@@ -82,7 +91,7 @@ function Shortlist({ students, onOpen, rows }: {
 				<span>{students ? 'Điểm /10' : 'Thành thạo'}</span>
 			</div>
 			{(expanded ? rows : rows.slice(0, 3)).map(row => (
-				<button key={row.label} className={s.summaryRow} onClick={row.open} style={{ '--fill': row.fill } as CSSProperties}>
+				<button key={row.id ?? row.label} className={s.summaryRow} onClick={row.open} style={{ '--fill': row.fill } as CSSProperties}>
 					<span>{row.label}</span><span className={s.num}>{row.value}</span>
 				</button>
 			))}
@@ -204,17 +213,18 @@ function ClassEmpty({ first, onClick }: { first: boolean; onClick: () => void })
 	</section>;
 }
 
-function Students({ view, onOpen, onFilter, room, onManage, onBack }: {
+function Students({ view, onOpen, onFilter, room, dashboard, support, onManage, onBack, children }: {
 	view: Exclude<View, 'home' | 'classes' | 'assign'>; onOpen: (student: Student) => void; onFilter: (filter: keyof typeof filters) => void;
-	room?: TeacherClass; onManage: (action: ClassAction) => void;
-	onBack: () => void;
+	room?: TeacherClass; dashboard?: ClassDashboard; onManage: (action: ClassAction) => void;
+	support: ClassMember[]; onBack: () => void; children: ReactNode;
 }) {
 	const filter = view === 'score' ? 'all' : view;
 	const [query, setQuery] = useState('');
 	const [index, setPage] = useState(0);
 	const results = findStudents(query).filter(student => filter === 'all' || filter === student.flag || (filter === 'submitted' && student.score !== null));
 	if (view === 'score') results.sort((a, b) => (a.score ?? 11) - (b.score ?? 11));
-	const list = room ? room.students.filter(student => fold(student.name).includes(fold(query.trim()))) : results;
+	const members = room && view === 'care' ? support : room?.students;
+	const list = members ? members.filter(student => fold(student.name).includes(fold(query.trim()))) : results;
 	const size = 6;
 	const pages = Math.max(1, Math.ceil(list.length / size));
 	const page = Math.min(index, pages - 1);
@@ -225,8 +235,10 @@ function Students({ view, onOpen, onFilter, room, onManage, onBack }: {
 		<main className={s.page}>
 			<section className={s.tableCard}>
 				{room && <button className={`${s.link} ${s.classBack}`} onClick={onBack}><Icon name="left" /> Danh sách lớp</button>}
+				{children}
+				{dashboard && <small>Tuần từ {weekDate(dashboard.weekly.at(-1)!.date)}{view === 'care' && ' · Mức thành thạo dưới 60%'}</small>}
 				<div className={s.panelhead}>
-					<div className={s.flex}><h1>Học sinh lớp {room?.name ?? className}</h1><span className={s.tag}>{room?.students.length ?? list.length}</span></div>
+					<div className={s.flex}><h1>Học sinh lớp {room?.name ?? className}</h1><span className={s.tag}>{members?.length ?? list.length}</span></div>
 					{room && !!room.students.length && <button className={`${s.btn} ${s.primary}`} onClick={() => onManage('invite')}><Icon name="invite" />Mời học sinh</button>}
 				</div>
 				{room && !room.students.length ? <ClassEmpty first={false} onClick={() => onManage('invite')} /> : <>
@@ -245,7 +257,7 @@ function Students({ view, onOpen, onFilter, room, onManage, onBack }: {
 				<div className={`${s.scroll} ${s.studentTable}`}>
 					<table aria-label="Kết quả từng học sinh">
 						<thead><tr>
-							<th>Họ và tên</th><th>Điểm<span className={s.miniLabel}> gần nhất</span></th><th>Thành thạo</th>
+							<th>Họ và tên</th><th>Điểm<span className={s.miniLabel}>{room ? ' TB tuần' : ' gần nhất'}</span></th><th>Thành thạo</th>
 							<th className={s.optional}>Cần ôn nhất</th><th className={s.narrowHide}>Trạng thái</th><th aria-label="Chi tiết" />
 						</tr></thead>
 						<tbody>
@@ -261,12 +273,13 @@ function Students({ view, onOpen, onFilter, room, onManage, onBack }: {
 							) : (
 								<tr key={student.id}>
 									<td><button className={s.rowname} onClick={() => onManage(student)}><Face name={student.name} />{student.name}</button></td>
-									<td>—</td><td>—</td><td className={s.optional}>—</td>
+									<td className={s.num}>{fmt(dashboard?.students[student.id]?.score ?? null)}</td>
+									<td>{percent(dashboard?.students[student.id]?.mastery)}</td><td className={s.optional}>—</td>
 									<td className={s.narrowHide}><span className={s.tag}>Đã tham gia</span></td>
 									<td><button className={s.fwd} onClick={() => onManage(student)} aria-label={`Quản lý ${student.name}`}><Icon name="more" /></button></td>
 								</tr>
 							))}
-							{!shown.length && <tr><td className={s.empty} colSpan={6}>Không tìm thấy học sinh phù hợp.</td></tr>}
+							{!shown.length && !children && <tr><td className={s.empty} colSpan={6}>Không tìm thấy học sinh phù hợp.</td></tr>}
 						</tbody>
 					</table>
 				</div>
@@ -296,9 +309,25 @@ export default function TeacherPage() {
 	const [action, setAction] = useState<ClassAction | null>(null);
 	const [unsaved, setUnsaved] = useState(false);
 	const [weeks, setWeeks] = useState(6);
+	const [week, setWeek] = useState('');
 	const [mastery, setMastery] = useState(false);
-	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | null>(null);
-	const period = weekly.slice(-weeks);
+	const [dialog, setDialog] = useState<{ title: string; body: ReactNode } | 'topics' | 'report' | null>(null);
+	const roomId = !MOCK_ACCOUNT && view !== 'assign' && view !== 'classes' ? room?.id : undefined;
+	const report = useLoad(async () => roomId ? { week, data: await getClassDashboard(roomId, week || undefined) } : null,
+		null, [roomId, week, version]);
+	const dashboard = !report.loading && !report.error && report.data?.week === week && report.data.data.class_id === roomId
+		? report.data.data : undefined;
+	const summary = dashboard?.weekly.at(-1);
+	const current = room ? summary : latest;
+	const period = (dashboard?.weekly ?? weekly).slice(-weeks);
+	const classTopics = dashboard?.topics.slice().sort((a, b) => a.mastery - b.mastery) ?? [];
+	const support = room?.students.filter(student => {
+		const level = dashboard?.students[student.id]?.mastery;
+		return level != null && level < 60;
+	}) ?? [];
+	const reportStatus = roomId && !dashboard && (report.error ?
+		<div className={s.stack}><p role="alert">{report.error}</p><button className={s.btn} onClick={() => setVersion(v => v + 1)}>Thử lại</button></div> :
+		<p role="status">Đang tải kết quả lớp…</p>);
 
 	useEffect(() => {
 		if (action || view === 'assign') return;
@@ -309,7 +338,7 @@ export default function TeacherPage() {
 
 	function selectClass(id: string) {
 		setClassId(id);
-		setPage({ view: 'all' });
+		setPage({ view: view === 'home' && !action ? 'home' : 'all' });
 		setDialog(null);
 	}
 
@@ -320,6 +349,7 @@ export default function TeacherPage() {
 			setAction('invite');
 		} else {
 			setClasses(classes.map(c => c.id === updated.id ? updated : c));
+			if (typeof action === 'object') setVersion(v => v + 1);
 			if (action !== 'invite') setAction(null);
 		}
 	}
@@ -435,6 +465,7 @@ export default function TeacherPage() {
 	}
 
 	function navigate(action: Action, selection?: Selection) {
+		if (dashboard && (action === 'topics' || action === 'report')) return setDialog(action);
 		if (action === 'topics') return open('Mức thành thạo theo chuyên đề', topicBars(avgs, weakOrder));
 		if (action === 'errors') {
 			if (!latest) return;
@@ -462,13 +493,13 @@ export default function TeacherPage() {
 				</div>
 				<table>
 					<thead><tr><th>Ngày</th><th>Đã nộp</th><th>Điểm</th><th>Thành thạo</th></tr></thead>
-					<tbody>{period.map(w => <tr key={w.date}><td>{w.date}</td><td>{w.submitted}/{roster.length}</td><td>{fmt(w.score)}</td><td>{w.mastery}%</td></tr>)}</tbody>
+					<tbody>{weekly.slice(-weeks).map(w => <tr key={w.date}><td>{w.date}</td><td>{w.submitted}/{roster.length}</td><td>{fmt(w.score)}</td><td>{w.mastery}%</td></tr>)}</tbody>
 				</table>
 				<button className={s.link} onClick={() => topic(weakOrder[0])}>Cần ôn nhất · {topics[weakOrder[0]]} <Icon name="right" /></button>
 			</div>);
 		}
 		if (unsaved && !window.confirm('Rời trình soạn đề và bỏ thay đổi chưa lưu?')) return;
-		if (action === 'classes' || action === 'all') setVersion(v => v + 1);
+		if (action === 'classes' || action === 'all' || action === 'home') setVersion(v => v + 1);
 		setDialog(null);
 		setPage({ view: action === 'classes' && latest && !room ? 'all' : action, selection });
 		window.scrollTo(0, 0);
@@ -481,7 +512,7 @@ export default function TeacherPage() {
 				{items.map(([icon, label, action]) => {
 					const active = view === action || (action === 'classes' && ['all', 'score', 'submitted', 'good'].includes(view));
 					return <button key={action} aria-label={label} title={label} aria-current={active ? 'page' : undefined}
-						disabled={!latest && (action === 'topics' || action === 'errors' || action === 'absent' || action === 'care')}
+						disabled={!latest && (action === 'errors' || action === 'absent' || (action === 'topics' && !dashboard) || (action === 'care' && !support.length))}
 						className={`${s.navbtn} ${active ? s.active : ''}`} onClick={() => navigate(action)}>
 						<Icon name={icon} /><span>{label}</span>
 					</button>;
@@ -548,56 +579,71 @@ export default function TeacherPage() {
 							</section>
 						</main>
 					)}
-					{view === 'home' && !latest && room && (
+					{view === 'home' && (room || latest) && (
 						<main className={s.page}>
 							<div className={s.heading}>
-								<div><h1>Tổng quan lớp {room.name}</h1><p className={s.subtitle}>Toán {room.grade} · {room.students.length} học sinh</p></div>
-								<button className={`${s.btn} ${s.primary}`} onClick={() => setAction('invite')}><Icon name="invite" />Mời học sinh</button>
-							</div>
-							<button className={s.link} onClick={() => navigate('all')}>Danh sách học sinh <Icon name="arrow" /></button>
-						</main>
-					)}
-					{view === 'home' && latest && (
-						<main className={s.page}>
-							<div className={s.heading}>
-								<div><h1>Tổng quan lớp {className}</h1><p className={s.subtitle}>Toán · Bài gần nhất ngày {latest.date}</p></div>
-								<div className={s.select}>
-									<select aria-label="Thời gian hiển thị" value={weeks} onChange={e => setWeeks(Number(e.target.value))}>
-										<option value="6">6 tuần qua</option><option value="4">4 tuần qua</option>
-									</select>
-									<Icon name="down" />
+								<div>
+									<h1>Tổng quan lớp {room?.name ?? className}</h1>
+									<p className={s.subtitle}>{room ? `Toán ${room.grade} · ${room.students.length} học sinh` : `Toán · Bài gần nhất ngày ${latest?.date}`}
+										{summary && ` · Tuần từ ${weekDate(summary.date)}`}</p>
+								</div>
+								<div className={`${s.flex} ${s.wrap}`}>
+									{week && <button className={s.link} onClick={() => setWeek('')}>Tuần này</button>}
+									<div className={s.select}>
+										<select aria-label="Thời gian hiển thị" value={weeks} onChange={e => setWeeks(Number(e.target.value))}>
+											<option value="6">6 tuần qua</option><option value="4">4 tuần qua</option>
+										</select>
+										<Icon name="down" />
+									</div>
+									{room && <button className={`${s.btn} ${s.primary}`} onClick={() => setAction('invite')}><Icon name="invite" />Mời học sinh</button>}
 								</div>
 							</div>
-							<div className={s.tabline}>
-								<div className={s.group}>
-									<button aria-pressed={!mastery} onClick={() => setMastery(false)}>Điểm số</button>
-									<button aria-pressed={mastery} onClick={() => setMastery(true)}>Thành thạo</button>
+							{reportStatus}
+							{current && <>
+								<div className={s.tabline}>
+									<div className={s.group}>
+										<button aria-pressed={!mastery} onClick={() => setMastery(false)}>Điểm số</button>
+										<button aria-pressed={mastery} onClick={() => setMastery(true)}>Thành thạo</button>
+									</div>
+									<button className={s.btn} onClick={() => navigate('report')}>Xem báo cáo <Icon name="right" /></button>
 								</div>
-								<button className={s.btn} onClick={() => navigate('report')}>Xem báo cáo <Icon name="right" /></button>
-							</div>
-							<div className={s.stats}>
-								<button className={s.reading} onClick={() => navigate(mastery ? 'topics' : 'score')}>
-									<span className={s.metricLabel}>{mastery ? 'Thành thạo' : 'Điểm trung bình'}</span>
-									<span className={s.num}>{mastery ? latest.mastery : fmt(latest.score)}<small>{mastery ? '%' : '/10'}</small></span>
-								</button>
-								<button className={s.reading} onClick={() => navigate('submitted')}>
-									<span className={s.metricLabel}>Đã nộp bài</span><span className={s.num}>{latest.submitted}<small>/{roster.length}</small></span>
-								</button>
-								<button className={s.reading} onClick={() => navigate('care')}>
-									<span className={s.metricLabel}>Cần hỗ trợ</span><span className={s.num}>{needs.length}<small> em</small></span>
-								</button>
-							</div>
-							<Trend values={period.map(w => mastery ? w.mastery : w.score)} mastery={mastery} />
-							<div className={s.shortlists}>
-								<Shortlist onOpen={() => navigate('topics')}
-									rows={weakOrder.map(t => ({ label: topics[t], value: avgs[t] + '%', fill: avgs[t] / 100, open: () => topic(t) }))} />
-								<Shortlist students onOpen={() => navigate('care')}
-									rows={needs.map(student => ({ label: student.name, value: fmt(student.score), fill: student.score! / 10, open: () => profile(student) }))} />
-							</div>
+								<div className={s.stats}>
+									<button className={s.reading} onClick={() => navigate(mastery ? 'topics' : room ? 'all' : 'score')}>
+										<span className={s.metricLabel}>{mastery ? 'Thành thạo' : 'Điểm trung bình'}</span>
+										<span className={s.num}>{mastery ? percent(current.mastery) : fmt(current.score)}{!mastery && current.score !== null && <small>/10</small>}</span>
+									</button>
+									{'graded' in current ? <button className={s.reading} onClick={() => navigate('report')}>
+										<span className={s.metricLabel}>Bài có điểm</span><span className={s.num}>{current.graded || '—'}</span>
+									</button> : <button className={s.reading} onClick={() => navigate('submitted')}>
+										<span className={s.metricLabel}>Đã nộp bài</span><span className={s.num}>{current.submitted}<small>/{roster.length}</small></span>
+									</button>}
+									<button className={s.reading} onClick={() => navigate('care')} disabled={!!room && !support.length}>
+										<span className={s.metricLabel}>Cần hỗ trợ</span><span className={s.num}>{current.mastery === null ? '—' : room ? support.length : needs.length}</span>
+									</button>
+								</div>
+								<Trend values={period.map(w => mastery ? w.mastery : w.score)} mastery={mastery}
+									labels={period.map(w => dashboard ? weekDate(w.date).slice(0, 5) : w.date)} />
+								{dashboard ? !!classTopics.length && <div className={s.shortlists} key={room.id + week}>
+									<Shortlist onOpen={() => navigate('topics')} rows={classTopics.map(t => ({
+										id: t.id, label: t.name, value: percent(t.mastery), fill: t.mastery / 100, open: () => navigate('topics'),
+									}))} />
+									{!!support.length && <Shortlist students onOpen={() => navigate('care')} rows={support.map(student => {
+										const mark = dashboard.students[student.id].score;
+										return { id: student.id, label: student.name, value: fmt(mark), fill: (mark ?? 0) / 10, open: () => navigate('care') };
+									})} />}
+								</div> : <div className={s.shortlists}>
+									<Shortlist onOpen={() => navigate('topics')}
+										rows={weakOrder.map(t => ({ label: topics[t], value: avgs[t] + '%', fill: avgs[t] / 100, open: () => topic(t) }))} />
+									<Shortlist students onOpen={() => navigate('care')}
+										rows={needs.map(student => ({ label: student.name, value: fmt(student.score), fill: student.score! / 10, open: () => profile(student) }))} />
+								</div>}
+							</>}
+							{room && <button className={s.link} onClick={() => navigate('all')}>Danh sách học sinh <Icon name="arrow" /></button>}
 						</main>
 					)}
 					{view !== 'home' && view !== 'assign' && view !== 'classes' && (room || latest) &&
-						<Students key={room?.id} view={view} onFilter={view => setPage({ view })} onOpen={profile} room={room} onManage={setAction} onBack={() => navigate('classes')} />}
+						<Students key={room ? room.id + view : undefined} view={view} onFilter={view => setPage({ view })} onOpen={profile} room={room}
+							dashboard={dashboard} support={support} onManage={setAction} onBack={() => navigate('classes')}>{reportStatus}</Students>}
 					<Assignments request={view === 'assign' ? page : undefined} onDirty={setUnsaved} classes={classes}
 						room={room} onRoomChange={setClassId} onAssigned={(id, work) => setClasses(classes.map(c =>
 							c.id === id ? { ...c, assignments: [work, ...(c.assignments ?? [])] } : c))} />
@@ -605,7 +651,28 @@ export default function TeacherPage() {
 			</div>
 			{action && <ClassDialog key={typeof action === 'string' ? action : action.id} action={action} room={room} onSave={saveClass}
 				onClose={() => { if (action === 'invite') setVersion(v => v + 1); setAction(null); }} />}
-			{dialog && <Dialog key={dialog.title} title={dialog.title} onClose={() => setDialog(null)}>{dialog.body}</Dialog>}
+			{dialog === 'topics' && dashboard && <Dialog title="Mức thành thạo theo chuyên đề" onClose={() => setDialog(null)}>
+				<div className={s.topics}>
+					{classTopics.map(t => <div key={t.id} className={s.topic}>
+						<span className={s.between}>{t.name} · {t.count} học sinh<span className={s.num}>{t.mastery}%</span></span>
+						<span className={s.track}><i style={{ width: t.mastery + '%' }} /></span>
+					</div>)}
+					{!classTopics.length && <p>Chưa có dữ liệu chuyên đề trong tuần này.</p>}
+				</div>
+			</Dialog>}
+			{dialog === 'report' && dashboard && <Dialog title={`Báo cáo lớp ${room.name}`} onClose={() => setDialog(null)}>
+				<div className={s.stack}>
+					<small>Chọn ngày đầu tuần để xem chi tiết. Mỗi học sinh được tính một lần cho mỗi phiếu theo lượt chấm gần nhất trong tuần.</small>
+					<table>
+						<thead><tr><th>Tuần từ</th><th>Bài có điểm</th><th>Điểm TB</th><th>Thành thạo</th></tr></thead>
+						<tbody>{dashboard.weekly.slice(-weeks).map(w => <tr key={w.week}>
+							<td><button className={s.link} onClick={() => { setWeek(w.week); setDialog(null); }}>{weekDate(w.date)}</button></td>
+							<td>{w.graded || '—'}</td><td>{fmt(w.score)}</td><td>{percent(w.mastery)}</td>
+						</tr>)}</tbody>
+					</table>
+				</div>
+			</Dialog>}
+			{dialog && typeof dialog === 'object' && <Dialog key={dialog.title} title={dialog.title} onClose={() => setDialog(null)}>{dialog.body}</Dialog>}
 		</div>
 	);
 }
